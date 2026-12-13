@@ -33,10 +33,10 @@ export default function ChatSidebar({
   return (
     <aside className="m-2 flex w-60 shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-sm">
       <div className="flex items-center gap-2 px-3 py-2.5">
-        <img src={logo} alt={title} draggable={false} className="h-5 w-5" />
+        <img src={logo} alt={title} draggable={false} className="h-6 w-6" />
         <span className="text-sm font-medium">{title}</span>
         {badge && (
-          <img src={badge} alt={badgeAlt} draggable={false} className="h-5 w-10 select-none object-contain opacity-90" />
+          <img src={badge} alt={badgeAlt} draggable={false} className="h-3.5 w-auto select-none opacity-90" />
         )}
         <button
           type="button"

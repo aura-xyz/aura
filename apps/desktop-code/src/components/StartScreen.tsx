@@ -63,7 +63,7 @@ export default function StartScreen({
             src="/logo-code.png"
             alt="Aura Code"
             draggable={false}
-            className="h-8 select-none opacity-90"
+            className="h-6 select-none opacity-90"
           />
         </div>
         <p className="mt-1.5 text-sm text-subtle">

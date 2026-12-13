@@ -153,7 +153,7 @@ export default function AboutSection() {
                 src="/logo-code.png"
                 alt="Aura Code"
                 draggable={false}
-                className="h-6 select-none opacity-90"
+                className="h-4 select-none opacity-90"
               />
             </div>
             <p className="mt-1 text-sm font-medium">本地优先的桌面 AI Agent</p>

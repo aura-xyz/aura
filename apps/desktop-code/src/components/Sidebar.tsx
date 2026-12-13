@@ -170,7 +170,7 @@ function toggleExpand(w: string) {
           title="Aura"
           className="shrink-0 rounded-tag p-1.5 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
         >
-          <img src="/logo.png" alt="Aura" draggable={false} className="h-5 w-5" />
+          <img src="/logo.png" alt="Aura" draggable={false} className="h-6 w-6" />
         </button>
         <span
           className={`${label} text-base font-semibold tracking-[-0.02em] ${
@@ -185,7 +185,7 @@ function toggleExpand(w: string) {
             src="/logo-code.png"
             alt="Aura Code"
             draggable={false}
-            className="h-5 w-10 shrink-0 select-none object-contain opacity-90"
+            className="h-3.5 w-auto shrink-0 select-none opacity-90"
           />
         )}
         {!collapsed && (
