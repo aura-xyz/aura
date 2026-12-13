@@ -138,6 +138,23 @@ describe("路径白名单", () => {
     expect(icon?.getAttribute("class")).toContain("text-warning");
   });
 
+  /// v0.8.2：弹窗曾用 bg-panel——一个主题里不存在的令牌，背景透明，
+  /// 底层设置表单的文字直接透上来与弹窗内容重叠。钉住实心背景类。
+  it("隐私弹窗用实心表面背景，不让底层表单透上来", async () => {
+    openMock.mockResolvedValue("E:/Downloads");
+    checkMock.mockResolvedValue({
+      level: "confirm",
+      reason: "`Downloads` 可能包含敏感信息。",
+      path: "E:/Downloads",
+    });
+    render(<AllowlistSection />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "添加目录" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.className).toContain("bg-surface");
+    expect(dialog.className).not.toContain("bg-panel");
+  });
+
   it("取消确认就不写入", async () => {
     openMock.mockResolvedValue("C:/Users/x/Desktop");
     checkMock.mockResolvedValue({

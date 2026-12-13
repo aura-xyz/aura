@@ -166,7 +166,15 @@ export default function AllowlistSection() {
       {/* 隐私警告的确认弹窗 */}
       {pending && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6">
-          <div className="w-full max-w-md rounded-card border border-line bg-panel p-5 shadow-xl">
+          {/* v0.8.2：此前用的是 bg-panel，但主题里从未定义这个令牌，
+              弹窗背景透明，底层设置表单的文字直接透上来与弹窗内容重叠。
+              改用与 ConfirmDialog 一致的 bg-surface，保证实心不透光。 */}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="allowlist-confirm-title"
+            className="w-full max-w-md rounded-card border border-line bg-surface p-5 shadow-xl"
+          >
             {/* v0.6.3：警告走 warning 色。此前标题与正文全灰，
                 与普通确认弹窗没有区别，用户看不出这是在拦隐私目录。 */}
             <div className="flex items-start gap-2">
@@ -174,7 +182,9 @@ export default function AllowlistSection() {
                 size={16}
                 className="mt-0.5 shrink-0 text-warning"
               />
-              <h4 className="text-sm font-medium">确认授权这个目录？</h4>
+              <h4 id="allowlist-confirm-title" className="text-sm font-medium">
+                确认授权这个目录？
+              </h4>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-subtle">
               {pending.reason}
