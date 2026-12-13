@@ -1,14 +1,43 @@
-import { memo, useCallback, useDeferredValue } from "react";
+import { memo, useCallback, useDeferredValue, useMemo } from "react";
 import { Pencil } from "lucide-react";
 import { useStore, type Block, type ChatMessage } from "../store";
 import { plainTextOf } from "../lib/messageText";
 import { CONTENT_WIDTH } from "../lib/layout";
 import { originalQuestion, userIndexForAssistant } from "../lib/history";
+import { groupBlocks } from "../lib/toolCalls";
 import { ActionRow, ErrorRow, NoticeRow } from "./ActionRow";
 import Markdown from "./Markdown";
 import MessageActions from "./MessageActions";
 import VersionSwitcher from "./VersionSwitcher";
 import { ReasoningRow } from "./ReasoningRow";
+import { ToolCallsGroup } from "./ToolCallsGroup";
+
+/** 单个非工具块的行渲染，key 由调用方按原下标给出 */
+function renderBlock(block: Block, key: number | string, running: boolean) {
+  switch (block.kind) {
+    case "text":
+      return <Markdown key={key} content={block.text} />;
+    case "action":
+      // 正常路径下相邻 action 已被 ToolCallsGroup 接管，这里是兜底：
+      // renderBlock 无 default 分支，漏掉 case 会静默不渲染。
+      return (
+        <ActionRow
+          key={key}
+          text={block.text}
+          ok={block.ok}
+          detail={block.detail}
+          durationMs={block.durationMs}
+          diff={block.diff}
+        />
+      );
+    case "notice":
+      return <NoticeRow key={key} text={block.text} />;
+    case "error":
+      return <ErrorRow key={key} text={block.text} />;
+    case "thinking":
+      return <ReasoningRow key={key} text={block.text} running={running} />;
+  }
+}
 
 // 以下两个组件必须 memo：store 的打字机每 30ms 触发一次 setState，
 // 消息流里的每一条都会跟着重新 render。而 store 的 appendBlocks
@@ -55,30 +84,6 @@ const UserBubble = memo(function UserBubble({
   );
 });
 
-function renderBlock(block: Block, i: number, running: boolean) {
-  switch (block.kind) {
-    case "text":
-      return <Markdown key={i} content={block.text} />;
-    case "action":
-      return (
-        <ActionRow
-          key={i}
-          text={block.text}
-          ok={block.ok}
-          detail={block.detail}
-          durationMs={block.durationMs}
-          diff={block.diff}
-        />
-      );
-    case "notice":
-      return <NoticeRow key={i} text={block.text} />;
-    case "error":
-      return <ErrorRow key={i} text={block.text} />;
-    case "thinking":
-      return <ReasoningRow key={i} text={block.text} running={running} />;
-  }
-}
-
 const AssistantMessage = memo(function AssistantMessage({
   blocks,
   pending,
@@ -122,6 +127,12 @@ const AssistantMessage = memo(function AssistantMessage({
    */
   const deferredBlocks = useDeferredValue(blocks);
 
+  /**
+   * 相邻工具调用收进一个折叠组。分组是纯函数，结果随 deferredBlocks 稳定；
+   * 历史消息 blocks 引用不变 → 分组不变 → 折叠状态不会因为打字机而重置。
+   */
+  const groups = useMemo(() => groupBlocks(deferredBlocks), [deferredBlocks]);
+
   const handleRegenerate = useCallback(() => {
     if (userIndex === undefined || question === undefined) return;
     onRegenerate(userIndex, question);
@@ -146,8 +157,20 @@ const AssistantMessage = memo(function AssistantMessage({
   }
   return (
     <div className="flex flex-col gap-3" data-ctx-message={plainTextOf(deferredBlocks)}>
-      {deferredBlocks.map((b, i) =>
-        renderBlock(b, i, pending && i === deferredBlocks.length - 1),
+      {groups.map((g) =>
+        g.kind === "toolCalls" ? (
+          <ToolCallsGroup
+            key={`tools-${g.startIndex}`}
+            blocks={g.blocks}
+            autoCollapse={g.autoCollapse}
+          />
+        ) : (
+          renderBlock(
+            g.block,
+            g.index,
+            pending && g.index === deferredBlocks.length - 1,
+          )
+        ),
       )}
       {/* 悬停才出现的操作条。放最后一行之下，不占用正文流 */}
       <div className="flex flex-wrap items-center justify-end gap-2">
