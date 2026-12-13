@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 beforeEach(() => {
   vi.resetModules();
   vi.doUnmock("../store");
-  vi.doUnmock("./Markdown");
+  vi.doUnmock("../../../../packages/ui-core/src/components/Markdown");
 });
 
 function msg(id: string, text: string) {
@@ -24,7 +24,7 @@ describe("MessageList 渲染开销", () => {
    */
   it("打字机推进时只重新渲染正在接收流量的那一条消息", async () => {
     const renderCount: Record<string, number> = {};
-    vi.doMock("./Markdown", () => ({
+    vi.doMock("../../../../packages/ui-core/src/components/Markdown", () => ({
       default: ({ content }: { content: string }) => {
         renderCount[content] = (renderCount[content] ?? 0) + 1;
         return <div data-testid="md">{content}</div>;
@@ -63,7 +63,7 @@ describe("MessageList 渲染开销", () => {
   /** 兜底：memo 不能把内容变化也拦掉，否则流式输出会停住。 */
   it("活动消息内容变化时仍会重渲染", async () => {
     const renderCount: Record<string, number> = {};
-    vi.doMock("./Markdown", () => ({
+    vi.doMock("../../../../packages/ui-core/src/components/Markdown", () => ({
       default: ({ content }: { content: string }) => {
         renderCount[content] = (renderCount[content] ?? 0) + 1;
         return <div data-testid="md">{content}</div>;
@@ -94,7 +94,7 @@ describe("思考折叠行的生成中状态", () => {
    * 只有当前正在接收流量的最后一块才算生成中，历史思考行必须显示已就绪。
    */
   it("流式中的思考块显示生成中，流结束后显示已就绪", async () => {
-    vi.doMock("./Markdown", () => ({
+    vi.doMock("../../../../packages/ui-core/src/components/Markdown", () => ({
       default: ({ content }: { content: string }) => <div>{content}</div>,
     }));
     let busy = true;
@@ -142,7 +142,7 @@ describe("工具调用折叠组的接入", () => {
    * 正文已到达 → 默认折叠，正文里的工具行不直接出现在 DOM。
    */
   it("多工具 + 正文时，工具行收进默认折叠的组", async () => {
-    vi.doMock("./Markdown", () => ({
+    vi.doMock("../../../../packages/ui-core/src/components/Markdown", () => ({
       default: ({ content }: { content: string }) => <div>{content}</div>,
     }));
     const messages = [
@@ -181,7 +181,7 @@ describe("右侧时间线的轮次锚点", () => {
   /// 时间线点击后靠 [data-turn] 定位消息。序号必须与 turnRail 的
   /// 1-based 轮次一致，且每条用户消息恰好一个锚点，否则会跳错一轮。
   it("每条用户消息带递增的 data-turn", async () => {
-    vi.doMock("./Markdown", () => ({
+    vi.doMock("../../../../packages/ui-core/src/components/Markdown", () => ({
       default: ({ content }: { content: string }) => <div>{content}</div>,
     }));
     const messages = [
@@ -212,7 +212,7 @@ describe("右侧时间线的轮次锚点", () => {
   /// C13：离屏消息加 content-visibility 省布局，但正在流式写入的最后一条
   /// 不能挂——每次追加都会触发重排，占位高度还会跳。
   it("历史消息标记为离屏渲染，最后一条流式消息不标记", async () => {
-    vi.doMock("./Markdown", () => ({
+    vi.doMock("../../../../packages/ui-core/src/components/Markdown", () => ({
       default: ({ content }: { content: string }) => <div>{content}</div>,
     }));
     const messages = [

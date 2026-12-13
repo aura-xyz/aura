@@ -8,5 +8,9 @@
  * 非打包环境没有注入（`define` 未生效）时退回 `dev`——
  * 宁可显示“未注入”，也不要冒出一个看起来像真版本号的假值。
  */
+// 模块内声明而非依赖应用的 vite-env.d.ts：共享包要能单独 tsc。
+// 打包时 vite 的 define 会把这个标识符替换成字面量。
+declare const __APP_VERSION__: string | undefined;
+
 export const APP_VERSION: string =
   typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";

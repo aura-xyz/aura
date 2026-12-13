@@ -1,6 +1,6 @@
 import { Target, X } from "lucide-react";
 import { CONTENT_WIDTH } from "../lib/layout";
-import AlertBar from "./AlertBar";
+import { AlertBar } from "@aura/ui-core";
 
 /**
  * 长期目标条（`/goal`）。只展示与清除，不自动续跑——

@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@aura/ui-core": "workspace:*",
     "@jetbrains/logos": "^3.1.0",
     "@lexical/code": "^0.53.0",
     "@lexical/link": "^0.53.0",

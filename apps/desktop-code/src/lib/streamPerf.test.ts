@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planChunk } from "./streamChunks";
-import { splitMarkdown } from "./markdownSegments";
+import { splitMarkdown } from "@aura/ui-core";
 
 /**
  * v0.8.1 P04 的流式性能基准。

@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "pnpm --filter desktop-code dev",
     "build": "pnpm --filter desktop-code build",
-    "test": "pnpm --filter desktop-code test",
+    "test": "pnpm --filter desktop-code test && pnpm --filter @aura/ui-core test",
     "test:watch": "pnpm --filter desktop-code test:watch",
     "tauri": "pnpm --filter desktop-code tauri",
     "app:dev": "pnpm --filter desktop-code tauri dev",

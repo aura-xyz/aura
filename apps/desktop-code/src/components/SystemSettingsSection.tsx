@@ -10,7 +10,7 @@ import {
   setSystemSettings,
   type SystemSettings,
 } from "../lib/api";
-import Switch from "./Switch";
+import { Switch } from "@aura/ui-core";
 
 type Field = "prevent_sleep" | "autostart";
 

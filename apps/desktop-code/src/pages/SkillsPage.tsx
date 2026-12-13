@@ -43,7 +43,7 @@ import {
 } from "../lib/skill";
 import { notify } from "../lib/notices";
 import SkillDetailDialog from "../components/SkillDetailDialog";
-import Switch from "../components/Switch";
+import { Switch } from "@aura/ui-core";
 import { useConfirm } from "../hooks/useConfirm";
 
 interface Props {

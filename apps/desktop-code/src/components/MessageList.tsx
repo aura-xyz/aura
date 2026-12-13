@@ -6,10 +6,9 @@ import { CONTENT_WIDTH } from "../lib/layout";
 import { originalQuestion, userIndexForAssistant } from "../lib/history";
 import { groupBlocks } from "../lib/toolCalls";
 import { ActionRow, ErrorRow, NoticeRow } from "./ActionRow";
-import Markdown from "./Markdown";
+import { Markdown, ReasoningRow } from "@aura/ui-core";
 import MessageActions from "./MessageActions";
 import VersionSwitcher from "./VersionSwitcher";
-import { ReasoningRow } from "./ReasoningRow";
 import { ToolCallsGroup } from "./ToolCallsGroup";
 
 /** 单个非工具块的行渲染，key 由调用方按原下标给出 */

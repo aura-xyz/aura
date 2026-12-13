@@ -150,7 +150,8 @@ jobs:
             [[ ${#exe[@]} -eq 1 ]] || { echo "::error::NSIS 产物数量异常：${#exe[@]}"; exit 1; }
             [[ ${#msi[@]} -eq 1 ]] || { echo "::error::MSI 产物数量异常：${#msi[@]}"; exit 1; }
             mv "${exe[0]}" "$B/nsis/${PRE}_${TAG}_x64_Setup.exe"
-            mv "${exe[0]}.sig" "$B/nsis/${PRE}_${TAG}_x64_Setup.exe.sig"
+            # Work 未接 updater，不产 .sig：有就跟着改名，没有不报错。
+            [[ -f "${exe[0]}.sig" ]] && mv "${exe[0]}.sig" "$B/nsis/${PRE}_${TAG}_x64_Setup.exe.sig"
             mv "${msi[0]}" "$B/msi/${PRE}_${TAG}_x64.msi"
             [[ -f "${msi[0]}.sig" ]] && mv "${msi[0]}.sig" "$B/msi/${PRE}_${TAG}_x64.msi.sig"
           else
@@ -158,7 +159,7 @@ jobs:
             deb=("$B"/deb/*.deb)
             [[ ${#app[@]} -eq 1 ]] || { echo "::error::AppImage 产物数量异常：${#app[@]}"; exit 1; }
             mv "${app[0]}" "$B/appimage/${PRE}_${TAG}_amd64.AppImage"
-            mv "${app[0]}.sig" "$B/appimage/${PRE}_${TAG}_amd64.AppImage.sig"
+            [[ -f "${app[0]}.sig" ]] && mv "${app[0]}.sig" "$B/appimage/${PRE}_${TAG}_amd64.AppImage.sig"
             [[ ${#deb[@]} -eq 1 ]] && mv "${deb[0]}" "$B/deb/${PRE}_${TAG}_amd64.deb"
           fi
 

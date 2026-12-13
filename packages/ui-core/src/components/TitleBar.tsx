@@ -5,7 +5,16 @@ import { useEffect, useState } from "react";
 import { APP_VERSION } from "../lib/version";
 import { resolveDesktop, type Desktop } from "../lib/platform";
 
-const appWindow = getCurrentWindow();
+/**
+ * 延迟到调用时再取窗口句柄。
+ *
+ * 模块顶层调用 `getCurrentWindow()` 会让「只是 import 了 @aura/ui-core」的
+ * 单测在 jsdom 里直接崩（没有 `__TAURI_INTERNALS__`），而桶文件必然连带
+ * 加载本组件——等于共享包一被引入就不可测。
+ */
+function currentWindow() {
+  return getCurrentWindow();
+}
 
 // 平台判定已抽到 lib/platform.ts（根样式也要按平台分支）。
 // 这里 re-export，保持既有测试与调用方的导入路径不变。
@@ -76,7 +85,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
       <div className="flex h-full gap-0.5">
         <button
           type="button"
-          onClick={() => appWindow.minimize()}
+          onClick={() => currentWindow().minimize()}
           aria-label="最小化"
           className="flex h-full w-10 items-center justify-center text-subtle transition-colors hover:bg-bubble hover:text-foreground"
         >
@@ -84,7 +93,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
         </button>
         <button
           type="button"
-          onClick={() => appWindow.toggleMaximize()}
+          onClick={() => currentWindow().toggleMaximize()}
           aria-label="最大化"
           className="flex h-full w-10 items-center justify-center text-subtle transition-colors hover:bg-bubble hover:text-foreground"
         >
@@ -92,7 +101,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
         </button>
         <button
           type="button"
-          onClick={() => appWindow.close()}
+          onClick={() => currentWindow().close()}
           aria-label="关闭"
           className={`flex h-full w-10 items-center justify-center text-subtle transition-colors ${
             linux

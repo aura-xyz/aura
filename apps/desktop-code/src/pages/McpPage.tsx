@@ -15,7 +15,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import Switch from "../components/Switch";
+import { Switch } from "@aura/ui-core";
 import McpResourcePanel from "../components/McpResourcePanel";
 import McpPromptPanel from "../components/McpPromptPanel";
 import McpOAuthDialog from "../components/McpOAuthDialog";

@@ -37,8 +37,7 @@ import {
   presetById,
   providerDisplayName,
 } from "../lib/providers";
-import Switch from "../components/Switch";
-import Select from "../components/Select";
+import { Select, Switch } from "@aura/ui-core";
 
 export default function ModelSection() {
   const {

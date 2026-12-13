@@ -65,7 +65,7 @@ import MarkdownEditor, {
   type EditorSnapshot,
 } from "./MarkdownEditor";
 import CommandMenu from "./CommandMenu";
-import AlertBar from "./AlertBar";
+import { AlertBar } from "@aura/ui-core";
 import GoalBar from "./GoalBar";
 import GoalPanel from "./GoalPanel";
 import MentionMenu from "./MentionMenu";

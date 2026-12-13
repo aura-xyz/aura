@@ -1,5 +1,5 @@
 import { RefreshCw } from "lucide-react";
-import CopyButton from "./CopyButton";
+import { CopyButton } from "@aura/ui-core";
 import { plainTextOf } from "../lib/messageText";
 import type { Block } from "../store";
 

@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { listDirectory, readFileStream, type DirEntry } from "../lib/api";
 import { directoryNotice, truncationNotice } from "../lib/filePreview";
-import Markdown from "./Markdown";
+import { Markdown } from "@aura/ui-core";
 import { assetUrl } from "../lib/assetUrl";
 import {
   FILE_KIND_TINT,

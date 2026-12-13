@@ -15,7 +15,7 @@ import { useMarkdownLive } from "../hooks/useMarkdownLive";
 import { saveShowSessionTime } from "../lib/sessionTime";
 import { useShowSessionTime } from "../hooks/useShowSessionTime";
 import { Check, RotateCcw } from "lucide-react";
-import Switch from "./Switch";
+import { Switch } from "@aura/ui-core";
 
 type ThemeApi = ReturnType<typeof import("../hooks/useTheme").useTheme>;
 

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync("src/index.css", "utf8");
+// 设计令牌随 v0.9.0 的 monorepo 抽离搬到了 @aura/ui-core/styles.css：
+// 两端共用同一套语义色，门禁必须对着共享包断言，而不是应用那层薄入口。
+const css = readFileSync("../../packages/ui-core/src/styles.css", "utf8");
 
 describe("设计令牌命名", () => {
   /**

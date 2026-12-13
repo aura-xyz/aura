@@ -24,7 +24,7 @@ import MessageList from "./components/MessageList";
 import NoticeStack from "./components/NoticeStack";
 import Sidebar from "./components/Sidebar";
 import StartScreen from "./components/StartScreen";
-import TitleBar from "./components/TitleBar";
+import { ScrollToBottom, TitleBar, copyText, NEAR_BOTTOM_PX } from "@aura/ui-core";
 import { useTheme } from "./hooks/useTheme";
 import { useRightbarTransition } from "./hooks/useRightbarTransition";
 import { useDropZone } from "./hooks/useDropZone";
@@ -44,14 +44,12 @@ import {
   messageMenuItems,
   textMenuItems,
 } from "./lib/contextMenuItems";
-import { copyText } from "./lib/clipboard";
 import { downloadSessionZip } from "./lib/exportSession";
 import { bindApprovalEvents } from "./lib/approvals";
 import { notify } from "./lib/notices";
 import { recordUse } from "./lib/frecency";
 import { CONTENT_WIDTH } from "./lib/layout";
 import { workspaceMenuItems } from "./lib/workspaceMenu";
-import ScrollToBottom, { NEAR_BOTTOM_PX } from "./components/ScrollToBottom";
 import TurnNavigator from "./components/TurnNavigator";
 import { activeTurnAt, buildTurnItems } from "./lib/turnRail";
 import { shouldBlockDevtools } from "./lib/devtools";
