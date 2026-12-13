@@ -83,11 +83,12 @@ export default function App() {
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <ChatSidebar
-          appName="Aura Work"
           conversations={conversations}
           activeId={activeId}
           onSelect={setActiveId}
           onNew={createConversation}
+          badge="/logo-work.png"
+          badgeAlt="Aura Work"
         />
         <main className="m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-sm">
           <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">

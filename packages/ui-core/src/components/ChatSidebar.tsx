@@ -13,22 +13,31 @@ export default function ChatSidebar({
   onSelect,
   onNew,
   onSettings,
-  appName = "Aura",
+  title = "Aura",
   logo = "/logo.png",
+  badge,
+  badgeAlt = "",
 }: {
   conversations: Conversation[];
   activeId?: string;
   onSelect: (id: string) => void;
   onNew: () => void;
   onSettings?: () => void;
-  appName?: string;
+  /** 品牌文本，默认 Aura；版本标识由 badge 承担，不要写进这里 */
+  title?: string;
   logo?: string;
+  /** 版本专属字标（如 /logo-work.png），排在标题右侧 */
+  badge?: string;
+  badgeAlt?: string;
 }) {
   return (
     <aside className="m-2 flex w-60 shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-sm">
       <div className="flex items-center gap-2 px-3 py-2.5">
-        <img src={logo} alt={appName} draggable={false} className="h-5 w-5" />
-        <span className="text-sm font-medium">{appName}</span>
+        <img src={logo} alt={title} draggable={false} className="h-5 w-5" />
+        <span className="text-sm font-medium">{title}</span>
+        {badge && (
+          <img src={badge} alt={badgeAlt} draggable={false} className="h-5 w-10 select-none object-contain opacity-90" />
+        )}
         <button
           type="button"
           aria-label="新建对话"

@@ -179,6 +179,15 @@ function toggleExpand(w: string) {
         >
           Aura
         </span>
+        {/* 展开态才放版本字标：折叠成 56px 时只有主 logo 与首字母，塞不下 */}
+        {!collapsed && (
+          <img
+            src="/logo-code.png"
+            alt="Aura Code"
+            draggable={false}
+            className="h-5 w-10 shrink-0 select-none object-contain opacity-90"
+          />
+        )}
         {!collapsed && (
           <button
             type="button"

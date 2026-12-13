@@ -50,13 +50,22 @@ export default function StartScreen({
       <div className="aura-start-glow" aria-hidden />
 
       <div className="relative flex w-full max-w-2xl flex-col items-center">
-        <img
-          src="/logo.png"
-          alt="Aura"
-          draggable={false}
-          className={`h-14 w-14 select-none ${playLogoIntro() ? "aura-logo-in" : ""}`}
-        />
-        <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em]">Aura</h2>
+        {/* 品牌组合：原 logo（彩色渐变环）+ Aura + 版本字标 */}
+        <div className="flex items-center gap-3">
+          <img
+            src="/logo.png"
+            alt="Aura"
+            draggable={false}
+            className={`h-14 w-14 select-none ${playLogoIntro() ? "aura-logo-in" : ""}`}
+          />
+          <h2 className="text-2xl font-semibold tracking-[-0.03em]">Aura</h2>
+          <img
+            src="/logo-code.png"
+            alt="Aura Code"
+            draggable={false}
+            className="h-8 select-none opacity-90"
+          />
+        </div>
         <p className="mt-1.5 text-sm text-subtle">
           Minimal surface. Maximum logic.
         </p>
