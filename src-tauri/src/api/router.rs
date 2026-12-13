@@ -266,12 +266,13 @@ impl Router {
         &self,
         start_idx: usize,
         messages: &[Value],
+        tools: Option<&[Value]>,
     ) -> Result<Fallback<ChatStream>, ModelError> {
         self.with_fallback(start_idx, move |_idx, provider, model_id| {
             let exec = self.executor_for(&provider);
             async move {
                 match exec {
-                    Some(exec) => exec.stream(&model_id, messages).await,
+                    Some(exec) => exec.stream(&model_id, messages, tools).await,
                     None => Err(ModelError::ProviderMissing(provider)),
                 }
             }
