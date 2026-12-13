@@ -4,7 +4,7 @@
 //!
 //! 用法：
 //! ```powershell
-//! cargo run --example tls_probe --manifest-path src-tauri/Cargo.toml -- <url> [字节数]
+//! cargo run --example tls_probe --manifest-path apps/desktop-code/src-tauri/Cargo.toml -- <url> [字节数]
 //! ```
 //!
 //! 不传 url 时跑默认的两组对比（默认后端 vs rustls）。

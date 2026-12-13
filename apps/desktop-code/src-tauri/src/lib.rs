@@ -765,7 +765,7 @@ mod manifest_tests {
     fn manifest_raw() -> String {
         std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../release/latest.json"
+            "/../../../release/latest.json"
         ))
         .expect("release/latest.json 必须存在：兜底端点靠它")
     }

@@ -88,8 +88,8 @@ API キーはマスク表示・個別削除・暗号化保存。インストー�
 
 ```bash
 pnpm install
-pnpm tauri dev
-pnpm tauri build
+pnpm --filter desktop-code tauri dev
+pnpm --filter desktop-code tauri build
 ```
 
 ## 設定

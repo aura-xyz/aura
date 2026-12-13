@@ -6,15 +6,15 @@
 //!
 //! 用法：
 //! ```powershell
-//! cargo run --example verify_sig --manifest-path src-tauri/Cargo.toml -- <公钥> <签名> <文件>
+//! cargo run --example verify_sig --manifest-path apps/desktop-code/src-tauri/Cargo.toml -- <公钥> <签名> <文件>
 //! ```
 //!
 //! 例：
 //! ```powershell
-//! cargo run --example verify_sig --manifest-path src-tauri/Cargo.toml -- `
+//! cargo run --example verify_sig --manifest-path apps/desktop-code/src-tauri/Cargo.toml -- `
 //!   C:\Users\JackSai\.tauri\aura.key.pub `
-//!   src-tauri\target\release\bundle\nsis\aura_0.7.0_x64-setup.exe.sig `
-//!   src-tauri\target\release\bundle\nsis\aura_0.7.0_x64-setup.exe
+//!   target\release\bundle\nsis\aura_0.9.0_x64-setup.exe.sig `
+//!   target\release\bundle\nsis\aura_0.9.0_x64-setup.exe
 //! ```
 
 use minisign_verify::{PublicKey, Signature};

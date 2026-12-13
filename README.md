@@ -114,11 +114,11 @@ Aura 是一款**本地优先的桌面 AI Agent**。它把「对话、读写文�
 
 ```bash
 pnpm install
-pnpm tauri dev     # 开发
-pnpm tauri build   # 打包（需签名配置，见开发文档）
+pnpm --filter desktop-code tauri dev     # 开发
+pnpm --filter desktop-code tauri build   # 打包（需签名配置，见开发文档）
 ```
 
-前端单独调试：`pnpm dev`。
+前端单独调试：`pnpm --filter desktop-code dev`。
 
 ## 配置与数据
 

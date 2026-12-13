@@ -4,9 +4,9 @@
   "version": "0.8.1",
   "identifier": "com.jacksai.aura",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "pnpm --filter desktop-code dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm --filter desktop-code build",
     "frontendDist": "../dist"
   },
   "app": {

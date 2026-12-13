@@ -19,8 +19,8 @@
 
 ```bash
 pnpm install
-pnpm tauri dev     # 启动桌面应用
-pnpm dev           # 仅前端调试（浏览器）
+pnpm --filter desktop-code tauri dev     # 启动桌面应用
+pnpm --filter desktop-code dev           # 仅前端调试（浏览器）
 ```
 
 Linux 还需安装 WebKitGTK 4.1 与 libsecret 的开发包。
@@ -55,11 +55,11 @@ feat(mcp): tools/list 发现缓存与 list_changed 重扫
 
 ```bash
 # 后端
-cd src-tauri && cargo test
+cargo test --manifest-path apps/desktop-code/src-tauri/Cargo.toml
 
 # 前端
-pnpm test          # vitest
-pnpm build         # 生产构建
+pnpm --filter desktop-code test          # vitest
+pnpm --filter desktop-code build         # 生产构建
 ```
 
 说明：

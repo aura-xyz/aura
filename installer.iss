@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 LicenseFile=LICENSE
 OutputDir=dist\installer
 OutputBaseFilename=Aura_0.7.0_win_x64_Setup
-SetupIconFile=src-tauri\icons\icon.ico
+SetupIconFile=apps\desktop-code\src-tauri\icons\icon.ico
 UninstallDisplayIcon={app}\aura.exe
 UninstallDisplayName=Aura
 Compression=lzma2
@@ -32,7 +32,7 @@ Name: "chinesesimplified"; MessagesFile: "installer\ChineseSimplified.isl"
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式:"
 
 [Files]
-Source: "src-tauri\target\release\aura.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "target\release\aura.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Aura"; Filename: "{app}\aura.exe"
