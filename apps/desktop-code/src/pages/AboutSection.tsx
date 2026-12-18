@@ -147,15 +147,7 @@ export default function AboutSection() {
         <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-4">
           <img src="/logo.png" alt="Aura" className="h-10 w-10" draggable={false} />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <p className="text-base font-semibold tracking-[-0.02em]">Aura</p>
-              <img
-                src="/logo-code.png"
-                alt="Aura Code"
-                draggable={false}
-                className="h-4 select-none opacity-90"
-              />
-            </div>
+            <p className="text-base font-semibold tracking-[-0.02em]">Aura Code</p>
             <p className="mt-1 text-sm font-medium">本地优先的桌面 AI Agent</p>
             <p className="mt-0.5 text-xs text-subtle">
               版本 {version || "—"} · 会话与密钥全部存于本机
