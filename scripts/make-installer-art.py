@@ -15,7 +15,7 @@ BRAND_DARK = (0, 78, 158)
 INK = (16, 35, 58)
 MUTED = (91, 107, 124)
 
-FONT_DIR = "apps/desktop-code/src/assets/fonts"
+FONT_DIR = "src/assets/fonts"
 BOLD = f"{FONT_DIR}/SourceHanSansSC-Bold.otf"
 REG = f"{FONT_DIR}/SourceHanSansSC-Regular.otf"
 LATIN_BOLD = f"{FONT_DIR}/DMSans-Bold.ttf"
@@ -62,7 +62,7 @@ def header():
     # 页面标题由 MUI 画在图片左侧，信息已经够了
     mark(d, 11, 14, 29, BRAND, (255, 255, 255))
     d.text((49, 16), "Aura", font=font(LATIN_BOLD, 20), fill=INK)
-    im.save("apps/desktop-code/src-tauri/assets/installer/header.bmp", "BMP")
+    im.save("src-tauri/assets/installer/header.bmp", "BMP")
 
 
 def sidebar():
@@ -87,7 +87,7 @@ def sidebar():
 
     d.line([16, 268, 140, 268], fill=(120, 175, 230), width=1)
     d.text((16, 276), "aura-xyz/aura", font=font(LATIN_BOLD, 9), fill=(180, 210, 240))
-    im.save("apps/desktop-code/src-tauri/assets/installer/sidebar.bmp", "BMP")
+    im.save("src-tauri/assets/installer/sidebar.bmp", "BMP")
 
 
 if __name__ == "__main__":

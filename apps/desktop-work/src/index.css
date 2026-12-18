@@ -1,6 +1,0 @@
-/* Aura Work 的全局样式入口：与 Code 共用 @aura/ui-core 的设计系统。 */
-@import "tailwindcss";
-@import "@aura/ui-core/styles.css";
-
-/* 共享包不在应用目录下，Tailwind 必须显式登记，否则 ui-core 的类名不生成。 */
-@source "../../../packages/ui-core/src";

@@ -93,11 +93,11 @@ API Key 遮罩回顯，支援單獨清除；落庫前加密。統一規則來源
 
 ```bash
 pnpm install
-pnpm --filter desktop-code tauri dev     # 開發
-pnpm --filter desktop-code tauri build   # 打包（需簽章設定，見開發文件）
+pnpm tauri dev     # 開發
+pnpm tauri build   # 打包（需簽章設定，見開發文件）
 ```
 
-前端單獨除錯：`pnpm --filter desktop-code dev`。
+前端單獨除錯：`pnpm dev`。
 
 ## 設定與資料
 

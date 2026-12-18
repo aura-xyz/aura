@@ -88,8 +88,8 @@ Descarga desde [Releases](https://github.com/aura-xyz/aura/releases):
 
 ```bash
 pnpm install
-pnpm --filter desktop-code tauri dev
-pnpm --filter desktop-code tauri build
+pnpm tauri dev
+pnpm tauri build
 ```
 
 ## Configuración

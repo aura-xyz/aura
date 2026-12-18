@@ -1,17 +1,11 @@
 name: Release
 
-# 一次 tag，把 apps/* 下所有桌面端（当前只有 desktop-code）的 Windows 与 Linux
-# 产物打进**同一个** GitHub Release。
+# 单应用发布：打 v* tag 时在 Windows 与 Linux 上构建根目录的 Aura 桌面应用
+# （一个应用、一个安装包；不按 app 拆分矩阵），产物统一上传到同一个 Release。
 #
-# 为什么构建与发布拆成两个 job：
-# 每个矩阵单元各自调 tauri-action 建 Release 会并发 create 同一个 tag，
-# 必然一个失败或产生空 release。这里矩阵只产 artifact，publish 单点建草稿、
-# 传完再转公开，避免 releases/latest/download 出现缺资产的窗口。
-#
-# 为什么 app 由目录发现而不是手写矩阵：
-# apps/desktop-work 目前只有 README。给它补上 src-tauri/tauri.conf.json
-# 的那天，它会自动进矩阵；忘记同步根 Cargo.toml 的 members 会在构建阶段
-# 直接报 workspace 归属错误 —— 期望的显式失败。
+# 构建与发布拆成两个 job：矩阵只产 artifact，publish 单点建草稿 Release、
+# 传完再转公开，避免多个 job 并发 create 同一个 tag 的竞态，也避免
+# releases/latest/download 出现缺资产的窗口。
 
 on:
   push:
@@ -35,48 +29,28 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
-      has_code: ${{ steps.plan.outputs.has_code }}
-      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
-
       - id: plan
         shell: bash
         run: |
           set -euo pipefail
           TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           [[ "$TAG" == v* ]] || { echo "::error::tag 必须以 v 开头：$TAG"; exit 1; }
-          VER="${TAG#v}"
-
-          INC=""
-          HAS_CODE=false
-          for CONF in apps/*/src-tauri/tauri.conf.json; do
-            [[ -f "$CONF" ]] || continue
-            APP_DIR="$(dirname "$(dirname "$CONF")")"   # apps/<app>
-            APP="$(basename "$APP_DIR")"
-            [[ -f "$APP_DIR/package.json" ]] || { echo "::error::$APP_DIR 缺少 package.json"; exit 1; }
-            PKG="$(node -p "require('./$APP_DIR/package.json').name")"
-
-            # desktop-code → Code，desktop-work → Work
-            S="${APP#desktop-}"
-            UP="$(printf '%s' "${S:0:1}" | tr a-z A-Z)${S:1}"
-            [[ "$APP" == "desktop-code" ]] && HAS_CODE=true
-
-            INC="${INC}{\"app\":\"$APP\",\"pkg\":\"$PKG\",\"prefix\":\"Aura_${UP}\",\"os\":\"windows-latest\",\"target\":\"x86_64-pc-windows-msvc\",\"bundles\":\"nsis,msi\"},"
-            INC="${INC}{\"app\":\"$APP\",\"pkg\":\"$PKG\",\"prefix\":\"Aura_${UP}\",\"os\":\"ubuntu-22.04\",\"target\":\"x86_64-unknown-linux-gnu\",\"bundles\":\"deb,appimage\"},"
-          done
-          [[ -n "$INC" ]] || { echo "::error::未找到 apps/*/src-tauri/tauri.conf.json"; exit 1; }
-
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-          echo "has_code=$HAS_CODE" >> "$GITHUB_OUTPUT"
-          echo "matrix={\"include\":[${INC%,}]}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -89,22 +63,20 @@ jobs:
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
             libsecret-1-dev libnotify-dev patchelf
 
-      # tag 与三处版本号不一致时必须立刻失败：否则签名 trusted comment 里是旧
-      # 版本、latest.json 写新版本，updater 的自检或客户端都会静默判「无更新」。
+      # tag 与三处版本号不一致必须立刻失败：否则签名 trusted comment 里是旧
+      # 版本、latest.json 写新版本，updater 的自检或客户端会静默判「无更新」。
       - name: 版本闸门
         shell: bash
         run: |
           set -euo pipefail
           V="${{ needs.plan.outputs.version }}"
-          PJ="$(node -p "require('./apps/${{ matrix.app }}/package.json').version")"
-          TC="$(node -p "require('./apps/${{ matrix.app }}/src-tauri/tauri.conf.json').version")"
-          CG="$(sed -n 's/^version = "\(.*\)"/\1/p' "apps/${{ matrix.app }}/src-tauri/Cargo.toml" | head -n1)"
+          PJ="$(node -p "require('./package.json').version")"
+          TC="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          CG="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n1)"
           echo "tag=$V package=$PJ tauri=$TC cargo=$CG"
           [[ "$PJ" == "$V" && "$TC" == "$V" && "$CG" == "$V" ]] || {
             echo "::error::版本号与 tag 不一致，先提交升版 commit 再打 tag"; exit 1; }
 
-      # 版本必须与本地一致：lockfile 的 settings 与 allowBuilds 方言随 pnpm 大版本演进，
-      # 跨大版本跑 --frozen-lockfile 会在发版当天才炸。
       - uses: pnpm/action-setup@v4
         with:
           version: 12.21.0
@@ -121,7 +93,7 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: '. -> target'
+          workspaces: './src-tauri -> target'
           key: ${{ matrix.target }}
 
       - name: 安装依赖
@@ -132,41 +104,39 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm --filter ${{ matrix.pkg }} tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        run: pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
-      # 先改名再生成 manifest：URL 必须与最终资产名一致；.sig 必须跟着改名，
-      # 否则 make-latest-json 会报「未找到签名文件」或在两个应用间选错。
+      # 资产名对齐 scripts/make-latest-json.ps1 的默认约定：Aura_<ver>_win_x64_Setup.exe
+      # / Aura_<ver>_win_x64.msi；.sig 跟随同名。
       - name: 重命名发布资产
         shell: bash
         run: |
           set -euo pipefail
-          TAG="${{ needs.plan.outputs.tag }}"
-          PRE="${{ matrix.prefix }}"
-          B="target/${{ matrix.target }}/release/bundle"
+          VER="${{ needs.plan.outputs.version }}"
+          B="src-tauri/target/${{ matrix.target }}/release/bundle"
           shopt -s nullglob
           if [[ "${{ matrix.os }}" == windows-* ]]; then
             exe=("$B"/nsis/*-setup.exe)
             msi=("$B"/msi/*.msi)
             [[ ${#exe[@]} -eq 1 ]] || { echo "::error::NSIS 产物数量异常：${#exe[@]}"; exit 1; }
             [[ ${#msi[@]} -eq 1 ]] || { echo "::error::MSI 产物数量异常：${#msi[@]}"; exit 1; }
-            mv "${exe[0]}" "$B/nsis/${PRE}_${TAG}_x64_Setup.exe"
-            # Work 未接 updater，不产 .sig：有就跟着改名，没有不报错。
-            [[ -f "${exe[0]}.sig" ]] && mv "${exe[0]}.sig" "$B/nsis/${PRE}_${TAG}_x64_Setup.exe.sig"
-            mv "${msi[0]}" "$B/msi/${PRE}_${TAG}_x64.msi"
-            [[ -f "${msi[0]}.sig" ]] && mv "${msi[0]}.sig" "$B/msi/${PRE}_${TAG}_x64.msi.sig"
+            mv "${exe[0]}" "$B/nsis/Aura_${VER}_win_x64_Setup.exe"
+            [[ -f "${exe[0]}.sig" ]] && mv "${exe[0]}.sig" "$B/nsis/Aura_${VER}_win_x64_Setup.exe.sig"
+            mv "${msi[0]}" "$B/msi/Aura_${VER}_win_x64.msi"
+            [[ -f "${msi[0]}.sig" ]] && mv "${msi[0]}.sig" "$B/msi/Aura_${VER}_win_x64.msi.sig"
           else
             app=("$B"/appimage/*.AppImage)
             deb=("$B"/deb/*.deb)
             [[ ${#app[@]} -eq 1 ]] || { echo "::error::AppImage 产物数量异常：${#app[@]}"; exit 1; }
-            mv "${app[0]}" "$B/appimage/${PRE}_${TAG}_amd64.AppImage"
-            [[ -f "${app[0]}.sig" ]] && mv "${app[0]}.sig" "$B/appimage/${PRE}_${TAG}_amd64.AppImage.sig"
-            [[ ${#deb[@]} -eq 1 ]] && mv "${deb[0]}" "$B/deb/${PRE}_${TAG}_amd64.deb"
+            mv "${app[0]}" "$B/appimage/Aura_${VER}_amd64.AppImage"
+            [[ -f "${app[0]}.sig" ]] && mv "${app[0]}.sig" "$B/appimage/Aura_${VER}_amd64.AppImage.sig"
+            [[ ${#deb[@]} -eq 1 ]] && mv "${deb[0]}" "$B/deb/Aura_${VER}_amd64.deb"
           fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bundle-${{ matrix.app }}-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/bundle
+          name: bundle-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle
           if-no-files-found: error
           retention-days: 7
 
@@ -182,9 +152,7 @@ jobs:
           path: out/stage
           merge-multiple: true
 
-      # 只为 desktop-code 生成 updater 清单（Work 落地后需要独立清单与端点）
       - name: 生成 latest.json
-        if: needs.plan.outputs.has_code == 'true'
         shell: pwsh
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -194,10 +162,7 @@ jobs:
             -BundleDir (Join-Path $PWD 'out/stage') `
             -Version $env:VERSION `
             -Notes $env:NOTES `
-            -Repo 'aura-xyz/aura' `
-            -ReleaseName "Aura_Code_v$($env:VERSION)_x64_Setup.exe" `
-            -MsiName "Aura_Code_v$($env:VERSION)_x64.msi" `
-            -AppImageName "Aura_Code_v$($env:VERSION)_amd64.AppImage"
+            -Repo 'aura-xyz/aura'
 
       - name: 建草稿 Release 并上传
         shell: bash

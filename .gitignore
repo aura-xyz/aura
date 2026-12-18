@@ -12,9 +12,6 @@ dist
 dist-ssr
 *.local
 
-# Rust（Cargo workspace 的 target 现在在仓库根，不在 src-tauri 下）
-target/
-
 # Secrets
 .env
 .env.*
