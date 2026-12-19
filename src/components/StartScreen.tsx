@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { History } from "lucide-react";
 import { buildExampleCards, type ExampleCard } from "../lib/exampleCards";
-import { skillInitial } from "../lib/skill";
 import { listSkills } from "../lib/api";
 import { APP_MODE_LABEL, useAppMode } from "../lib/appMode";
 import SkillCard from "./ui/SkillCard";
@@ -44,7 +43,7 @@ export default function StartScreen({
   }, []);
 
   return (
-    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 pb-[10vh] pt-6">
+    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 pb-0 pt-[6vh]">
       {/* 极淡品牌光晕：方向保留，透明度再降一档，只给纵深不染灰 */}
       <div className="aura-start-glow" aria-hidden />
 
@@ -58,7 +57,7 @@ export default function StartScreen({
         <h2 className="mt-3 text-xl font-bold tracking-[-0.02em] text-primary">
           {APP_MODE_LABEL[appMode]}
         </h2>
-        <p className="mt-1.5 text-sm tracking-[0.01em] text-tertiary">
+        <p className="mt-1 text-sm tracking-[0.01em] text-tertiary">
           Minimal surface. Maximum logic.
         </p>
 
@@ -69,7 +68,8 @@ export default function StartScreen({
           <button
             type="button"
             onClick={recentSession.onOpen}
-            className="mt-4 flex max-w-full items-center gap-2 rounded-full border border-subtle bg-elevated px-3 py-1.5 text-sm shadow-xs transition-colors duration-150 hover:border-default hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
+            title={recentSession.title}
+            className="mt-4 flex h-8 max-w-full items-center gap-2 rounded-full border border-subtle bg-elevated px-3 text-sm shadow-xs transition-colors duration-150 hover:border-default hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
           >
             <History size={14} aria-hidden className="shrink-0 text-secondary" />
             <span className="shrink-0 font-medium text-secondary">继续上次</span>
@@ -82,13 +82,11 @@ export default function StartScreen({
         {/* 技能示例：3 列等宽网格，gap 12px */}
         {cards.length > 0 && (
           <div className="mt-5 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.map((c, i) => (
+            {cards.map((c) => (
               <SkillCard
                 key={c.name}
                 title={c.title}
                 subtitle={c.subtitle}
-                initial={skillInitial(c.title)}
-                toneIndex={i}
                 onClick={() => onPick(c.prompt)}
               />
             ))}

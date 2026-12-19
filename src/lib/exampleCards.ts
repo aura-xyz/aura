@@ -50,10 +50,29 @@ export function buildExampleCards(skills: SkillView[]): ExampleCard[] {
   return builtin.slice(0, MAX_CARDS).map((s) => ({
     name: s.name,
     title: s.name,
-    subtitle:
-      s.description.length > SUBTITLE_MAX
-        ? `${s.description.slice(0, SUBTITLE_MAX)}…`
-        : s.description,
+    subtitle: truncateDescription(s.description, SUBTITLE_MAX),
     prompt: promptFor(s.name),
   }));
+}
+
+/**
+ * 截断说明时优先回退到自然断点（句读/空白），再清掉悬空的 `、` `_` 等符号；
+ * 避免出现「…、」「…_」或半截英文单词。CSS 端仍有 line-clamp-2 兜底。
+ */
+const BREAK_CHARS = ["。", "；", "，", "、", " ", ",", ";", "."];
+
+function truncateDescription(desc: string, max: number): string {
+  const flat = desc.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  let cut = flat.slice(0, max);
+  let boundary = -1;
+  for (const ch of BREAK_CHARS) boundary = Math.max(boundary, cut.lastIndexOf(ch));
+  if (boundary >= Math.floor(max * 0.6)) {
+    cut = cut.slice(0, boundary);
+  } else {
+    // 没找到标点时至少别把英文单词/下划线词根从中间劈开
+    cut = cut.replace(/[A-Za-z0-9_\-/\\]+$/, "");
+  }
+  cut = cut.replace(/[\s、，,;；:：_\-]+$/g, "").trim();
+  return `${cut || flat.slice(0, max).trim()}…`;
 }

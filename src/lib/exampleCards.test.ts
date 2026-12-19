@@ -62,6 +62,19 @@ describe("buildExampleCards", () => {
     expect(cards[0].subtitle.length).toBeLessThan(100);
   });
 
+  it("截断回退到自然断点，不留悬空标点/下划线", () => {
+    const cards = buildExampleCards([
+      skill({
+        name: "clean",
+        description:
+          "处理文档、表格与演示文稿，并整理归档_需要更长的说明才能触发截断逻辑_结尾还要继续补充一些文字",
+      }),
+    ]);
+    const s = cards[0].subtitle;
+    expect(s.endsWith("…")).toBe(true);
+    expect(s).not.toMatch(/[、，,；;:_\-]…$/);
+  });
+
   it("引导语带上技能名", () => {
     const cards = buildExampleCards([skill({ name: "docx" })]);
     expect(cards[0].prompt).toContain("docx");

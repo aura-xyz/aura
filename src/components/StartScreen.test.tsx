@@ -92,6 +92,9 @@ describe("StartScreen", () => {
     const title = screen.getByText("修 bug 的那次");
     expect(title.className).toContain("truncate");
     expect(title.className).toContain("max-w-70");
+    // hover 展示完整标题（截断后仍可读全）
+    expect(pill).toHaveAttribute("title", "修 bug 的那次");
+    expect(pill.className).toContain("h-8");
     await userEvent.click(pill);
     expect(onOpen).toHaveBeenCalled();
   });
@@ -107,9 +110,9 @@ describe("StartScreen", () => {
     ).toBeInTheDocument();
   });
 
-  /// v0.9.0：示例卡最多 6 张，3 列等宽网格，卡片走 border-subtle + radius-lg，
-  /// 不再有旧版顶部品牌色弧线，首字徽章保留。
-  it("示例卡最多 6 张、3 列网格且无顶部蓝弧线", async () => {
+  /// v0.9.0：示例卡最多 6 张，3 列等宽网格；线性图标替代单字母方块，
+  /// 卡片走 border-subtle + radius-lg，不再有旧版顶部品牌色弧线。
+  it("示例卡最多 6 张、3 列网格、线性图标且无顶部蓝弧线", async () => {
     const skills = Array.from({ length: 8 }, (_, i) => ({
       name: `skill-${i}`,
       description: "说明",
@@ -131,7 +134,9 @@ describe("StartScreen", () => {
     expect(card.className).toContain("border-subtle");
     expect(card.className).not.toContain("border-t-brand");
     expect(card.className).toContain("rounded-lg");
-    expect(card.textContent).toContain("S");
+    expect(card.querySelector("svg")).not.toBeNull();
+    expect(card.textContent).not.toContain("S");
+    expect(card.textContent).toContain("skill-0");
     const grid = card.parentElement as HTMLElement;
     expect(grid.className).toContain("grid-cols-3");
     expect(grid.className).toContain("gap-3");
