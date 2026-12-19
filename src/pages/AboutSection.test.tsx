@@ -126,4 +126,22 @@ describe("AboutSection 更新", () => {
     await userEvent.click(screen.getAllByRole("button", { name: /问题反馈/ })[0]!);
     expect(openUrlMock).toHaveBeenCalledWith("https://github.com/aura-xyz/aura/issues");
   });
+
+  /// v0.9.0 反馈：官网/问题反馈/源码仓库已在顶部双列卡里，支持列表不再重复；
+  /// 每条独立卡片、右侧是浅底小按钮，分组标题降为 13px 灰色不抢页面标题。
+  it("项目与支持去重，仅保留历史版本/许可证/第三方声明/目录与诊断", () => {
+    render(<AboutSection />);
+
+    expect(screen.queryByText("源代码仓库")).toBeNull();
+    const groupTitle = screen.getByText("项目与支持");
+    expect(groupTitle.className).toContain("text-secondary");
+    expect(groupTitle.className).toContain("text-[13px]");
+
+    expect(screen.getByText("历史版本下载")).toBeInTheDocument();
+    expect(screen.getByText("开源许可证")).toBeInTheDocument();
+    expect(screen.getByText("第三方组件声明")).toBeInTheDocument();
+    expect(screen.getByText("日志与数据目录")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "打开目录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "复制诊断信息" })).toBeInTheDocument();
+  });
 });

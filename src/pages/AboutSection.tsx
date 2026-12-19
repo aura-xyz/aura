@@ -8,21 +8,23 @@ import { useEffect, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import {
+  Activity,
   ArrowDownToLine,
+  BookOpen,
   Bug,
+  Copy,
   ExternalLink,
   FileCode2,
   FileText,
   FolderOpen,
   Globe,
+  MessagesSquare,
   Power,
   ScrollText,
 } from "lucide-react";
 import { quitApp } from "../lib/api";
 import { notify } from "../lib/notices";
-import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
-import SettingsCard from "../components/ui/SettingsCard";
 
 const REPO_URL = "https://github.com/aura-xyz/aura";
 const SITE_URL = "https://aura-xyz.github.io/";
@@ -30,42 +32,52 @@ const ISSUES_URL = `${REPO_URL}/issues`;
 const RELEASES_URL = `${REPO_URL}/releases`;
 const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
-/** 项目与支持列表的一行：24px 图标槽 + 标题/说明 + 右侧值/外链。 */
+/** 右侧浅底小按钮（28px 高、6px 圆角、白底浅描边、hover 主色）。 */
+const ACTION_BTN =
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-sm border border-default bg-elevated px-2.5 text-xs text-secondary transition-colors duration-150 hover:border-primary-500/40 hover:text-primary-500";
+
+/** 项目与支持列表的一行：独立白底圆角卡片 + 固定图标槽 + 右侧小按钮。 */
 function SupportRow({
   icon,
   title,
   desc,
   value,
+  actionLabel,
+  actionIcon,
   onClick,
 }: {
   icon: ReactNode;
   title: string;
   desc: string;
   value?: string;
+  actionLabel: string;
+  actionIcon?: ReactNode;
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-subtle/60"
-    >
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center text-secondary">
+    <div className="flex items-center gap-3 rounded-lg border border-subtle bg-elevated px-3.5 py-3 shadow-xs transition-colors duration-150 hover:border-default">
+      <span
+        className="flex h-6 w-6 shrink-0 items-center justify-center text-secondary"
+        aria-hidden
+      >
         {icon}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium text-primary">{title}</span>
-        <span className="mt-0.5 block truncate text-xs text-secondary">
-          {desc}
-        </span>
-      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-base font-medium leading-5 text-primary">
+          {title}
+        </div>
+        <p className="mt-0.5 text-xs leading-[1.5] text-tertiary">{desc}</p>
+      </div>
       {value && (
-        <span className="hidden shrink-0 font-mono text-xs text-secondary sm:block">
+        <span className="hidden shrink-0 font-mono text-xs font-normal text-secondary sm:inline">
           {value}
         </span>
       )}
-      <ExternalLink size={13} className="shrink-0 text-tertiary" aria-hidden />
-    </button>
+      <button type="button" onClick={onClick} className={ACTION_BTN}>
+        {actionIcon}
+        {actionLabel}
+      </button>
+    </div>
   );
 }
 
@@ -80,6 +92,21 @@ async function openDataDir() {
     await openPath(dir);
   } catch (e) {
     notify("error", `打开目录失败：${String(e)}`);
+  }
+}
+
+/** 复制版本与运行环境信息，方便问题反馈时附上。 */
+async function copyDiagnostics(version: string) {
+  const text = [
+    `Aura ${version || "未知版本"}`,
+    `运行环境：${navigator.userAgent}`,
+    `日志与数据目录：请在「设置 → 关于 → 日志与数据目录」中打开`,
+  ].join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    notify("ok", "已复制诊断信息");
+  } catch (e) {
+    notify("error", `复制失败：${String(e)}`);
   }
 }
 
@@ -102,44 +129,44 @@ export default function AboutSection({
   return (
     <div className="flex flex-col gap-5">
       {/* 1. 顶部主信息卡 */}
-      <section className="rounded-lg border border-subtle bg-elevated p-5 shadow-xs">
-        <div className="flex flex-wrap items-start gap-4">
+      <section className="rounded-lg border border-subtle bg-elevated p-4 shadow-xs">
+        <div className="flex flex-wrap items-center gap-4">
           <img
             src="/logo.png"
             alt="Aura"
-            className="h-14 w-14 shrink-0 select-none"
+            className="h-12 w-12 shrink-0 select-none"
             draggable={false}
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold tracking-[-0.02em] text-primary">
+              <h2 className="text-[18px] font-bold leading-6 tracking-[-0.02em] text-primary">
                 Aura
               </h2>
-              <Badge variant="neutral" mono>
+              <span className="inline-flex items-center rounded-full bg-subtle px-2 py-0.5 font-mono text-[11px] font-normal leading-none text-secondary">
                 v{version || "—"} · {channel}
-              </Badge>
+              </span>
             </div>
-            <p className="mt-1.5 text-sm text-secondary">
+            <p className="mt-1.5 text-[13px] leading-[1.5] text-secondary">
               本地优先的桌面 AI Agent，会话与密钥仅存本机。
             </p>
-            <p className="mt-1 font-mono text-xs text-tertiary">
+            <p className="mt-1 font-mono text-[11px] font-normal leading-4 text-tertiary">
               Apache-2.0 · © 2026 Aura contributors
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-3">
             {onOpenUpdate && (
               <Button variant="secondary" size="sm" onClick={onOpenUpdate}>
                 查看更新
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
+            <button
+              type="button"
               onClick={() => openUrl(SITE_URL)}
+              className="inline-flex h-7 items-center gap-1.5 text-sm text-secondary transition-colors duration-150 hover:text-primary-500"
             >
-              <Globe size={14} />
               官网
-            </Button>
+              <ExternalLink size={13} aria-hidden />
+            </button>
           </div>
         </div>
       </section>
@@ -152,12 +179,19 @@ export default function AboutSection({
             onClick={() => openUrl(SITE_URL)}
             className="group flex w-full items-start justify-between gap-3 text-left"
           >
-            <span className="min-w-0">
-              <span className="block text-base font-semibold text-primary">
-                官方网站
-              </span>
-              <span className="mt-0.5 block truncate font-mono text-xs text-secondary">
-                aura-xyz.github.io
+            <span className="flex min-w-0 items-start gap-2.5">
+              <Globe
+                size={18}
+                className="mt-0.5 shrink-0 text-secondary"
+                aria-hidden
+              />
+              <span className="min-w-0">
+                <span className="block text-base font-medium text-primary">
+                  官方网站
+                </span>
+                <span className="mt-0.5 block truncate font-mono text-xs font-normal text-secondary">
+                  aura-xyz.github.io
+                </span>
               </span>
             </span>
             <ExternalLink
@@ -166,22 +200,21 @@ export default function AboutSection({
               aria-hidden
             />
           </button>
-          <div className="mt-3 flex items-center gap-3 border-t border-subtle pt-2.5 text-xs text-secondary">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-subtle pt-2.5">
             <button
               type="button"
               onClick={() => openUrl(SITE_URL)}
-              className="transition-colors hover:text-primary"
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
             >
+              <BookOpen size={14} className="text-tertiary" aria-hidden />
               使用指南
             </button>
-            <span aria-hidden className="text-tertiary">
-              ·
-            </span>
             <button
               type="button"
               onClick={() => openUrl(RELEASES_URL)}
-              className="transition-colors hover:text-primary"
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
             >
+              <ScrollText size={14} className="text-tertiary" aria-hidden />
               更新日志
             </button>
           </div>
@@ -200,10 +233,10 @@ export default function AboutSection({
                 aria-hidden
               />
               <span className="min-w-0">
-                <span className="block text-base font-semibold text-primary">
+                <span className="block text-base font-medium text-primary">
                   GitHub 仓库
                 </span>
-                <span className="mt-0.5 block truncate font-mono text-xs text-secondary">
+                <span className="mt-0.5 block truncate font-mono text-xs font-normal text-secondary">
                   github.com/aura-xyz/aura
                 </span>
               </span>
@@ -214,70 +247,52 @@ export default function AboutSection({
               aria-hidden
             />
           </button>
-          <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-subtle pt-2.5 text-xs text-secondary">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-subtle pt-2.5">
             <button
               type="button"
               onClick={() => openUrl(ISSUES_URL)}
-              className="transition-colors hover:text-primary"
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
             >
+              <Bug size={14} className="text-tertiary" aria-hidden />
               问题反馈
             </button>
-            <span aria-hidden className="text-tertiary">
-              ·
-            </span>
             <button
               type="button"
               onClick={() => openUrl(`${REPO_URL}/discussions`)}
-              className="transition-colors hover:text-primary"
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
             >
+              <MessagesSquare size={14} className="text-tertiary" aria-hidden />
               讨论区
             </button>
-            <span aria-hidden className="text-tertiary">
-              ·
-            </span>
             <button
               type="button"
               onClick={() => openUrl(RELEASES_URL)}
-              className="transition-colors hover:text-primary"
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
             >
+              <ArrowDownToLine
+                size={14}
+                className="text-tertiary"
+                aria-hidden
+              />
               发行版
             </button>
           </div>
         </div>
       </div>
 
-      {/* 3. 项目与支持列表 */}
-      <section className="overflow-hidden rounded-lg border border-subtle bg-elevated shadow-xs">
-        <div className="border-b border-subtle px-4 py-3">
-          <h3 className="text-base font-semibold text-primary">项目与支持</h3>
-        </div>
-        <div className="divide-y divide-subtle">
-          <SupportRow
-            icon={<Globe size={16} />}
-            title="官方网站"
-            desc="访问产品主页、使用指南与更新日志"
-            value="aura-xyz.github.io"
-            onClick={() => openUrl(SITE_URL)}
-          />
-          <SupportRow
-            icon={<Bug size={16} />}
-            title="问题反馈"
-            desc="在 GitHub Issues 报告问题或提出建议"
-            value="GitHub Issues"
-            onClick={() => openUrl(ISSUES_URL)}
-          />
-          <SupportRow
-            icon={<FileCode2 size={16} />}
-            title="源代码仓库"
-            desc="查看源码、提交 PR 与参与社区讨论"
-            value="github.com/aura-xyz/aura"
-            onClick={() => openUrl(REPO_URL)}
-          />
+      {/* 3. 项目与支持列表（已删除与上方双卡重复的官网/反馈/仓库入口） */}
+      <section>
+        <h3 className="mb-2.5 text-[13px] font-semibold text-secondary">
+          项目与支持
+        </h3>
+        <div className="space-y-2">
           <SupportRow
             icon={<ArrowDownToLine size={16} />}
             title="历史版本下载"
             desc="获取过往版本的安装包与发行说明"
             value="Releases"
+            actionLabel="查看"
+            actionIcon={<ExternalLink size={13} aria-hidden />}
             onClick={() => openUrl(RELEASES_URL)}
           />
           <SupportRow
@@ -285,30 +300,44 @@ export default function AboutSection({
             title="开源许可证"
             desc="Aura 以 Apache License 2.0 开源发布"
             value="Apache-2.0"
+            actionLabel="查看"
+            actionIcon={<ExternalLink size={13} aria-hidden />}
             onClick={() => openUrl(LICENSE_URL)}
           />
           <SupportRow
             icon={<ScrollText size={16} />}
             title="第三方组件声明"
             desc="前端与 Rust 依赖的开源许可与致谢"
-            value="查看"
+            actionLabel="查看"
+            actionIcon={<ExternalLink size={13} aria-hidden />}
             onClick={() => openUrl(REPO_URL)}
           />
           <SupportRow
             icon={<FolderOpen size={16} />}
             title="日志与数据目录"
             desc="打开本机日志与会话数据所在目录"
-            value="打开目录"
+            actionLabel="打开目录"
+            actionIcon={<FolderOpen size={13} aria-hidden />}
             onClick={() => void openDataDir()}
+          />
+          <SupportRow
+            icon={<Activity size={16} />}
+            title="诊断信息"
+            desc="复制版本与运行环境信息，便于反馈问题时附上"
+            actionLabel="复制诊断信息"
+            actionIcon={<Copy size={13} aria-hidden />}
+            onClick={() => void copyDiagnostics(version)}
           />
         </div>
       </section>
 
       {/* 4. 应用区 */}
-      <SettingsCard title="应用">
-        <p className="text-sm leading-relaxed text-secondary">
-          关闭窗口只是最小化到系统托盘，Aura 会在后台继续运行（长任务跑完仍能收到系统通知）。
-          要完全退出请用下面的按钮，或在托盘图标上右键选择「退出 Aura」。
+      <section className="rounded-lg border border-subtle bg-elevated p-4 shadow-xs">
+        <h3 className="text-[13px] font-semibold text-secondary">应用</h3>
+        <p className="mt-2 text-[13px] leading-[1.5] text-secondary">
+          关闭窗口只是最小化到系统托盘，Aura
+          会在后台继续运行（长任务跑完仍能收到系统通知）。要完全退出请用下面的按钮，或在托盘图标上右键选择「退出
+          Aura」。
         </p>
         <div className="mt-4 flex justify-end">
           <Button variant="danger" size="md" onClick={() => void quitApp()}>
@@ -316,7 +345,7 @@ export default function AboutSection({
             退出 Aura
           </Button>
         </div>
-      </SettingsCard>
+      </section>
     </div>
   );
 }
