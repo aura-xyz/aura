@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import { FolderOpen, Plus, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import Button from "./ui/Button";
 import {
   addAllowlistPath,
   checkAllowlistPath,
@@ -95,8 +96,8 @@ export default function AllowlistSection() {
       <div className="flex items-start gap-2">
         <ShieldCheck size={15} className="mt-0.5 shrink-0 text-secondary" />
         <div className="min-w-0">
-          <h3 className="text-sm font-medium">路径白名单</h3>
-          <p className="mt-1 text-xs leading-relaxed text-secondary">
+          <h3 className="text-base font-semibold text-primary">路径白名单</h3>
+          <p className="mt-1 text-sm leading-relaxed text-secondary">
             授权后，模型可以像在工作区里一样读写这些目录。授权范围之外的文件一律
             访问不到。系统目录与密钥目录永远拒绝授权。
           </p>
@@ -108,17 +109,20 @@ export default function AllowlistSection() {
           {items.map((item) => (
             <li
               key={item.path}
-              className="flex items-center gap-2 rounded-card border border-line bg-surface px-3 py-2"
+              className="flex items-center gap-2 rounded-lg border border-subtle bg-elevated px-3 py-2"
             >
               <FolderOpen size={13} className="shrink-0 text-secondary" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{item.label}</span>
-                <span className="block truncate font-mono text-[11px] text-secondary">
+                <span
+                  className="block truncate font-mono text-xs text-secondary"
+                  title={item.path}
+                >
                   {item.path}
                 </span>
               </span>
               {item.builtin && (
-                <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-secondary">
+                <span className="shrink-0 self-center rounded-full border border-subtle bg-subtle px-2 py-0.5 font-mono text-xs leading-none text-secondary">
                   默认
                 </span>
               )}
@@ -140,14 +144,16 @@ export default function AllowlistSection() {
         </ul>
       )}
 
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="sm"
         onClick={() => void pick()}
         disabled={busy}
-        className="mt-3 rounded-full border border-line px-3 py-1.5 text-xs transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+        className="mt-3"
       >
+        <Plus size={14} aria-hidden />
         {busy ? "选择中…" : "添加目录"}
-      </button>
+      </Button>
 
       {notice && (
         <p
@@ -193,20 +199,16 @@ export default function AllowlistSection() {
               {pending.path}
             </p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPending(null)}
-                className="rounded-full border border-line px-3 py-1.5 text-xs transition-colors hover:border-brand"
-              >
+              <Button variant="secondary" size="sm" onClick={() => setPending(null)}>
                 取消
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => void commit(pending.path, true)}
-                className="rounded-full bg-brand px-3 py-1.5 text-xs text-white transition-colors hover:bg-brand-strong"
               >
                 仍然添加
-              </button>
+              </Button>
             </div>
           </div>
         </div>

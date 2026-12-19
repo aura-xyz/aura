@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import AllowlistSection from "./AllowlistSection";
 import SystemSettingsSection from "./SystemSettingsSection";
 import SettingsCard from "./ui/SettingsCard";
+import Button from "./ui/Button";
+import Input from "./ui/Input";
 import { resetFrecency } from "../lib/frecency";
 import { notify } from "../lib/notices";
 import { getSkillMirror, setSkillMirror } from "../lib/api";
@@ -43,41 +45,42 @@ export default function GeneralSection({
 
   return (
     <SettingsCard>
-      <h2 className="eyebrow">通用</h2>
+      <h2 className="text-base font-semibold text-primary">通用</h2>
 
       <div className="mt-4">
         <SystemSettingsSection />
       </div>
 
-      <div className="mt-5 border-b border-line pb-5">
+      <div className="mt-5 border-b border-subtle pb-5">
         <AllowlistSection />
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-3 border-b border-line pb-5">
+      <div className="mt-5 flex items-center justify-between gap-3 border-b border-subtle pb-5">
         <div className="min-w-0">
           <p className="text-sm font-medium">最近使用</p>
           <p className="mt-0.5 text-xs text-secondary">
             命令面板与 /skill 列表按最近使用排序，最近用过的排前面
           </p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={() => {
             resetFrecency();
             notify("ok", "已清空最近使用");
           }}
-          className="shrink-0 rounded-full border border-line px-3 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
+          className="shrink-0"
         >
           重置
-        </button>
+        </Button>
       </div>
 
       <SkillMirrorSetting />
 
-      <label htmlFor="global-rules" className="mt-5 block text-sm font-medium">
+      <label htmlFor="global-rules" className="mt-5 block text-base font-medium text-primary">
         全局规则
       </label>
-      <p className="mt-1 text-xs text-secondary">
+      <p className="mt-1 text-sm text-secondary">
         每次请求自动附加到系统提示词，例如：使用中文回复、代码及时提交
       </p>
       <textarea
@@ -87,20 +90,21 @@ export default function GeneralSection({
         onKeyDown={handleKeyDown}
         rows={6}
         placeholder="使用中文回复；代码及时提交…"
-        className="mt-2 w-full resize-y rounded-lg border border-line bg-surface px-3 py-3 text-sm leading-relaxed outline-none transition-colors placeholder:text-secondary focus:border-brand"
+        className="mt-2 h-36 w-full resize-none rounded-lg border border-default bg-elevated px-3 py-2.5 text-sm leading-relaxed text-primary outline-none transition-colors placeholder:text-tertiary focus:border-primary-500 focus:ring-2 focus:ring-primary-500/25"
       />
       <div className="mt-4 flex justify-end">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={saved}
           onClick={() => {
             void saveRules();
             setSaved(true);
             window.setTimeout(() => setSaved(false), 1500);
           }}
-          className={`rounded-full bg-brand px-4 py-1.5 text-sm text-white transition-colors enabled:hover:bg-brand-strong ${saved ? "opacity-100" : "opacity-60"}`}
         >
           {saved ? "已保存" : "保存"}
-        </button>
+        </Button>
       </div>
     </SettingsCard>
   );
@@ -136,27 +140,29 @@ function SkillMirrorSetting() {
   }
 
   return (
-    <div className="mt-5 border-b border-line pb-5">
-      <p className="text-sm font-medium">自定义技能源镜像</p>
-      <p className="mt-0.5 text-xs leading-relaxed text-secondary">
+    <div className="mt-5 border-b border-subtle pb-5">
+      <p className="text-base font-medium text-primary">自定义技能源镜像</p>
+      <p className="mt-1 text-sm leading-relaxed text-secondary">
         仅加速「自定义 skill 源」的下载（例如 https://ghfast.top/）。官方源已内置多家镜像，无需填写；留空即直连。镜像只用于 Aura 自身的请求，不影响你浏览器的访问。
       </p>
       <div className="mt-2 flex items-center gap-2">
-        <input
+        <Input
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="https://your-mirror.example/"
           spellCheck={false}
-          className="min-w-0 flex-1 rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-[12px] outline-none placeholder:text-secondary focus:border-brand/40"
+          mono
+          className="min-w-0 flex-1"
         />
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
           onClick={() => void save()}
           disabled={saving}
-          className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+          className="shrink-0"
         >
           {saving ? "保存中…" : "保存"}
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -1,9 +1,10 @@
 /**
- * 外观设置区块：主题三档 + 三角色字号。
+ * 外观设置区块（v0.9.0 设置页规范 §2.1）。
  *
- * 此前只画亮/暗两个按钮，而 useTheme 已经支持 system 与 text/code/terminal
- * 三档字号 —— 数据模型有、界面没有入口，等于功能不存在。
+ * 主题分段器（bg-muted 轨道 + 主色激活胶囊）、强调色色板、三角色字号滑块、
+ * 输入框 Markdown 与时间戳两个统一开关行。
  */
+import type { CSSProperties } from "react";
 import {
   ACCENTS,
   ACCENT_IDS,
@@ -11,6 +12,7 @@ import {
   FONT_SIZE_MIN,
 } from "../lib/theme";
 import SettingsCard from "./ui/SettingsCard";
+import Button from "./ui/Button";
 import { saveMarkdownLive } from "../lib/markdownLive";
 import { useMarkdownLive } from "../hooks/useMarkdownLive";
 import { saveShowSessionTime } from "../lib/sessionTime";
@@ -29,14 +31,14 @@ function ThemeSwatch({ id }: { id: ThemeApi["theme"] }) {
     return (
       <span
         aria-hidden
-        className="aura-theme-swatch-system h-3 w-3 shrink-0 rounded-[3px] ring-1 ring-line"
+        className="aura-theme-swatch-system h-3 w-3 shrink-0 rounded-xs ring-1 ring-strong"
       />
     );
   }
   return (
     <span
       aria-hidden
-      className="relative h-3 w-3 shrink-0 overflow-hidden rounded-[3px] ring-1 ring-line"
+      className="relative h-3 w-3 shrink-0 overflow-hidden rounded-xs ring-1 ring-strong"
     >
       <span className="absolute inset-y-0 left-0 w-1/2 bg-white" />
       <span className="absolute inset-y-0 right-0 w-1/2 bg-zinc-900" />
@@ -65,138 +67,149 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
 
   return (
     <SettingsCard>
-      <h2 className="eyebrow">外观</h2>
+      <h2 className="text-base font-semibold text-primary">外观</h2>
 
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <span className="text-sm font-medium">主题</span>
-        <div
-          role="group"
-          aria-label="主题"
-          className="flex rounded-full border border-line p-0.5"
-        >
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => theme.setTheme(t.id)}
-              aria-pressed={theme.theme === t.id}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors ${
-                theme.theme === t.id
-                  ? "bg-brand text-white"
-                  : "text-secondary hover:text-primary"
-              }`}
+      <div className="mt-4 divide-y divide-subtle">
+        <div className="flex items-center justify-between gap-3 pb-4">
+          <span className="text-base font-medium text-primary">主题</span>
+          <div
+            role="group"
+            aria-label="主题"
+            className="flex items-center gap-0.5 rounded-full bg-muted p-0.5"
+          >
+            {THEMES.map((t) => {
+              const active = theme.theme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => theme.setTheme(t.id)}
+                  aria-pressed={active}
+                  className={`flex h-7 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-150 ${
+                    active
+                      ? "bg-primary-500 text-inverse shadow-xs"
+                      : "text-secondary hover:text-primary"
+                  }`}
+                >
+                  <ThemeSwatch id={t.id} />
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 强调色：五档覆盖 --brand / --link / --bubble-user，
+            色值全部过了对比度门禁（见 contrast.test） */}
+        <div className="flex items-center justify-between gap-3 py-4">
+          <span className="text-base font-medium text-primary">强调色</span>
+          <div role="group" aria-label="强调色" className="flex items-center gap-2.5">
+            {ACCENT_IDS.map((id) => {
+              const selected = theme.accent === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => theme.setAccent(id)}
+                  aria-label={ACCENTS[id].label}
+                  aria-pressed={selected}
+                  title={`强调色：${ACCENTS[id].label}`}
+                  style={{ backgroundColor: ACCENTS[id].light.brand }}
+                  className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 ${
+                    selected
+                      ? "ring-2 ring-primary-500 ring-offset-2 ring-offset-elevated"
+                      : ""
+                  }`}
+                >
+                  {selected && (
+                    <Check size={12} className="text-inverse" aria-hidden />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="py-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-base font-medium text-primary">字号</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={theme.resetFontSizes}
+              aria-label="恢复默认字号"
+              title="恢复默认字号"
             >
-              <ThemeSwatch id={t.id} />
-              {t.label}
-            </button>
-          ))}
+              <RotateCcw size={12} aria-hidden />
+              恢复默认
+            </Button>
+          </div>
+
+          <div className="mt-3 flex flex-col gap-3">
+            {fontRows.map((row) => {
+              const pct =
+                ((row.value - FONT_SIZE_MIN) /
+                  Math.max(1, FONT_SIZE_MAX - FONT_SIZE_MIN)) *
+                100;
+              return (
+                <label key={row.label} className="flex items-center gap-3 text-sm">
+                  <span className="w-20 shrink-0 text-secondary">
+                    {row.label}字号
+                  </span>
+                  <input
+                    type="range"
+                    min={FONT_SIZE_MIN}
+                    max={FONT_SIZE_MAX}
+                    step={1}
+                    value={row.value}
+                    aria-label={`${row.label}字号`}
+                    onChange={(e) => row.onChange(Number(e.currentTarget.value))}
+                    style={{ "--range-pct": `${pct}%` } as CSSProperties}
+                    className="aura-range min-w-0 flex-1"
+                  />
+                  <span className="w-12 shrink-0 text-right font-mono text-xs tabular-nums text-secondary">
+                    {row.value}px
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-sm leading-relaxed text-secondary">
+            正文字号作用于对话消息，代码字号作用于代码块；终端字号作用于工具输出等宽文本。
+          </p>
         </div>
-      </div>
 
-      {/* 强调色：五档覆盖 --brand / --link / --bubble-user，
-          色值全部过了对比度门禁（见 contrast.test） */}
-      <div className="mt-6 flex items-center justify-between gap-3">
-        <span className="text-sm font-medium">强调色</span>
-        <div role="group" aria-label="强调色" className="flex items-center gap-2">
-          {ACCENT_IDS.map((id) => {
-            const selected = theme.accent === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => theme.setAccent(id)}
-                aria-label={ACCENTS[id].label}
-                aria-pressed={selected}
-                title={`强调色：${ACCENTS[id].label}`}
-                style={{ backgroundColor: ACCENTS[id].light.brand }}
-                className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform hover:scale-110 ${
-                  selected ? "ring-2 ring-offset-2 ring-offset-surface" : ""
-                }`}
-              >
-                {selected && (
-                  <Check size={12} className="text-white" aria-hidden />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="mt-6 flex items-center justify-between gap-3">
-        <span className="text-sm font-medium">字号</span>
-        <button
-          type="button"
-          onClick={theme.resetFontSizes}
-          aria-label="恢复默认字号"
-          title="恢复默认字号"
-          className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-primary"
-        >
-          <RotateCcw size={12} aria-hidden />
-          恢复默认
-        </button>
-      </div>
-
-      <div className="mt-3 flex flex-col gap-3">
-        {fontRows.map((row) => (
-          <label key={row.label} className="flex items-center gap-3 text-sm">
-            <span className="w-20 shrink-0">{row.label}字号</span>
-            <input
-              type="range"
-              min={FONT_SIZE_MIN}
-              max={FONT_SIZE_MAX}
-              step={1}
-              value={row.value}
-              aria-label={`${row.label}字号`}
-              onChange={(e) => row.onChange(Number(e.currentTarget.value))}
-              className="min-w-0 flex-1"
-            />
-            <span className="w-12 text-right tabular-nums text-secondary">
-              {row.value}px
+        <div className="flex items-center justify-between gap-3 py-4">
+          <div className="min-w-0">
+            <span className="text-base font-medium text-primary">
+              输入框 Markdown 实时渲染
             </span>
-          </label>
-        ))}
-      </div>
-      <p className="mt-3 text-xs leading-relaxed text-secondary">
-        正文字号作用于对话消息，代码字号作用于代码块；终端字号作用于工具输出等宽文本。
-      </p>
-
-      <div className="mt-6 flex items-center justify-between gap-3 border-t border-line pt-5">
-        <div className="min-w-0">
-          <span className="text-sm font-medium">输入框 Markdown 实时渲染</span>
-          <p className="mt-1 text-xs leading-relaxed text-secondary">
-            输入 #、**、``` 等语法时即时显示排版；关闭后回到纯文本输入。发出的仍是原始 Markdown。
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-label="输入框 Markdown 实时渲染"
-          aria-checked={markdownLive}
-          onClick={() => saveMarkdownLive(!markdownLive)}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-            markdownLive ? "bg-brand" : "bg-bubble"
-          }`}
-        >
-          <span
-            className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${
-              markdownLive ? "left-6" : "left-1"
-            }`}
+            <p className="mt-0.5 text-sm leading-relaxed text-secondary">
+              输入 #、**、``` 等语法时即时显示排版；关闭后回到纯文本输入。发出的仍是原始 Markdown。
+            </p>
+          </div>
+          <Switch
+            checked={markdownLive}
+            label="输入框 Markdown 实时渲染"
+            onChange={() => saveMarkdownLive(!markdownLive)}
           />
-        </button>
-      </div>
-
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-5">
-        <div className="min-w-0">
-          <span className="text-sm font-medium">显示会话时间戳</span>
-          <p className="mt-1 text-xs leading-relaxed text-secondary">
-            在侧栏会话行显示相对时间（今天 14:20 / 昨天 / 3 天前）。关闭后列表更紧凑，适合小屏幕与多对话。
-          </p>
         </div>
-        <Switch
-          checked={showSessionTime}
-          label="显示会话时间戳"
-          onChange={() => saveShowSessionTime(!showSessionTime)}
-        />
+
+        <div className="flex items-center justify-between gap-3 pt-4">
+          <div className="min-w-0">
+            <span className="text-base font-medium text-primary">
+              显示会话时间戳
+            </span>
+            <p className="mt-0.5 text-sm leading-relaxed text-secondary">
+              在侧栏会话行显示相对时间（今天 14:20 / 昨天 / 3 天前）。关闭后列表更紧凑，适合小屏幕与多对话。
+            </p>
+          </div>
+          <Switch
+            checked={showSessionTime}
+            label="显示会话时间戳"
+            onChange={() => saveShowSessionTime(!showSessionTime)}
+          />
+        </div>
       </div>
     </SettingsCard>
   );

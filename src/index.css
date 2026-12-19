@@ -1197,3 +1197,42 @@ html[data-platform="linux"] #root {
 .aura-md-editor p:last-child {
   margin-bottom: 0;
 }
+
+/* 字号滑块（设置页外观 v0.9.0）：轨道 bg-muted、已填充段 primary-500、
+   thumb 白心主色描边。填充比例由 style 的 --range-pct 提供。 */
+.aura-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--primary-500) 0 var(--range-pct, 50%),
+    var(--bg-muted) var(--range-pct, 50%) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.aura-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 2px solid var(--primary-500);
+  box-shadow: var(--shadow-xs);
+}
+
+.aura-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 2px solid var(--primary-500);
+  box-shadow: var(--shadow-xs);
+}
+
+.aura-range:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-500) 25%, transparent);
+}
