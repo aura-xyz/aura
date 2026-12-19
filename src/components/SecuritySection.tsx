@@ -140,6 +140,7 @@ export default function SecuritySection() {
   return (
     <SettingsCard>
       <div className="space-y-6">
+      <h2 className="text-base font-semibold text-primary">安全</h2>
       <section>
         <h2 className="flex items-center gap-2 text-base font-semibold text-primary">
           <ShieldQuestion size={16} className="text-secondary" aria-hidden />
