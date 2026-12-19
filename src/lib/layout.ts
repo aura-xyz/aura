@@ -12,3 +12,8 @@ export const CONTENT_WIDTH = "w-full max-w-[760px]";
 
 /** 设置页表单最大宽度（Design System §6.2：720px 居中）。 */
 export const SETTINGS_WIDTH = "w-full max-w-[720px]";
+
+/** 设置页整体两栏（v0.9.0 规范 §1）：页面 980~1040 居中，左导航 200~220，右栏 720~760。 */
+export const SETTINGS_PAGE_WIDTH = "mx-auto w-full max-w-5xl px-8 py-8";
+export const SETTINGS_NAV_WIDTH = "w-52 shrink-0";
+export const SETTINGS_CONTENT_WIDTH = "min-w-0 w-full max-w-[760px] flex-1";

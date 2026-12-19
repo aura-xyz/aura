@@ -31,7 +31,7 @@ describe("StartScreen", () => {
         <textarea aria-label="输入" />
       </StartScreen>,
     );
-    const title = screen.getByText("Aura Code");
+    const title = screen.getByText("Aura");
     const box = screen.getByRole("textbox");
     // DOM 顺序：标题在输入框之前
     expect(
@@ -70,7 +70,7 @@ describe("StartScreen", () => {
       </StartScreen>,
     );
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByText("Aura Code")).toBeInTheDocument();
+    expect(screen.getByText("Aura")).toBeInTheDocument();
   });
 
   /// A7：把「打开应用 → 找到昨天那个会话」这条高频路径压成一次点击。

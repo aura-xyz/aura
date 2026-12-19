@@ -17,7 +17,6 @@ import { useOverlay } from "../hooks/useOverlay";
 import ConfirmDialog from "./ConfirmDialog";
 import Input from "./ui/Input";
 import ModeSwitcher from "./ModeSwitcher";
-import { APP_MODE_LABEL, useAppMode } from "../lib/appMode";
 
 const COLLAPSE_KEY = "aura-sidebar-collapsed";
 
@@ -69,7 +68,6 @@ export default function Sidebar({
   collapsed: controlledCollapsed,
   onToggleCollapsed,
 }: Props) {
-  const [appMode] = useAppMode();
   const {
     workspaces,
     workspace,
@@ -181,7 +179,7 @@ function toggleExpand(w: string) {
             collapsed ? labelOff : labelOn
           }`}
         >
-          {APP_MODE_LABEL[appMode]}
+          Aura
         </span>
         {!collapsed && (
           <button

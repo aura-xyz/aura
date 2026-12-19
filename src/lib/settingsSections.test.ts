@@ -14,6 +14,7 @@ describe("设置分区注册表", () => {
       "shortcuts",
       "general",
       "security",
+      "update",
       "about",
     ]);
   });
@@ -27,6 +28,7 @@ describe("设置分区注册表", () => {
       "shortcuts",
       "general",
       "security",
+      "update",
       "about",
     ]);
     dispose();

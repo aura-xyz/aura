@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { History } from "lucide-react";
 import { buildExampleCards, type ExampleCard } from "../lib/exampleCards";
 import { listSkills } from "../lib/api";
-import { APP_MODE_LABEL, useAppMode } from "../lib/appMode";
 import SkillCard from "./ui/SkillCard";
 
 /**
@@ -26,7 +25,6 @@ export default function StartScreen({
   recentSession?: { title: string; onOpen: () => void };
 }) {
   const [cards, setCards] = useState<ExampleCard[]>([]);
-  const [appMode] = useAppMode();
 
   useEffect(() => {
     let cancelled = false;
@@ -55,7 +53,7 @@ export default function StartScreen({
           className={`h-10 w-10 select-none ${playLogoIntro() ? "aura-logo-in" : ""}`}
         />
         <h2 className="mt-3 text-xl font-bold tracking-[-0.02em] text-primary">
-          {APP_MODE_LABEL[appMode]}
+          Aura
         </h2>
         <p className="mt-1 text-sm tracking-[0.01em] text-tertiary">
           Minimal surface. Maximum logic.

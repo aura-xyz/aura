@@ -21,10 +21,10 @@ export default function SettingsCard({
 }: SettingsCardProps) {
   return (
     <section
-      className={`rounded-lg border border-subtle bg-elevated p-6 ${className}`}
+      className={`rounded-lg border border-subtle bg-elevated p-5 shadow-xs ${className}`}
     >
       {title && (
-        <h2 className="text-lg font-semibold text-primary">{title}</h2>
+        <h2 className="text-base font-semibold text-primary">{title}</h2>
       )}
       {description && (
         <p className="mt-1 text-sm text-secondary">{description}</p>

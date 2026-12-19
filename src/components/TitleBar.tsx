@@ -48,7 +48,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
         </span>
         <span
           className="max-w-[12rem] truncate font-mono text-xs text-secondary"
-          title={`Aura Code · ${version === "dev" ? "dev" : `v${version}`}`}
+          title={`Aura · ${version === "dev" ? "dev" : `v${version}`}`}
         >
           {version === "dev" ? "dev" : `v${version}`}
         </span>

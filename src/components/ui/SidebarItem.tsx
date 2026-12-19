@@ -27,7 +27,7 @@ export default function SidebarItem({
     <button
       type={type}
       aria-current={active ? "page" : undefined}
-      className={`group relative flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors duration-150 ${
+      className={`group relative flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors duration-150 ${
         active
           ? "bg-primary-50 font-medium text-primary"
           : "text-secondary hover:bg-subtle hover:text-primary"
@@ -37,7 +37,7 @@ export default function SidebarItem({
       {active && (
         <span
           aria-hidden="true"
-          className="absolute left-0 top-1.5 h-5 w-0.5 rounded-full bg-primary-500"
+          className="absolute left-0 top-2 h-5 w-0.5 rounded-full bg-primary-500"
         />
       )}
       {icon && (

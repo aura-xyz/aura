@@ -1,8 +1,8 @@
 /**
- * 设置页（整页形态）。
+ * 设置页（整页形态，v0.9.0 重新排版）。
  *
- * 分区仍由 settingsSections 注册表派生，外观分区里的「恢复默认字号」保留；
- * 按用户要求从上一版的 portal 模态改回整页，打开时替换对话区。
+ * 页面整体限宽约 1024px 居中：标题区 + 两栏（左导航 208px / 右内容 760px）。
+ * 分区由 settingsSections 注册表派生；每个子页自带统一卡片外壳。
  */
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -12,6 +12,7 @@ import {
   Info,
   Keyboard,
   Palette,
+  RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   type LucideIcon,
@@ -19,23 +20,29 @@ import {
 import type { useTheme } from "../hooks/useTheme";
 import { getGlobalRules } from "../lib/api";
 import { settingsSections } from "../lib/settingsSections";
-import { SETTINGS_WIDTH } from "../lib/layout";
+import {
+  SETTINGS_CONTENT_WIDTH,
+  SETTINGS_NAV_WIDTH,
+  SETTINGS_PAGE_WIDTH,
+} from "../lib/layout";
 import SidebarItem from "../components/ui/SidebarItem";
 import AboutSection from "./AboutSection";
 import AppearanceSection from "../components/AppearanceSection";
 import GeneralSection from "../components/GeneralSection";
 import SecuritySection from "../components/SecuritySection";
 import ShortcutsSection from "../components/ShortcutsSection";
+import UpdateSection from "../components/UpdateSection";
 import { useOverlay } from "../hooks/useOverlay";
 import ModelSection from "../components/ModelSection";
 
-/** 分区图标：与左栏导航同语言（15px，未选中 subtle，选中随文字变深）。 */
+/** 分区图标：与左栏导航同语言（14~16px 线性）。 */
 const SECTION_ICONS: Record<string, LucideIcon> = {
   appearance: Palette,
   model: Cpu,
   shortcuts: Keyboard,
   general: SlidersHorizontal,
   security: ShieldCheck,
+  update: RefreshCw,
   about: Info,
 };
 
@@ -79,8 +86,8 @@ export default function SettingsPage({ onClose, theme }: Props) {
   }, [onClose]);
 
   return (
-    <div className="min-h-full bg-surface">
-      <div className={`mx-auto ${SETTINGS_WIDTH} px-8 py-8`}>
+    <div className="min-h-full bg-canvas">
+      <div className={SETTINGS_PAGE_WIDTH}>
         <button
           type="button"
           onClick={onClose}
@@ -90,13 +97,13 @@ export default function SettingsPage({ onClose, theme }: Props) {
           返回对话
         </button>
 
-        <h1 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.03em]">
+        <h1 className="mt-2 text-xl font-bold leading-tight tracking-[-0.02em] text-primary">
           设置
         </h1>
 
-        <div className="mt-6 flex gap-6">
-          <nav aria-label="设置分区" className="w-36 shrink-0">
-            <ul className="space-y-0.5">
+        <div className="mt-6 flex gap-9">
+          <nav aria-label="设置分区" className={SETTINGS_NAV_WIDTH}>
+            <ul className="space-y-1">
               {settingsSections().map((s) => {
                 const Icon = SECTION_ICONS[s.id];
                 return (
@@ -104,7 +111,11 @@ export default function SettingsPage({ onClose, theme }: Props) {
                     <SidebarItem
                       active={section === s.id}
                       onClick={() => setSection(s.id)}
-                      icon={Icon ? <Icon size={15} /> : undefined}
+                      icon={
+                        Icon ? (
+                          <Icon size={15} />
+                        ) : undefined
+                      }
                       label={s.label}
                     />
                   </li>
@@ -113,7 +124,7 @@ export default function SettingsPage({ onClose, theme }: Props) {
             </ul>
           </nav>
 
-          <div className="min-w-0 flex-1">
+          <div className={SETTINGS_CONTENT_WIDTH}>
             {section === "appearance" && <AppearanceSection theme={theme} />}
             {section === "model" && <ModelSection />}
             {section === "shortcuts" && <ShortcutsSection />}
@@ -126,7 +137,10 @@ export default function SettingsPage({ onClose, theme }: Props) {
               />
             )}
             {section === "security" && <SecuritySection />}
-            {section === "about" && <AboutSection />}
+            {section === "update" && <UpdateSection />}
+            {section === "about" && (
+              <AboutSection onOpenUpdate={() => setSection("update")} />
+            )}
           </div>
         </div>
       </div>

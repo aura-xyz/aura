@@ -23,6 +23,7 @@ vi.mock("@tauri-apps/api/app", () => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openUrlMock }));
 
 import AboutSection from "./AboutSection";
+import UpdateSection from "../components/UpdateSection";
 
 beforeEach(() => {
   checkForUpdateMock.mockReset();
@@ -50,7 +51,7 @@ describe("AboutSection 更新", () => {
     const reason =
       "检查更新失败：error sending request for url。可在下方「历史版本下载」手动获取安装包。";
     checkForUpdateMock.mockResolvedValue({ kind: "failed", reason });
-    render(<AboutSection />);
+    render(<UpdateSection />);
     await clickCheck();
 
     const shown = await screen.findByText(reason);
@@ -70,7 +71,7 @@ describe("AboutSection 更新", () => {
 
   it("已是最新时不打扰：没有失败提示也没有浏览器出口", async () => {
     checkForUpdateMock.mockResolvedValue({ kind: "up-to-date" });
-    render(<AboutSection />);
+    render(<UpdateSection />);
     await clickCheck();
 
     expect(await screen.findByText("已是最新版本")).toBeInTheDocument();
@@ -86,7 +87,7 @@ describe("AboutSection 更新", () => {
         sources: [{ label: "GitHub 直连", url: "https://github.com/x" }],
       },
     });
-    render(<AboutSection />);
+    render(<UpdateSection />);
     await clickCheck();
 
     expect(await screen.findByText(/发现新版本 0\.7\.0/)).toBeInTheDocument();
@@ -106,7 +107,7 @@ describe("AboutSection 更新", () => {
         sources: [{ label: "GitHub 直连", url: "https://github.com/x" }],
       },
     });
-    render(<AboutSection />);
+    render(<UpdateSection />);
     await clickCheck();
 
     await userEvent.click(await screen.findByRole("button", { name: /下载并安装/ }));
@@ -119,10 +120,10 @@ describe("AboutSection 更新", () => {
   it("官网与问题反馈都走系统浏览器", async () => {
     render(<AboutSection />);
 
-    await userEvent.click(screen.getByRole("button", { name: /官方网站/ }));
+    await userEvent.click(screen.getAllByRole("button", { name: /官方网站/ })[0]!);
     expect(openUrlMock).toHaveBeenCalledWith("https://aura-xyz.github.io/");
 
-    await userEvent.click(screen.getByRole("button", { name: /问题反馈/ }));
+    await userEvent.click(screen.getAllByRole("button", { name: /问题反馈/ })[0]!);
     expect(openUrlMock).toHaveBeenCalledWith("https://github.com/aura-xyz/aura/issues");
   });
 });
