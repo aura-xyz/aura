@@ -29,8 +29,12 @@ export interface ExampleCard {
   prompt: string;
 }
 
-/** 说明文字的长度上限 */
-const SUBTITLE_MAX = 40;
+/**
+ * 数据层的兜底上限只防超长文本；常规说明不预先切断（旧版 40 字会在窄列里
+ * 过早出现「触发场景：提…」）。真实两行截断交给 CSS `line-clamp-2`，
+ * 列宽拉宽后能完整显示一行半以上再省略。
+ */
+const SUBTITLE_MAX = 96;
 
 /** 引导语的模板。按技能名生成，用户一眼知道这条消息会做什么 */
 function promptFor(name: string): string {

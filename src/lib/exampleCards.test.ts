@@ -62,12 +62,20 @@ describe("buildExampleCards", () => {
     expect(cards[0].subtitle.length).toBeLessThan(100);
   });
 
+  it("常见长度的说明不在数据层预先切断，交给 CSS 两行 clamp", () => {
+    const desc =
+      "触发场景：提取文档要点并整理成结构化清单，再补充引用出处与待确认的问题";
+    const cards = buildExampleCards([skill({ name: "docx", description: desc })]);
+    expect(cards[0].subtitle).toBe(desc);
+    expect(cards[0].subtitle.endsWith("…")).toBe(false);
+  });
+
   it("截断回退到自然断点，不留悬空标点/下划线", () => {
     const cards = buildExampleCards([
       skill({
         name: "clean",
         description:
-          "处理文档、表格与演示文稿，并整理归档_需要更长的说明才能触发截断逻辑_结尾还要继续补充一些文字",
+          "处理文档、表格与演示文稿，并整理归档_需要更长的说明才能触发截断逻辑_结尾还要继续补充一些文字，保证超过九十六个字符的上限并且在自然断点处停止，避免悬空标点。后面再补一些内容确保长度足够长，不会因为太短而跳过截断分支",
       }),
     ]);
     const s = cards[0].subtitle;
