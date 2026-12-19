@@ -1,11 +1,13 @@
 /**
- * 会话统计 pills（v0.8.0）。
+ * 会话统计状态（v0.8.0 / v0.9.0 状态行收敛）。
  *
  * 统计口径全在 `lib/stats.ts`：这里只负责订阅当前会话并渲染，
  * 计算按消息对象记忆，流式期间只重算正在写的那一条。
+ *
+ * 空状态里 0 值信息价值低：整行统一次级灰，零值再淡一档，不再用蓝/绿图标抢注意力。
  */
 import { memo, useMemo } from "react";
-import { Activity, Clock } from "lucide-react";
+import { Activity } from "lucide-react";
 import { useStore, type Session } from "../store";
 import { deriveStats, formatDuration } from "../lib/stats";
 
@@ -22,26 +24,28 @@ export const StatsPills = memo(function StatsPills() {
     () => deriveStats(activeSession!.messages, activeSession!.llmMs ?? 0),
     [activeSession!.messages, activeSession!.llmMs],
   );
+  const dim = (zero: boolean) => (zero ? "opacity-60" : "");
 
   return (
-    <span className="flex items-center gap-2">
-      {/* 与旁边的本轮用量 pill 同为无边框透明信息按钮；此前一个带边框
-          卡片、一个透明，两个挨在一起像两种不同层级的控件。 */}
-      <span
-        className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-xs text-secondary transition-colors hover:bg-bubble"
-        title={`共 ${stats.turns} 轮对话，${stats.steps} 条助手回复；模型 ${formatDuration(stats.llmMs)}，工具 ${formatDuration(stats.toolMs)}`}
-      >
-        <span className="flex items-center gap-1 font-mono">
-          <Activity size={12} className="text-brand" />
-          <span>{stats.turns} 轮</span>
-        </span>
-        <span className="h-3 w-px bg-line" />
-        <span className="flex items-center gap-1 font-mono">
-          <Clock size={12} className="text-success" />
-          <span>
-            LLM {formatDuration(stats.llmMs)} · 工具 {formatDuration(stats.toolMs)}
-          </span>
-        </span>
+    <span
+      className="inline-flex min-w-0 items-center gap-1.5 text-xs text-tertiary"
+      title={`共 ${stats.turns} 轮对话，${stats.steps} 条助手回复；模型 ${formatDuration(stats.llmMs)}，工具 ${formatDuration(stats.toolMs)}`}
+    >
+      <Activity size={12} className="shrink-0 opacity-60" aria-hidden />
+      <span className={`font-mono ${dim(stats.turns === 0)}`}>
+        {stats.turns} 轮
+      </span>
+      <span aria-hidden="true" className="opacity-50">
+        ·
+      </span>
+      <span className={`font-mono ${dim(stats.llmMs === 0)}`}>
+        LLM {formatDuration(stats.llmMs)}
+      </span>
+      <span aria-hidden="true" className="opacity-50">
+        ·
+      </span>
+      <span className={`font-mono ${dim(stats.toolMs === 0)}`}>
+        工具 {formatDuration(stats.toolMs)}
       </span>
     </span>
   );

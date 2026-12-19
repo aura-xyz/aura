@@ -1,9 +1,11 @@
 /**
- * 上下文水位条（v0.8.0）。
+ * 上下文水位条（v0.8.0 / v0.9.0 状态行收敛）。
  *
  * 80px 微型条 + 百分比：用户猜不到「还要聊多久会撞窗口」，这个数字给个提前量。
  * 数据全部来自后端 usage 与模型目录的 context_limit，不做任何估算；
  * 任一值缺失就整块不渲染，宁可没有也不画一个假的进度。
+ *
+ * 常态用中性灰，只有接近/超出上限才切 warning/danger。
  */
 import { useStore } from "../store";
 import { waterHint, waterLevel } from "../lib/contextWater";
@@ -30,7 +32,7 @@ export function ContextWaterBar({
       ? "bg-danger"
       : level.stage === "warn"
         ? "bg-warning"
-        : "bg-brand";
+        : "bg-tertiary";
 
   return (
     <span
@@ -44,18 +46,14 @@ export function ContextWaterBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label="上下文水位"
-        className="h-1 w-20 overflow-hidden rounded-full bg-bubble"
+        className="h-1 w-20 overflow-hidden rounded-full bg-muted"
       >
         <span
           className={`block h-full rounded-full transition-[width] duration-300 ${fill}`}
           style={{ width: `${level.percent}%` }}
         />
       </span>
-      <span
-        className={`text-[11px] tabular-nums ${
-          level.stage === "ok" ? "text-secondary" : "text-primary"
-        }`}
-      >
+      <span className="font-mono text-xs tabular-nums text-tertiary">
         {level.percent}%
       </span>
     </span>

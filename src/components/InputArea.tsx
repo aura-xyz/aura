@@ -986,6 +986,9 @@ export default function InputArea({
       <div className={`mx-auto mt-2.5 flex ${CONTENT_WIDTH} items-center justify-between gap-3`}>
         <div className="flex min-w-0 items-center gap-2 text-tertiary">
           <StatsPills />
+          <span aria-hidden="true" className="text-xs opacity-50">
+            ·
+          </span>
           <TurnUsagePanel />
           <ContextWaterBar
             contextLimit={

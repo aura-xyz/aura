@@ -66,7 +66,7 @@ export const TurnUsagePanel = memo(function TurnUsagePanel() {
     <span ref={rootRef} className={css.root}>
       <button
         type="button"
-        className={css.trigger}
+        className={`${css.trigger} ${usage ? "" : "opacity-60"}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         title={usage ? `本轮 ${formatTokens(usage.total)} Token` : undefined}
