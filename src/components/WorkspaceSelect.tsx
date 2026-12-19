@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { Folder, FolderOpen } from "lucide-react";
+import { ChevronDown, Folder, FolderOpen } from "lucide-react";
 import { useState } from "react";
 
 interface Props {
@@ -14,10 +14,10 @@ function basename(p: string): string {
 }
 
 /**
- * 输入区的工作区选择。
+ * 输入区的工作区选择（独立胶囊控件，v0.9.0 空状态文档 §3.2）。
  *
- * 新建对话先落到一个空目录，等在这里选定后才算定了归属。样式对齐
- * `ModelSelect`（同为输入区下方的次级文字按钮）。
+ * 与 ModelSelect 并列但**语义独立**：这里只表达「在哪个目录工作」，不承载模型信息。
+ * 新建对话先落到一个空目录，等在这里选定后才算定了归属。
  */
 export default function WorkspaceSelect({ workspace, onChange }: Props) {
   const [busy, setBusy] = useState(false);
@@ -45,14 +45,13 @@ export default function WorkspaceSelect({ workspace, onChange }: Props) {
       aria-label={unset ? "选择工作区目录" : `工作区：${basename(workspace)}`}
       title={workspace || "选择工作区目录"}
       // shrink-0 + 内部 truncate：工作区名要能被截断，但不能把图标压扁。
-      className={`flex min-w-0 items-center gap-1.5 py-1 text-xs transition-colors hover:text-primary disabled:opacity-60 ${
-        unset ? "text-brand" : "text-secondary"
-      }`}
+      className="flex min-w-0 shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-sm text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary disabled:opacity-60"
     >
-      <Icon size={13} className="shrink-0" />
-      <span className="max-w-[180px] truncate">
+      <Icon size={14} className="shrink-0" aria-hidden />
+      <span className="max-w-28 truncate">
         {unset ? "选择工作区" : basename(workspace)}
       </span>
+      <ChevronDown size={12} className="shrink-0 text-tertiary" aria-hidden />
     </button>
   );
 }

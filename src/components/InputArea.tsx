@@ -893,93 +893,98 @@ export default function InputArea({
           ))}
         </div>
       )}
-      {/* 6.3 复合输入框：主输入卡（白底 + radius-xl + shadow-sm + border-default）
-          与下方工具条（bg-subtle，4px 间距）分离。 */}
+      {/* 单外壳复合输入容器（空状态文档 §3.2）：主输入区与底栏在同一张卡内，
+          聚焦时主色边框 + 3px 柔光 ring。 */}
       <div
         onPaste={handlePaste}
-        className={`mx-auto flex ${CONTENT_WIDTH} flex-col rounded-card border border-default bg-elevated px-4 py-3 shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:border-primary-500/40 focus-within:shadow-md`}
+        className={`mx-auto flex ${CONTENT_WIDTH} flex-col overflow-hidden rounded-card border border-default bg-elevated shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500 focus-within:ring-[3px] focus-within:ring-primary-500/20`}
       >
-        {markdownLive ? (
-          <MarkdownEditor
-            initialValue={value}
-            editorRef={editorRef}
-            onChange={handleSnapshot}
-            onKeyDown={handleKeyDown}
-            placeholder={placeholder}
-            listboxA11y={listboxA11y}
-          />
-        ) : (
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={value}
-            onChange={handleTextareaChange}
-            onKeyDown={handleKeyDown}
-            placeholder={placeholder}
-            aria-label="消息输入框"
-            aria-haspopup={activeListbox ? "listbox" : undefined}
-            aria-expanded={activeListbox ? true : undefined}
-            aria-controls={activeListbox}
-            aria-activedescendant={listboxA11y?.activeId}
-            aria-autocomplete={activeListbox ? "list" : undefined}
-            className="max-h-[33vh] min-h-12 w-full resize-none overflow-y-auto bg-transparent py-0.5 text-[15px] leading-6 outline-none placeholder:text-secondary"
-          />
-        )}
-      </div>
-      {/* 工具行：独立 bg-subtle 条，与输入卡 4px 间距（mt-1）。
-          flex-wrap：窄屏时右侧控件折行而不是被挤掉。 */}
-      <div className={`mx-auto mt-1 flex ${CONTENT_WIDTH} flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle px-2.5 py-1.5`}>
-        <div className="flex items-center gap-2">
-          {/* 加号：与输入 `/` 打开同一个命令面板 */}
-          <button
-            type="button"
-            onClick={openPlusMenu}
-            aria-label="插入命令"
-            title="插入命令"
-            className="rounded-full border border-default bg-elevated p-1.5 text-secondary transition-colors hover:bg-muted hover:text-primary"
-          >
-            <Plus size={14} aria-hidden />
-          </button>
-          <ModeTabs mode={mode} onChange={onModeChange} />
-        </div>
-        <div className="flex min-w-0 items-center gap-3">
-          {!workspaceLocked && (
-            <WorkspaceSelect
-              workspace={workspace}
-              onChange={onWorkspaceChange}
+        <div className="px-4 pb-2 pt-3.5">
+          {markdownLive ? (
+            <MarkdownEditor
+              initialValue={value}
+              editorRef={editorRef}
+              onChange={handleSnapshot}
+              onKeyDown={handleKeyDown}
+              placeholder={placeholder}
+              listboxA11y={listboxA11y}
+            />
+          ) : (
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={value}
+              onChange={handleTextareaChange}
+              onKeyDown={handleKeyDown}
+              placeholder={placeholder}
+              aria-label="消息输入框"
+              aria-haspopup={activeListbox ? "listbox" : undefined}
+              aria-expanded={activeListbox ? true : undefined}
+              aria-controls={activeListbox}
+              aria-activedescendant={listboxA11y?.activeId}
+              aria-autocomplete={activeListbox ? "list" : undefined}
+              className="max-h-[33vh] min-h-19 w-full resize-none overflow-y-auto bg-transparent text-md outline-none placeholder:text-tertiary"
             />
           )}
-          <ModelSelect
-            models={models}
-            selectedModel={selectedModel}
-            onChange={onModelChange}
-          />
-          {busy ? (
+        </div>
+        {/* 底栏：bg-subtle 与主卡无缝衔接，底部圆角由外壳 overflow-hidden 继承。
+            flex-wrap：窄屏时右侧控件折行而不是被挤掉。 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle bg-subtle px-2.5 py-2">
+          <div className="flex items-center gap-2">
+            {/* 加号：28×28 圆形，与输入 `/` 打开同一个命令面板 */}
             <button
               type="button"
-              onClick={onStop}
-              aria-label="停止生成"
-              className="rounded-full border border-default bg-elevated p-2 text-secondary transition-colors hover:bg-muted hover:text-primary"
+              onClick={openPlusMenu}
+              aria-label="插入命令"
+              title="插入命令"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-subtle bg-elevated text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
             >
-              <Square size={14} />
+              <Plus size={14} aria-hidden />
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={submit}
-              disabled={(!value.trim() && attachments.length === 0) || !workspace}
-              aria-label={workspace ? "发送" : "请先选择工作区"}
-              className="rounded-full bg-primary-500 p-2 text-inverse transition-colors enabled:hover:bg-primary-600 disabled:opacity-30"
-            >
-              <ArrowUp size={14} />
-            </button>
-          )}
+            <ModeTabs mode={mode} onChange={onModeChange} />
+          </div>
+          <div className="flex min-w-0 items-center gap-1">
+            {!workspaceLocked && (
+              <WorkspaceSelect
+                workspace={workspace}
+                onChange={onWorkspaceChange}
+              />
+            )}
+            <ModelSelect
+              models={models}
+              selectedModel={selectedModel}
+              onChange={onModelChange}
+            />
+            {busy ? (
+              <button
+                type="button"
+                onClick={onStop}
+                aria-label="停止生成"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-subtle bg-elevated text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary"
+              >
+                <Square size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={submit}
+                disabled={(!value.trim() && attachments.length === 0) || !workspace}
+                aria-label={workspace ? "发送" : "请先选择工作区"}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
+                  workspace && (value.trim().length > 0 || attachments.length > 0)
+                    ? "bg-primary-500 text-inverse hover:bg-primary-600"
+                    : "cursor-not-allowed bg-primary-50 text-tertiary"
+                }`}
+              >
+                <ArrowUp size={14} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
-      {/* 统计行固定两段：左侧数据、右侧提示。此前按「有没有输入」插入第三个
-          子元素，justify-between 会把两侧一起推着左右跳。 */}
-      <div className={`mx-auto mt-2 flex ${CONTENT_WIDTH} items-center justify-between gap-3`}>
-        <div className="flex min-w-0 items-center gap-3">
+      {/* 状态/快捷键行：输入复合体下方 10px，去杂色、弱化次要信息 */}
+      <div className={`mx-auto mt-2.5 flex ${CONTENT_WIDTH} items-center justify-between gap-3`}>
+        <div className="flex min-w-0 items-center gap-2 text-tertiary">
           <StatsPills />
           <TurnUsagePanel />
           <ContextWaterBar
@@ -989,7 +994,7 @@ export default function InputArea({
             }
           />
         </div>
-        <p className="shrink-0 text-xs text-secondary">
+        <p className="shrink-0 text-xs font-normal text-tertiary">
           Enter 发送 · Shift+Enter 换行 · {bindings.cycleMode} 切模式
         </p>
       </div>

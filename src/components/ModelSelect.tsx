@@ -1,4 +1,4 @@
-import { Check, ChevronUp } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelInfo } from "../lib/api";
 
@@ -74,7 +74,7 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
               ? "无可用模型"
               : "选择模型"
         }
-        className="flex max-w-[240px] items-center gap-1.5 py-1 text-sm font-mono text-secondary transition-colors hover:text-primary disabled:opacity-60"
+        className="flex min-w-0 max-w-64 items-center gap-1 rounded-full px-2 py-1.5 font-mono text-sm text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary disabled:opacity-60"
       >
         {/* 「加载中…」把三种状态混成一个：模型没加载完、一个模型都没配、
             以及有模型但还没选（或选中项已失效）。后两种是稳定状态，
@@ -86,9 +86,10 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
               ? "无可用模型"
               : "选择模型"}
         </span>
-        <ChevronUp
+        <ChevronDown
           size={12}
-          className={`shrink-0 transition-transform ${open ? "" : "rotate-180"}`}
+          className={`shrink-0 text-tertiary transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden
         />
       </button>
 
