@@ -2,7 +2,7 @@
  * 侧栏条目（Design System §7.4）。
  *
  * 高度 32（h-8）、圆角 8（rounded-md）；hover 走 bg-subtle，激活态
- * primary-50 + 500 字重 + 左侧 2px 主色指示条。
+ * primary-50 + primary-500 文字/图标 + 左侧 2px 主色指示条。
  */
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
@@ -29,7 +29,7 @@ export default function SidebarItem({
       aria-current={active ? "page" : undefined}
       className={`group relative flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors duration-150 ${
         active
-          ? "bg-primary-50 font-medium text-primary"
+          ? "bg-primary-50 font-medium text-primary-500"
           : "text-secondary hover:bg-subtle hover:text-primary"
       } ${className}`}
       {...rest}

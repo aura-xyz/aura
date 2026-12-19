@@ -387,6 +387,13 @@
 @utility border-strong {
   border-color: var(--border-strong);
 }
+/* Tailwind 的 divide-* 颜色走 `--color-*`，自定义 border-subtle 不会自动生效；
+   不补这条时 divide-y 会落回默认深色分割线。 */
+@utility divide-subtle {
+  & > :not(:last-child) {
+    border-color: var(--border-subtle);
+  }
+}
 
 /* ---------------------------------------------------------------
    Base
