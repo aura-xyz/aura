@@ -72,6 +72,23 @@ describe("输入框模型选择器", () => {
     expect(trigger).toHaveAttribute("title", expect.stringContaining("gpt-oss-20b-Q4_K_M"));
   });
 
+  it("下拉菜单通过 Portal 挂载到 body、fixed 定位并带阴影与圆角", () => {
+    render(<ModelSelect models={MODELS} selectedModel="p:a" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "选择模型" }));
+    const list = screen.getByRole("listbox", { name: "模型列表" });
+    expect(list.parentElement).toBe(document.body);
+    expect(list.style.position).toBe("fixed");
+    expect(list.className).toContain("shadow-md");
+    expect(list.className).toContain("rounded-lg");
+    expect(list.className).toContain("border-subtle");
+    expect(list.className).toContain("overflow-y-auto");
+    // 长路径只做次级单行说明，带 title
+    const option = screen.getByRole("option", { name: /模型甲/ });
+    const path = option.querySelector("[title]");
+    expect(path?.className).toContain("truncate");
+    expect(path?.className).toContain("text-xs");
+  });
+
   it("点选模型回传复合 key", () => {
     const onChange = vi.fn();
     render(<ModelSelect models={MODELS} selectedModel="p:a" onChange={onChange} />);

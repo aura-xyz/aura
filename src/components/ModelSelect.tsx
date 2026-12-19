@@ -1,5 +1,12 @@
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import type { ModelInfo } from "../lib/api";
 
 interface Props {
@@ -13,14 +20,65 @@ interface ModelGroup {
   models: ModelInfo[];
 }
 
+interface MenuPos {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+  maxHeight: number;
+}
+
+const MENU_MARGIN = 12;
+const MENU_GAP = 8;
+const MENU_MAX_WIDTH = 360;
+
 export default function ModelSelect({ models, selectedModel, onChange }: Props) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<MenuPos | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // 菜单通过 Portal 挂到 body（fixed）：输入容器有 overflow:hidden，
+  // 放在里面会被裁掉/被边框吃掉。位置由触发按钮 rect 动态计算。
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    function place() {
+      const r = triggerRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(MENU_MAX_WIDTH, vw - MENU_MARGIN * 2);
+      let left = r.right - width; // 优先与触发按钮右边缘对齐
+      left = Math.max(MENU_MARGIN, Math.min(left, vw - MENU_MARGIN - width));
+      const spaceBelow = vh - r.bottom - MENU_GAP - MENU_MARGIN;
+      const spaceAbove = r.top - MENU_GAP - MENU_MARGIN;
+      const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(160, Math.min(360, openUp ? spaceAbove : spaceBelow));
+      setPos(
+        openUp
+          ? { left, width, bottom: vh - r.top + MENU_GAP, maxHeight }
+          : { left, width, top: r.bottom + MENU_GAP, maxHeight },
+      );
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     function onDown(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (rootRef.current?.contains(t) || panelRef.current?.contains(t)) return;
+      setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
@@ -77,8 +135,9 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
   }
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative min-w-0">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="选择模型"
@@ -91,7 +150,7 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
               ? "无可用模型"
               : "选择模型"
         }
-        className="flex min-w-0 max-w-64 items-center gap-1 rounded-full px-2 py-1.5 font-mono text-sm text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary disabled:opacity-60"
+        className="flex min-w-0 max-w-64 items-center gap-1.5 rounded-full px-2 py-1.5 font-mono text-sm text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary disabled:opacity-60"
       >
         {/* 「加载中…」把三种状态混成一个：模型没加载完、一个模型都没配、
             以及有模型但还没选（或选中项已失效）。后两种是稳定状态，
@@ -104,60 +163,92 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
               : "选择模型"}
         </span>
         {selectedCapsule?.quant && (
-          <span className="shrink-0 rounded-sm bg-muted px-1 py-0.5 text-xs leading-none text-tertiary">
+          <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-xs leading-none text-tertiary">
             {selectedCapsule.quant}
           </span>
         )}
         <ChevronDown
           size={12}
-          className={`shrink-0 text-tertiary transition-transform ${open ? "rotate-180" : ""}`}
+          className={`shrink-0 text-tertiary transition-transform duration-150 ${open ? "rotate-180" : ""}`}
           aria-hidden
         />
       </button>
 
-      {open && (
-        <div
-          role="listbox"
-          aria-label="模型列表"
-          className="absolute bottom-full left-0 z-20 mb-1.5 max-h-[420px] min-w-[420px] overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface py-1 shadow-lg"
-        >
-          {groups.map((g) => (
-            <div key={g.provider}>
-              <div className="px-3 pb-1 pt-2 text-[11px] text-secondary">
-                {g.provider}
+      {open &&
+        createPortal(
+          <div
+            ref={panelRef}
+            role="listbox"
+            aria-label="模型列表"
+            style={
+              pos
+                ? {
+                    position: "fixed",
+                    left: pos.left,
+                    width: pos.width,
+                    top: pos.top,
+                    bottom: pos.bottom,
+                    maxHeight: pos.maxHeight,
+                  }
+                : { position: "fixed", left: MENU_MARGIN, top: MENU_MARGIN }
+            }
+            className="z-50 overflow-y-auto overscroll-contain rounded-lg border border-subtle bg-elevated p-1.5 shadow-md"
+          >
+            {groups.map((g) => (
+              <div key={g.provider}>
+                <div className="px-2 pb-1 pt-1.5 text-xs font-medium text-secondary">
+                  {g.provider}
+                </div>
+                {g.models.map((m) => {
+                  const isActive = m.key === selectedModel;
+                  const capsule = capsuleName(displayName(m));
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onClick={() => {
+                        onChange(m.key);
+                        setOpen(false);
+                      }}
+                      title={`${displayName(m)} · ${m.id}`}
+                      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors duration-150 ${
+                        isActive ? "bg-primary-50" : "hover:bg-subtle"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="min-w-0 truncate font-mono text-sm text-primary">
+                            {capsule.name}
+                          </span>
+                          {capsule.quant && (
+                            <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-xs leading-none text-tertiary">
+                              {capsule.quant}
+                            </span>
+                          )}
+                        </span>
+                        {/* 长路径只做次级单行说明，不撑破菜单；完整值在 title */}
+                        <span
+                          className="mt-0.5 block max-w-full truncate text-xs text-tertiary"
+                          title={m.id}
+                        >
+                          {m.id}
+                        </span>
+                      </span>
+                      <span className="flex w-4 shrink-0 justify-end">
+                        {isActive && (
+                          <Check size={14} className="text-primary-500" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              {g.models.map((m) => {
-                const isActive = m.key === selectedModel;
-                return (
-                  <button
-                    key={m.key}
-                    type="button"
-                    role="option"
-                    aria-selected={isActive}
-                    onClick={() => {
-                      onChange(m.key);
-                      setOpen(false);
-                    }}
-                    title={`${displayName(m)} · ${m.id}`}
-                    className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors ${
-                      isActive ? "bg-bubble" : "hover:bg-bubble"
-                    }`}
-                  >
-                    <span className="min-w-0 flex-1 truncate font-mono">
-                      {displayName(m)}
-                    </span>
-                    <span className="flex w-5 shrink-0 justify-end">
-                      {isActive && (
-                        <Check size={13} className="text-brand" />
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
