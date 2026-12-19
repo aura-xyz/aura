@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Download,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldQuestion,
-} from "lucide-react";
+import { Download, RefreshCw, ShieldQuestion } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   getApprovalPolicy,
@@ -16,6 +10,8 @@ import {
   type SecurityEvent,
 } from "../lib/api";
 import { notify } from "../lib/notices";
+import Button from "./ui/Button";
+import SettingsCard from "./ui/SettingsCard";
 
 /**
  * 设置 · 安全（v0.8.0 C43）。
@@ -142,16 +138,17 @@ export default function SecuritySection() {
   }
 
   return (
-    <div className="space-y-6">
+    <SettingsCard>
+      <div className="space-y-6">
       <section>
-        <h2 className="flex items-center gap-2 text-sm font-medium">
-          <ShieldQuestion size={15} className="text-secondary" aria-hidden />
+        <h2 className="flex items-center gap-2 text-base font-semibold text-primary">
+          <ShieldQuestion size={16} className="text-secondary" aria-hidden />
           命令审批策略
         </h2>
-        <p className="mt-1 text-xs text-secondary">
+        <p className="mt-1 text-sm text-secondary">
           模型执行命令前的确认方式。会话内点过「允许并记住」的规则不再重复询问。
         </p>
-        <div className="mt-3 space-y-1.5">
+        <div className="mt-3 space-y-2">
           {POLICIES.map((p) => {
             const active = policy === p.id;
             return (
@@ -161,22 +158,31 @@ export default function SecuritySection() {
                 disabled={savingPolicy}
                 aria-pressed={active}
                 onClick={() => void changePolicy(p.id)}
-                className={`w-full rounded-card border px-3 py-2 text-left transition-colors disabled:opacity-60 ${
+                className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors duration-150 disabled:opacity-60 ${
                   active
-                    ? "border-brand/40 bg-brand/5"
-                    : "border-line hover:bg-bubble"
+                    ? "border-primary-500 bg-primary-50"
+                    : "border-subtle hover:bg-subtle/50"
                 }`}
               >
-                <span className="flex items-center gap-2 text-[13px] text-primary">
-                  {active ? (
-                    <ShieldCheck size={13} className="text-brand" aria-hidden />
-                  ) : (
-                    <ShieldAlert size={13} className="text-secondary" aria-hidden />
-                  )}
-                  {p.label}
+                <span
+                  aria-hidden
+                  className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                    active ? "border-primary-500" : "border-strong"
+                  }`}
+                >
+                  {active && <span className="h-2 w-2 rounded-full bg-primary-500" />}
                 </span>
-                <span className="mt-0.5 block pl-5 text-[11px] text-secondary">
-                  {p.hint}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block text-base font-medium ${
+                      active ? "text-primary-500" : "text-primary"
+                    }`}
+                  >
+                    {p.label}
+                  </span>
+                  <span className="mt-0.5 block text-sm leading-relaxed text-secondary">
+                    {p.hint}
+                  </span>
                 </span>
               </button>
             );
@@ -186,25 +192,22 @@ export default function SecuritySection() {
 
       <section>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-medium">最近的安全事件</h2>
+          <h2 className="text-base font-semibold text-primary">最近的安全事件</h2>
           <div className="flex items-center gap-1">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => void load()}
               aria-label="刷新安全事件"
               title="刷新"
-              className="rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
+              className="w-7 px-0"
             >
-              <RefreshCw size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => void exportCsv()}
-              className="flex items-center gap-1 rounded-tag px-2 py-1 text-[12px] text-secondary transition-colors hover:bg-bubble hover:text-primary"
-            >
-              <Download size={12} aria-hidden />
+              <RefreshCw size={14} aria-hidden />
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void exportCsv()}>
+              <Download size={14} aria-hidden />
               导出
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -231,15 +234,15 @@ export default function SecuritySection() {
           <p className="mt-3 text-xs text-danger">读取失败：{error}</p>
         )}
         {!loading && !error && visible.length === 0 && (
-          <p className="mt-3 rounded-card border border-line px-3 py-4 text-center text-xs text-secondary">
+          <p className="mt-3 rounded-lg border border-dashed border-subtle px-3 py-8 text-center text-sm text-secondary">
             还没有安全事件。被拦下的命令、越权访问与审批记录会出现在这里。
           </p>
         )}
 
         {visible.length > 0 && (
-          <ul className="mt-2 divide-y divide-line rounded-card border border-line">
+          <ul className="mt-3 divide-y divide-subtle overflow-hidden rounded-lg border border-subtle">
             {visible.map((e) => (
-              <li key={e.id} className="px-3 py-2">
+              <li key={e.id} className="px-3 py-2.5">
                 <div className="flex items-baseline gap-2">
                   <span
                     className={`shrink-0 text-[11px] font-medium ${
@@ -248,15 +251,15 @@ export default function SecuritySection() {
                   >
                     {KIND_META[e.kind]?.label ?? e.kind}
                   </span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-secondary">
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-secondary" title={e.subject}>
                     {e.subject}
                   </span>
-                  <span className="shrink-0 text-[11px] text-secondary">
+                  <span className="shrink-0 font-mono text-xs text-secondary">
                     {formatTime(e.ts_ms)}
                   </span>
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-2">
-                  <span className="min-w-0 flex-1 text-[12px] text-primary">
+                  <span className="min-w-0 flex-1 text-sm text-primary">
                     {e.reason}
                   </span>
                   {e.rule_id && (
@@ -270,7 +273,8 @@ export default function SecuritySection() {
           </ul>
         )}
       </section>
-    </div>
+      </div>
+    </SettingsCard>
   );
 }
 
@@ -290,14 +294,14 @@ function FilterChip({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+      className={`rounded-full border px-2 py-0.5 text-xs transition-colors duration-150 ${
         active
-          ? "border-brand/40 bg-brand/5 text-primary"
-          : "border-line text-secondary hover:bg-bubble hover:text-primary"
+          ? "border-primary-500/40 bg-primary-50 text-primary"
+          : "border-subtle text-secondary hover:bg-subtle hover:text-primary"
       }`}
     >
       {label}
-      <span className="ml-1 text-secondary">{count}</span>
+      <span className="ml-1 font-mono text-secondary">{count}</span>
     </button>
   );
 }
