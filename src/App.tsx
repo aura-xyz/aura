@@ -955,7 +955,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
                     : undefined
                 }
               >
-                <InputArea {...inputProps} variant="inline" />
+                <InputArea {...inputProps} variant="inline" showStatus={false} />
               </StartScreen>
             </>
           ) : (

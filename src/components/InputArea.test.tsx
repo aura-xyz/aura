@@ -68,11 +68,9 @@ describe("InputArea", () => {
     expect(props.onWorkspaceChange).toHaveBeenCalledWith("E:/dev/picked");
   });
 
-  /// v0.6.2：工作区按钮移到模型 Tab 旁边。
-  ///
-  /// 两者都是「这次任务在哪儿、用什么」，分散在两行要来回扫。
-  /// 用「同一个父容器」断言，比断言坐标稳。
-  it("工作区选择与模型选择在同一行", async () => {
+  /// v0.9.0：底座条只放上下文（工作区），模型胶囊在主卡操作栏右侧。
+  /// 两者语义分离、不再拼在同一段；工作区仍在输入容器内可点选。
+  it("工作区位于底座条、模型位于主卡右侧，两者分层独立", async () => {
     mount({
       models: [
         {
@@ -89,14 +87,13 @@ describe("InputArea", () => {
     });
     const ws = screen.getByRole("button", { name: /工作区/ });
     const model = screen.getByRole("button", { name: "选择模型" });
-    // 两者必须在**同一个直接父容器**里（即同一个右侧组）。
-    // WorkspaceSelect 直接返回 button，ModelSelect 外包一层 div，
-    // 所以要比「button 的父元素」而不是固定层数。
-    const wsGroup = ws.parentElement;
+    const wsBar = ws.parentElement;
     const modelGroup = model.parentElement?.parentElement;
-    expect(wsGroup).toBe(modelGroup);
+    // 底座条是 bg-subtle；模型组在主卡工具栏右侧，不是同一个容器
+    expect(wsBar?.className).toContain("bg-subtle");
+    expect(wsBar).not.toBe(modelGroup);
     // 工作区已绑定时显示的是目录名（aura），不是「选择工作区」
-    expect(wsGroup?.textContent).toContain("aura");
+    expect(wsBar?.textContent).toContain("aura");
   });
 
   /// v0.6.0：首条消息发出后工作区锁定，按钮整体隐藏（不是置灰）——
@@ -196,7 +193,14 @@ describe("InputArea", () => {
     await userEvent.type(screen.getByRole("textbox"), "hello 你好世界");
     expect(screen.queryByText(/tokens/)).toBeNull();
     // 统计行结构固定：右侧提示始终在，不会因为输入被挤走
-    expect(screen.getByText(/Ctrl\+Shift\+M 切模式/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter 发送/)).toBeInTheDocument();
+  });
+
+  /// 空状态首页隐藏统计行与快捷键提示（进对话后再显示）
+  it("showStatus=false 时隐藏统计行与快捷键提示", () => {
+    mount({ sessionId: "s1", showStatus: false });
+    expect(screen.queryByText(/Enter 发送/)).toBeNull();
+    expect(screen.queryByText(/轮/)).toBeNull();
   });
 });
 
@@ -313,9 +317,11 @@ describe("InputArea 的 @ / 触发", () => {
     expect(box).toHaveValue("hello");
   });
 
-  it("底部提示写明组合键，不再宣传 Tab 切模式", () => {
+  it("底部提示精简为发送/换行，切模式组合键收进 title", () => {
     mount({ sessionId: "s1" });
-    expect(screen.getByText(/Ctrl\+Shift\+M 切模式/)).toBeInTheDocument();
+    const hint = screen.getByText(/Enter 发送/);
+    expect(hint.textContent).toContain("Shift+Enter 换行");
+    expect(hint).toHaveAttribute("title", expect.stringContaining("Ctrl+Shift+M"));
     expect(screen.queryByText(/Tab 切模式/)).toBeNull();
   });
 

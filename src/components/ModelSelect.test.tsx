@@ -52,6 +52,26 @@ describe("输入框模型选择器", () => {
     expect(screen.getByRole("button", { name: "选择模型" })).toHaveTextContent("模型乙");
   });
 
+  it("模型路径只显示文件名，量化等级拆成小标签，完整路径放 title", () => {
+    const model: ModelInfo = {
+      key: "p:g",
+      id: "E:\\Models\\gpt-oss-20b-Q4_K_M.gguf",
+      label: "gpt-oss-20b-Q4_K_M",
+      provider: "p",
+      provider_name: "厂商",
+      context_limit: 100,
+      pinned: true,
+    };
+    render(
+      <ModelSelect models={[model]} selectedModel="p:g" onChange={vi.fn()} />,
+    );
+    const trigger = screen.getByRole("button", { name: "选择模型" });
+    expect(trigger).toHaveTextContent("gpt-oss-20b");
+    expect(trigger).toHaveTextContent("Q4_K_M");
+    expect(trigger).not.toHaveTextContent("E:\\Models");
+    expect(trigger).toHaveAttribute("title", expect.stringContaining("gpt-oss-20b-Q4_K_M"));
+  });
+
   it("点选模型回传复合 key", () => {
     const onChange = vi.fn();
     render(<ModelSelect models={MODELS} selectedModel="p:a" onChange={onChange} />);

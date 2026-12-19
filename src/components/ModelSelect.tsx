@@ -53,10 +53,27 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
   const selected =
     models.find((m) => m.key === selectedModel) ??
     models.find((m) => m.id === selectedModel);
+  const selectedCapsule = selected
+    ? capsuleName(displayName(selected))
+    : null;
 
   /** 模型显示名：优先后端维护的 label，回退到完整 id */
   function displayName(m: ModelInfo): string {
     return m.label.trim() || m.id;
+  }
+
+  /**
+   * 胶囊可见部分：禁止直接铺开 E:\Models\... 长路径，只留文件名；
+   * 末尾的量化等级（Q4_K_M / F16 …）拆成独立小标签展示。
+   * 完整路径只放 hover 的 title 里。
+   */
+  function capsuleName(raw: string): { name: string; quant: string } {
+    const base = (raw.split(/[\\/]/).pop() ?? raw).replace(/\.gguf$/i, "");
+    const m =
+      /^(.*?)[-_\s]+((?:Q\d+(?:_[A-Za-z0-9]+)*|IQ\d[A-Za-z0-9_]*|F16|FP16|BF16|INT4|INT8|W4A16))$/i.exec(
+        base,
+      );
+    return m ? { name: m[1]!, quant: m[2]! } : { name: base, quant: "" };
   }
 
   return (
@@ -80,12 +97,17 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
             以及有模型但还没选（或选中项已失效）。后两种是稳定状态，
             永远显示加载中会让人以为模型服务坏了（实测反馈）。 */}
         <span className="min-w-0 truncate text-left">
-          {selected
-            ? displayName(selected)
+          {selectedCapsule
+            ? selectedCapsule.name
             : models.length === 0
               ? "无可用模型"
               : "选择模型"}
         </span>
+        {selectedCapsule?.quant && (
+          <span className="shrink-0 rounded-sm bg-muted px-1 py-0.5 text-xs leading-none text-tertiary">
+            {selectedCapsule.quant}
+          </span>
+        )}
         <ChevronDown
           size={12}
           className={`shrink-0 text-tertiary transition-transform ${open ? "rotate-180" : ""}`}

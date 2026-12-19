@@ -8,7 +8,7 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
 } from "react";
-import { ArrowUp, Pencil, Plus, Square, X } from "lucide-react";
+import { ArrowUp, FolderOpen, Pencil, Plus, Square, X } from "lucide-react";
 import type { LexicalEditor } from "lexical";
 import type { ImageRef, ModelInfo, SkillView } from "../lib/api";
 import type { Mode } from "../lib/mode";
@@ -113,6 +113,10 @@ interface Props {
    */
   onSubmit?: (text: string, images?: ImageRef[]) => void;
   /**
+   * 是否显示底部状态行（统计/用量/快捷键）。空状态首页隐藏，进入对话后再显示。
+   */
+  showStatus?: boolean;
+  /**
    * 布局变体：`bottom`（默认）贴在对话区底部 / `inline` 嵌在开始界面里。
    */
   variant?: "bottom" | "inline";
@@ -200,6 +204,7 @@ export default function InputArea({
   onSubmit,
   variant = "bottom",
   markdownLive: markdownLiveProp,
+  showStatus = true,
 }: Props) {
   const [value, setValueState] = useState(() => loadInputDraft(sessionId));
   const valueRef = useRef(value);
@@ -781,6 +786,11 @@ export default function InputArea({
         ? "描述要执行的任务…"
         : "输入消息…";
 
+  // 底座条的工作区只显示目录名（完整路径放 title/点击选择里）
+  const workspaceName = workspace
+    ? (workspace.split(/[\\/]/).filter(Boolean).pop() ?? workspace)
+    : "";
+
   return (
     <div className={variant === "inline" ? "w-full" : "px-6 pb-5 pt-3"}>
       {/* 编辑历史消息时的提示条 */}
@@ -893,11 +903,13 @@ export default function InputArea({
           ))}
         </div>
       )}
-      {/* 单外壳复合输入容器（空状态文档 §3.2）：主输入区与底栏在同一张卡内，
+      {/* 「主白卡 + 浅灰底座条」双层复合容器：
+          - 主卡：输入框 + 核心操作栏（+ / Chat·Plan·Build / 模型 / 发送）
+          - 底座条：上下文（工作区），与主卡无缝衔接、共用 16px 外壳圆角与边框
           聚焦时主色边框 + 3px 柔光 ring。 */}
       <div
         onPaste={handlePaste}
-        className={`mx-auto flex ${CONTENT_WIDTH} flex-col overflow-hidden rounded-card border border-default bg-elevated shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500 focus-within:ring-[3px] focus-within:ring-primary-500/20`}
+        className={`mx-auto ${CONTENT_WIDTH} overflow-hidden rounded-card border border-default bg-elevated shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500 focus-within:ring-[3px] focus-within:ring-primary-500/20`}
       >
         <div className="px-4 pb-2 pt-3.5">
           {markdownLive ? (
@@ -927,9 +939,9 @@ export default function InputArea({
             />
           )}
         </div>
-        {/* 底栏：bg-subtle 与主卡无缝衔接，底部圆角由外壳 overflow-hidden 继承。
+        {/* 主卡核心操作栏（8px 10px）：左侧 + 与模式分段；右侧模型胶囊与发送。
             flex-wrap：窄屏时右侧控件折行而不是被挤掉。 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle bg-subtle px-2.5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
           <div className="flex items-center gap-2">
             {/* 加号：28×28 圆形，与输入 `/` 打开同一个命令面板 */}
             <button
@@ -943,13 +955,7 @@ export default function InputArea({
             </button>
             <ModeTabs mode={mode} onChange={onModeChange} />
           </div>
-          <div className="flex min-w-0 items-center gap-1">
-            {!workspaceLocked && (
-              <WorkspaceSelect
-                workspace={workspace}
-                onChange={onWorkspaceChange}
-              />
-            )}
+          <div className="flex min-w-0 items-center gap-3">
             <ModelSelect
               models={models}
               selectedModel={selectedModel}
@@ -973,7 +979,7 @@ export default function InputArea({
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
                   workspace && (value.trim().length > 0 || attachments.length > 0)
                     ? "bg-primary-500 text-inverse hover:bg-primary-600"
-                    : "cursor-not-allowed bg-primary-50 text-tertiary"
+                    : "bg-muted text-tertiary"
                 }`}
               >
                 <ArrowUp size={14} />
@@ -981,26 +987,49 @@ export default function InputArea({
             )}
           </div>
         </div>
-      </div>
-      {/* 状态/快捷键行：输入复合体下方 10px，去杂色、弱化次要信息 */}
-      <div className={`mx-auto mt-2.5 flex ${CONTENT_WIDTH} items-center justify-between gap-3`}>
-        <div className="flex min-w-0 items-center gap-2 text-tertiary">
-          <StatsPills />
-          <span aria-hidden="true" className="text-xs opacity-50">
-            ·
-          </span>
-          <TurnUsagePanel />
-          <ContextWaterBar
-            contextLimit={
-              models.find((m) => m.key === selectedModel)?.context_limit ??
-              models.find((m) => m.id === selectedModel)?.context_limit
-            }
-          />
+        {/* 底座条：仅放上下文（工作区 / 目录）。工作区锁定后保留静态名称，不提供切换入口 */}
+        <div className="flex min-h-9 items-center gap-2 border-t border-subtle bg-subtle px-2.5 py-1.5">
+          {!workspaceLocked ? (
+            <WorkspaceSelect
+              workspace={workspace}
+              onChange={onWorkspaceChange}
+            />
+          ) : workspaceName ? (
+            <span
+              className="flex min-w-0 items-center gap-1.5 px-1.5 py-0.5 text-sm text-secondary"
+              title={workspace}
+            >
+              <FolderOpen size={14} className="shrink-0" aria-hidden />
+              <span className="max-w-28 truncate">{workspaceName}</span>
+            </span>
+          ) : null}
         </div>
-        <p className="shrink-0 text-xs font-normal text-tertiary">
-          Enter 发送 · Shift+Enter 换行 · {bindings.cycleMode} 切模式
-        </p>
       </div>
+      {/* 状态/快捷键行：仅进入对话后显示（空状态隐藏统计行）。
+          快捷键收敛为发送/换行，切模式提示放 title tooltip。 */}
+      {showStatus && (
+        <div className={`mx-auto mt-2.5 flex ${CONTENT_WIDTH} items-center justify-between gap-3`}>
+          <div className="flex min-w-0 items-center gap-2 text-tertiary">
+            <StatsPills />
+            <span aria-hidden="true" className="text-xs opacity-50">
+              ·
+            </span>
+            <TurnUsagePanel />
+            <ContextWaterBar
+              contextLimit={
+                models.find((m) => m.key === selectedModel)?.context_limit ??
+                models.find((m) => m.id === selectedModel)?.context_limit
+              }
+            />
+          </div>
+          <p
+            className="shrink-0 text-xs font-normal text-tertiary"
+            title={`切模式：${bindings.cycleMode}`}
+          >
+            Enter 发送 · Shift+Enter 换行
+          </p>
+        </div>
+      )}
     </div>
   );
 }
