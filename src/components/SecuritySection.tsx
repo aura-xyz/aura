@@ -38,10 +38,10 @@ const KIND_META: Record<string, { label: string; tone: string }> = {
   approval_denied: { label: "审批拒绝", tone: "text-warning" },
   approval_allowed: { label: "审批放行", tone: "text-success" },
   risky_install: { label: "高风险安装", tone: "text-warning" },
-  mcp_call: { label: "MCP 调用", tone: "text-subtle" },
+  mcp_call: { label: "MCP 调用", tone: "text-secondary" },
   mcp_trust_change: { label: "MCP 信任变更", tone: "text-warning" },
-  mcp_resource: { label: "MCP 资源读取", tone: "text-subtle" },
-  mcp_prompt: { label: "MCP 提示词展开", tone: "text-subtle" },
+  mcp_resource: { label: "MCP 资源读取", tone: "text-secondary" },
+  mcp_prompt: { label: "MCP 提示词展开", tone: "text-secondary" },
   mcp_oauth: { label: "MCP 授权", tone: "text-warning" },
   mcp_sampling: { label: "MCP 模型请求", tone: "text-warning" },
 };
@@ -145,10 +145,10 @@ export default function SecuritySection() {
     <div className="space-y-6">
       <section>
         <h2 className="flex items-center gap-2 text-sm font-medium">
-          <ShieldQuestion size={15} className="text-subtle" aria-hidden />
+          <ShieldQuestion size={15} className="text-secondary" aria-hidden />
           命令审批策略
         </h2>
-        <p className="mt-1 text-xs text-subtle">
+        <p className="mt-1 text-xs text-secondary">
           模型执行命令前的确认方式。会话内点过「允许并记住」的规则不再重复询问。
         </p>
         <div className="mt-3 space-y-1.5">
@@ -167,15 +167,15 @@ export default function SecuritySection() {
                     : "border-line hover:bg-bubble"
                 }`}
               >
-                <span className="flex items-center gap-2 text-[13px] text-foreground">
+                <span className="flex items-center gap-2 text-[13px] text-primary">
                   {active ? (
                     <ShieldCheck size={13} className="text-brand" aria-hidden />
                   ) : (
-                    <ShieldAlert size={13} className="text-subtle" aria-hidden />
+                    <ShieldAlert size={13} className="text-secondary" aria-hidden />
                   )}
                   {p.label}
                 </span>
-                <span className="mt-0.5 block pl-5 text-[11px] text-subtle">
+                <span className="mt-0.5 block pl-5 text-[11px] text-secondary">
                   {p.hint}
                 </span>
               </button>
@@ -193,14 +193,14 @@ export default function SecuritySection() {
               onClick={() => void load()}
               aria-label="刷新安全事件"
               title="刷新"
-              className="rounded-tag p-1 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+              className="rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
             >
               <RefreshCw size={13} />
             </button>
             <button
               type="button"
               onClick={() => void exportCsv()}
-              className="flex items-center gap-1 rounded-tag px-2 py-1 text-[12px] text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+              className="flex items-center gap-1 rounded-tag px-2 py-1 text-[12px] text-secondary transition-colors hover:bg-bubble hover:text-primary"
             >
               <Download size={12} aria-hidden />
               导出
@@ -226,12 +226,12 @@ export default function SecuritySection() {
           ))}
         </div>
 
-        {loading && <p className="mt-3 text-xs text-subtle">读取中…</p>}
+        {loading && <p className="mt-3 text-xs text-secondary">读取中…</p>}
         {error && (
           <p className="mt-3 text-xs text-danger">读取失败：{error}</p>
         )}
         {!loading && !error && visible.length === 0 && (
-          <p className="mt-3 rounded-card border border-line px-3 py-4 text-center text-xs text-subtle">
+          <p className="mt-3 rounded-card border border-line px-3 py-4 text-center text-xs text-secondary">
             还没有安全事件。被拦下的命令、越权访问与审批记录会出现在这里。
           </p>
         )}
@@ -243,24 +243,24 @@ export default function SecuritySection() {
                 <div className="flex items-baseline gap-2">
                   <span
                     className={`shrink-0 text-[11px] font-medium ${
-                      KIND_META[e.kind]?.tone ?? "text-subtle"
+                      KIND_META[e.kind]?.tone ?? "text-secondary"
                     }`}
                   >
                     {KIND_META[e.kind]?.label ?? e.kind}
                   </span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-subtle">
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-secondary">
                     {e.subject}
                   </span>
-                  <span className="shrink-0 text-[11px] text-subtle">
+                  <span className="shrink-0 text-[11px] text-secondary">
                     {formatTime(e.ts_ms)}
                   </span>
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-2">
-                  <span className="min-w-0 flex-1 text-[12px] text-foreground">
+                  <span className="min-w-0 flex-1 text-[12px] text-primary">
                     {e.reason}
                   </span>
                   {e.rule_id && (
-                    <span className="shrink-0 text-[11px] text-subtle">
+                    <span className="shrink-0 text-[11px] text-secondary">
                       {e.rule_id}
                     </span>
                   )}
@@ -292,12 +292,12 @@ function FilterChip({
       aria-pressed={active}
       className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
         active
-          ? "border-brand/40 bg-brand/5 text-foreground"
-          : "border-line text-subtle hover:bg-bubble hover:text-foreground"
+          ? "border-brand/40 bg-brand/5 text-primary"
+          : "border-line text-secondary hover:bg-bubble hover:text-primary"
       }`}
     >
       {label}
-      <span className="ml-1 text-subtle">{count}</span>
+      <span className="ml-1 text-secondary">{count}</span>
     </button>
   );
 }

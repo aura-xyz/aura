@@ -15,6 +15,7 @@ import { useShortcuts } from "../hooks/useShortcuts";
 import { useAnchoredPanel } from "../hooks/useAnchoredPanel";
 import { useOverlay } from "../hooks/useOverlay";
 import ConfirmDialog from "./ConfirmDialog";
+import Input from "./ui/Input";
 import ModeSwitcher from "./ModeSwitcher";
 import { APP_MODE_LABEL, useAppMode } from "../lib/appMode";
 
@@ -171,7 +172,7 @@ function toggleExpand(w: string) {
           onClick={toggleCollapsed}
           aria-label="Aura"
           title="Aura"
-          className="shrink-0 rounded-tag p-1.5 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+          className="shrink-0 rounded-tag p-1.5 text-secondary transition-colors hover:bg-bubble hover:text-primary"
         >
           <img src="/logo.png" alt="Aura" draggable={false} className="h-5 w-5" />
         </button>
@@ -188,7 +189,7 @@ function toggleExpand(w: string) {
             onClick={toggleCollapsed}
             aria-label="收起侧边栏"
             title="收起侧边栏"
-            className="ml-auto shrink-0 rounded-tag p-1 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+            className="ml-auto shrink-0 rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
           >
             <PanelLeft size={14} />
           </button>
@@ -199,7 +200,7 @@ function toggleExpand(w: string) {
             onClick={toggleCollapsed}
             aria-label="展开侧边栏"
             title={`展开侧边栏 · ${shortcuts.toggleSidebar}`}
-            className="ml-auto shrink-0 rounded-tag p-1 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+            className="ml-auto shrink-0 rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
           >
             <PanelLeft size={14} />
           </button>
@@ -246,8 +247,8 @@ function toggleExpand(w: string) {
                   : ""
               } ${
                 active
-                  ? "bg-bubble-user font-medium text-foreground"
-                  : "text-subtle hover:bg-bubble hover:text-foreground"
+                  ? "bg-bubble-user font-medium text-primary"
+                  : "text-secondary hover:bg-bubble hover:text-primary"
               }`}
             >
               {/* 竖线常驻占位，只切换颜色：否则激活瞬间图标会横移 2px */}
@@ -264,7 +265,7 @@ function toggleExpand(w: string) {
                 {block.label}
               </span>
               {isNew && !collapsed && (
-                <kbd className="ml-auto hidden shrink-0 text-[10px] text-subtle group-hover:inline">
+                <kbd className="ml-auto hidden shrink-0 text-[10px] text-secondary group-hover:inline">
                   {(block.shortcut ?? "Ctrl+N").replace(/\+/g, " + ")}
                 </kbd>
               )}
@@ -274,7 +275,7 @@ function toggleExpand(w: string) {
       </nav>
 
       {!collapsed && (
-        <div className="px-3 pb-1 pt-2 text-[11px] font-medium tracking-[0.08em] text-subtle">
+        <div className="px-3 pb-1 pt-2 text-[11px] font-medium tracking-[0.08em] text-secondary">
           工作区
         </div>
       )}
@@ -331,7 +332,7 @@ const isOpen = expanded.has(w);
                   >
                     <ChevronRight
                       size={13}
-                      className={`shrink-0 text-subtle transition-transform ${
+                      className={`shrink-0 text-secondary transition-transform ${
                         isOpen ? "rotate-90" : ""
                       }`}
                     />
@@ -342,7 +343,7 @@ const isOpen = expanded.has(w);
                     />
                     <span
                       className={`truncate ${
-                        isCurrent ? "font-medium" : "text-subtle"
+                        isCurrent ? "font-medium" : "text-secondary"
                       }`}
                     >
                       {basename(w)}
@@ -356,7 +357,7 @@ const isOpen = expanded.has(w);
                       {groupSessionsByTime(wsSessions).map((bucket) =>
                         bucket.sessions.length === 0 ? null : (
                           <Fragment key={bucket.key}>
-                            <li className="px-2 pb-0.5 pt-1.5 text-[11px] font-medium tracking-[0.06em] text-subtle">
+                            <li className="px-2 pb-0.5 pt-1.5 text-[11px] font-medium tracking-[0.06em] text-secondary">
                               {bucket.label}
                             </li>
                             {bucket.sessions.map((s) => (
@@ -366,7 +367,7 @@ const isOpen = expanded.has(w);
                                   className={`group flex items-center rounded-tag transition-colors ${
                                     // 选中态用品牌蓝浅底 + 左侧品牌色竖线，与页签激活线同源
                                     s.id === activeId
-                                      ? "bg-bubble-user font-medium text-foreground"
+                                      ? "bg-bubble-user font-medium text-primary"
                                       : "hover:bg-bubble"
                                   }`}
                                 >
@@ -377,7 +378,7 @@ const isOpen = expanded.has(w);
                                     />
                                   )}
                                   {renamingId === s.id ? (
-                                    <input
+                                    <Input
                                       autoFocus
                                       defaultValue={s.title}
                                       onFocus={(e) => e.target.select()}
@@ -393,7 +394,7 @@ const isOpen = expanded.has(w);
                                         renameSession(s.id, e.currentTarget.value);
                                         cancelRename();
                                       }}
-                                      className="min-w-0 flex-1 rounded-lg border border-brand bg-surface px-2 py-1.5 text-sm text-foreground outline-none"
+                                      className="h-auto min-w-0 flex-1 py-1.5 focus:border-primary-500 focus:ring-0"
                                     />
                                   ) : (
                                     <button
@@ -409,7 +410,7 @@ const isOpen = expanded.has(w);
                                           设置页可关闭（小屏 / 多对话时省行高）。 */}
                                       {showSessionTime &&
                                         relativeTime(s.updated_at * 1000) && (
-                                          <div className="truncate text-[11px] text-subtle">
+                                          <div className="truncate text-[11px] text-secondary">
                                             {relativeTime(s.updated_at * 1000)}
                                           </div>
                                         )}
@@ -422,7 +423,7 @@ const isOpen = expanded.has(w);
                                         setPendingDelete({ id: s.id, title: s.title })
                                       }
                                       aria-label={`删除对话：${s.title}`}
-                                      className="mr-1 rounded-tag p-1 text-subtle opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+                                      className="mr-1 rounded-tag p-1 text-secondary opacity-0 transition-opacity hover:text-primary group-hover:opacity-100"
                                     >
                                       <Trash2 size={13} />
                                     </button>
@@ -435,7 +436,7 @@ const isOpen = expanded.has(w);
                       )}
                       {wsSessions.length === 0 && (
                         <li className="px-2 py-1.5">
-                          <p className="text-xs text-subtle">暂无对话</p>
+                          <p className="text-xs text-secondary">暂无对话</p>
                           {/* 只在当前工作区给出口：新会话落在当前工作区，
                               在别的分组里点会「凭空跑到别处去」。 */}
                           {isCurrent && (
@@ -474,12 +475,12 @@ const isOpen = expanded.has(w);
           onClick={onOpenSettings}
           aria-current={view === "settings" ? "page" : undefined}
           title={collapsed ? `设置 · ${shortcuts.openSettings}` : undefined}
-          className={`flex w-full items-center rounded-tag py-1.5 text-sm transition-colors hover:bg-bubble hover:text-foreground ${
+          className={`flex w-full items-center rounded-tag py-1.5 text-sm transition-colors hover:bg-bubble hover:text-primary ${
             collapsed ? "justify-center gap-0 px-0" : "gap-2.5 pl-1 pr-2"
           } ${
             view === "settings"
-              ? "bg-bubble-user font-medium text-foreground"
-              : "text-subtle"
+              ? "bg-bubble-user font-medium text-primary"
+              : "text-secondary"
           }`}
         >
           {!collapsed && (
@@ -508,7 +509,7 @@ const isOpen = expanded.has(w);
             onClick={(e) => e.stopPropagation()}
             className="w-56 rounded-card border border-line bg-surface py-1 shadow-lg"
           >
-            <p className="px-3 pb-1 pt-2 text-[10px] font-medium tracking-[0.08em] text-subtle">
+            <p className="px-3 pb-1 pt-2 text-[10px] font-medium tracking-[0.08em] text-secondary">
               工作区
             </p>
             {workspaces.map((w) => {
@@ -530,7 +531,7 @@ const isOpen = expanded.has(w);
                   title={count > 0 ? `${w} · ${count} 个对话` : w}
                   className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors ${
                     isCurrent
-                      ? "bg-bubble-user font-medium text-foreground"
+                      ? "bg-bubble-user font-medium text-primary"
                       : "hover:bg-bubble"
                   }`}
                 >
@@ -543,7 +544,7 @@ const isOpen = expanded.has(w);
                   </span>
                   <span className="min-w-0 flex-1 truncate">{basename(w)}</span>
                   {count > 0 && (
-                    <span className="shrink-0 text-[10px] text-subtle">{count}</span>
+                    <span className="shrink-0 text-[10px] text-secondary">{count}</span>
                   )}
                 </button>
               );
@@ -564,7 +565,7 @@ const isOpen = expanded.has(w);
             setPendingDelete(null);
           }}
         >
-          <p className="text-sm leading-relaxed text-subtle">
+          <p className="text-sm leading-relaxed text-secondary">
             将永久删除「{pendingDelete.title}」及其全部消息记录，此操作不可撤销。
           </p>
         </ConfirmDialog>,

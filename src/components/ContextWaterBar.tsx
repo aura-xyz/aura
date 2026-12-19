@@ -53,7 +53,7 @@ export function ContextWaterBar({
       </span>
       <span
         className={`text-[11px] tabular-nums ${
-          level.stage === "ok" ? "text-subtle" : "text-foreground"
+          level.stage === "ok" ? "text-secondary" : "text-primary"
         }`}
       >
         {level.percent}%

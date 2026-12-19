@@ -27,16 +27,16 @@ const KIND_META: Record<
   { icon: typeof Terminal; cls: string }
 > = {
   user: { icon: CircleCheck, cls: "text-brand" },
-  assistant: { icon: CircleCheck, cls: "text-foreground" },
+  assistant: { icon: CircleCheck, cls: "text-primary" },
   // v0.6.3：工具执行成功由灰转绿。此前成功态与进行中同色，
   // 「哪些工具跑成了」只能靠读标题，扫一眼看不出来。
   tool: { icon: Terminal, cls: "text-success" },
   denied: { icon: CircleAlert, cls: "text-danger" },
-  context: { icon: History, cls: "text-subtle" },
+  context: { icon: History, cls: "text-secondary" },
   // 清单推进是完成语义，同样走 success
   todo: { icon: CircleCheck, cls: "text-success" },
   error: { icon: CircleAlert, cls: "text-danger" },
-  notice: { icon: CircleCheck, cls: "text-subtle" },
+  notice: { icon: CircleCheck, cls: "text-secondary" },
 };
 
 const KIND_LABEL: Record<TimelineKind, string> = {
@@ -199,7 +199,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-sm font-semibold">操作时间线</h1>
-          <p className="mt-1 text-xs text-subtle">
+          <p className="mt-1 text-xs text-secondary">
             {activeSession
               ? `「${activeSession.title}」的全部操作记录`
               : "当前没有选中的会话"}
@@ -210,7 +210,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={() => void copyMarkdown()}
             disabled={!activeId || entries.length === 0}
-            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
           >
             <Copy size={11} />
             复制 Markdown
@@ -219,7 +219,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={() => void downloadMarkdown()}
             disabled={!activeId || entries.length === 0}
-            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
           >
             <Download size={11} />
             导出
@@ -227,7 +227,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-line px-2.5 py-1 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand"
+            className="rounded-md border border-line px-2.5 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
           >
             返回对话
           </button>
@@ -236,13 +236,13 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
 
       {/* 统计概览：与输入框下方 StatsPills 同一套 pill 语言（图标 + 数字） */}
       {entries.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-line px-3 py-2 text-[11px] text-subtle">
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-line px-3 py-2 text-[11px] text-secondary">
           {[
             { icon: History, label: "轮", value: String(stats.turns), cls: "text-brand" },
             { icon: Terminal, label: "次工具", value: String(stats.tools), cls: "text-success" },
             { icon: CircleAlert, label: "次错误", value: String(stats.errors), cls: "text-danger" },
             { icon: CircleAlert, label: "次拒绝", value: String(stats.denied), cls: "text-danger" },
-            { icon: Clock, label: "工具耗时", value: fmtDuration(stats.toolMs), cls: "text-subtle" },
+            { icon: Clock, label: "工具耗时", value: fmtDuration(stats.toolMs), cls: "text-secondary" },
           ].map((item, i) => {
             const Icon = item.icon;
             return (
@@ -250,7 +250,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
                 {i > 0 && <span aria-hidden className="h-3 w-px bg-line" />}
                 <span className="flex items-center gap-1">
                   <Icon size={12} className={item.cls} aria-hidden />
-                  <span className="tabular-nums text-foreground">{item.value}</span>
+                  <span className="tabular-nums text-primary">{item.value}</span>
                   {item.label}
                 </span>
               </span>
@@ -264,7 +264,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
         <div className="relative mt-3">
           <Search
             size={13}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-secondary"
           />
           <input
             value={query}
@@ -277,15 +277,15 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
       )}
 
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto pb-8">
-        {loading && <p className="text-xs text-subtle">读取中…</p>}
+        {loading && <p className="text-xs text-secondary">读取中…</p>}
         {error && <p className="text-xs text-danger">{error}</p>}
         {!loading && !error && entries.length === 0 && (
-          <p className="text-xs text-subtle">
+          <p className="text-xs text-secondary">
             这个会话还没有操作记录。发一条消息后就会出现在这里。
           </p>
         )}
         {!loading && !error && entries.length > 0 && groups.length === 0 && (
-          <p className="text-xs text-subtle">没有匹配的记录。</p>
+          <p className="text-xs text-secondary">没有匹配的记录。</p>
         )}
 
         {groups.map(([turn, items]) => {
@@ -297,7 +297,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
                 type="button"
                 onClick={() => toggleTurn(turn)}
                 aria-expanded={!isCollapsed}
-                className="flex w-full items-center gap-1.5 rounded-card px-1 py-1 text-left text-xs font-medium text-subtle transition-colors hover:text-foreground"
+                className="flex w-full items-center gap-1.5 rounded-card px-1 py-1 text-left text-xs font-medium text-secondary transition-colors hover:text-primary"
               >
                 {isCollapsed ? (
                   <ChevronRight size={12} className="shrink-0" />
@@ -343,20 +343,20 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
                           <span className="min-w-0 flex-1">
                             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                               <span className="font-medium">{e.title}</span>
-                              <span className="text-[10px] text-subtle">
+                              <span className="text-[10px] text-secondary">
                                 {KIND_LABEL[e.kind] ?? e.kind}
                               </span>
                               {e.duration_ms !== null && (
-                                <span className="text-[10px] text-subtle">
+                                <span className="text-[10px] text-secondary">
                                   {fmtDuration(e.duration_ms)}
                                 </span>
                               )}
-                              <span className="text-[10px] text-subtle">
+                              <span className="text-[10px] text-secondary">
                                 {fmtTime(e.ts_ms)}
                               </span>
                             </span>
                             {isOpen && e.detail && (
-                              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-card bg-bubble px-2 py-1.5 font-mono text-[11px] leading-relaxed text-subtle">
+                              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-card bg-bubble px-2 py-1.5 font-mono text-[11px] leading-relaxed text-secondary">
                                 {e.detail}
                               </pre>
                             )}

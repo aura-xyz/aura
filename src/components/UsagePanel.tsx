@@ -25,7 +25,7 @@ export function UsagePanel({ model }: { model: string }) {
 
   if (!session) {
     return (
-      <p className="px-3 py-3 text-[11px] text-subtle">
+      <p className="px-3 py-3 text-[11px] text-secondary">
         当前没有选中的会话。
       </p>
     );
@@ -54,12 +54,12 @@ export function UsagePanel({ model }: { model: string }) {
   return (
     <div className="flex flex-col gap-2 px-3 py-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-subtle">本会话累计</span>
+        <span className="text-[11px] font-medium text-secondary">本会话累计</span>
         <button
           type="button"
           onClick={() => void downloadCsv()}
           disabled={busy}
-          className="flex items-center gap-1 rounded-tag border border-line px-2 py-0.5 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+          className="flex items-center gap-1 rounded-tag border border-line px-2 py-0.5 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
         >
           <Download size={11} aria-hidden />
           CSV
@@ -70,12 +70,12 @@ export function UsagePanel({ model }: { model: string }) {
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
         {rows.map((row) => (
           <div key={row.label} className="contents">
-            <dt className="text-subtle">{row.label}</dt>
-            <dd className="text-right font-mono tabular-nums text-foreground">
+            <dt className="text-secondary">{row.label}</dt>
+            <dd className="text-right font-mono tabular-nums text-primary">
               {row.value}
             </dd>
             {row.note && (
-              <dd className="col-span-2 -mt-0.5 text-[10px] leading-relaxed text-subtle">
+              <dd className="col-span-2 -mt-0.5 text-[10px] leading-relaxed text-secondary">
                 {row.note}
               </dd>
             )}
@@ -83,7 +83,7 @@ export function UsagePanel({ model }: { model: string }) {
         ))}
       </dl>
 
-      <p className="text-[10px] leading-relaxed text-subtle">
+      <p className="text-[10px] leading-relaxed text-secondary">
         数字来自后端 usage 事件，不含前端估算。usage 事件目前不带模型标识，
         成本按当前模型牌价折算。
       </p>

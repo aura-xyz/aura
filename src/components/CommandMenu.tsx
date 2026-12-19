@@ -36,7 +36,7 @@ export default function CommandMenu({
       label={title}
       header={
         <>
-          <div className="px-3 py-1 text-[11px] text-subtle">{title}</div>
+          <div className="px-3 py-1 text-[11px] text-secondary">{title}</div>
           {header}
         </>
       }
@@ -54,21 +54,21 @@ export default function CommandMenu({
             i === activeIndex ? "bg-bubble" : "hover:bg-bubble"
           }`}
         >
-          {item.icon && <item.icon size={13} className="shrink-0 self-center text-subtle" />}
+          {item.icon && <item.icon size={13} className="shrink-0 self-center text-secondary" />}
           <span className="shrink-0 text-sm">{item.label}</span>
           {item.detail && (
-            <span className="min-w-0 flex-1 truncate text-[11px] text-subtle">
+            <span className="min-w-0 flex-1 truncate text-[11px] text-secondary">
               {item.detail}
             </span>
           )}
         </button>
       ))}
       {items.length === 0 && !header && (
-        <p className="px-3 py-2 text-[11px] text-subtle">
+        <p className="px-3 py-2 text-[11px] text-secondary">
           {emptyText ?? "没有匹配的命令"}
         </p>
       )}
-      {hint && <div className="border-t border-line px-3 py-1 text-[10px] text-subtle">{hint}</div>}
+      {hint && <div className="border-t border-line px-3 py-1 text-[10px] text-secondary">{hint}</div>}
     </MenuPopup>
   );
 }

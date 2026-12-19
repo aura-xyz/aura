@@ -145,7 +145,7 @@ export default function CommandPalette({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <Search size={14} className="shrink-0 text-subtle" />
+          <Search size={14} className="shrink-0 text-secondary" />
           <input
             autoFocus
             value={query}
@@ -153,14 +153,14 @@ export default function CommandPalette({
             onKeyDown={onKeyDown}
             placeholder="搜索命令、会话、技能与文件…"
             aria-label="搜索命令、会话、技能与文件"
-            className="flex-1 bg-transparent text-sm outline-none placeholder:text-subtle"
+            className="flex-1 bg-transparent text-sm outline-none placeholder:text-secondary"
           />
-          {loading && <span className="shrink-0 text-[11px] text-subtle">查询中…</span>}
+          {loading && <span className="shrink-0 text-[11px] text-secondary">查询中…</span>}
         </div>
 
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1">
           {filtered.length === 0 && !loading && (
-            <p className="px-3 py-6 text-center text-xs text-subtle">
+            <p className="px-3 py-6 text-center text-xs text-secondary">
               没有匹配的结果
             </p>
           )}
@@ -171,7 +171,7 @@ export default function CommandPalette({
               key={group.group}
               className={gi > 0 ? "border-t border-line/60" : undefined}
             >
-              <p className="px-3 pb-0.5 pt-2 text-[9px] font-medium tracking-[0.12em] text-subtle">
+              <p className="px-3 pb-0.5 pt-2 text-[9px] font-medium tracking-[0.12em] text-secondary">
                 {GROUP_LABEL[group.group]}
               </p>
               {group.items.map((item) => {
@@ -192,7 +192,7 @@ export default function CommandPalette({
                     }`}
                   >
                     {i < DIGIT_LIMIT && !query ? (
-                      <kbd className="w-4 shrink-0 rounded border border-line text-center text-[10px] leading-4 text-subtle">
+                      <kbd className="w-4 shrink-0 rounded border border-line text-center text-[10px] leading-4 text-secondary">
                         {i + 1}
                       </kbd>
                     ) : (
@@ -209,12 +209,12 @@ export default function CommandPalette({
                         <Icon
                           size={13}
                           strokeWidth={item.group === "session" ? 1.5 : undefined}
-                          className="shrink-0 text-subtle"
+                          className="shrink-0 text-secondary"
                         />
                       </span>
                     )}
                     {/* 主标题吃掉剩余空间并截断；detail 整体推到右列右对齐 */}
-                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+                    <span className="min-w-0 flex-1 truncate text-sm text-primary">
                       {item.label}
                     </span>
                     {recentIds.has(item.id) && (
@@ -225,7 +225,7 @@ export default function CommandPalette({
                     {item.detail && (
                       <span
                         title={item.detail}
-                        className="ml-2 max-w-[45%] shrink-0 truncate text-right text-[11px] text-subtle"
+                        className="ml-2 max-w-[45%] shrink-0 truncate text-right text-[11px] text-secondary"
                       >
                         {item.detail}
                       </span>
@@ -237,7 +237,7 @@ export default function CommandPalette({
           ))}
         </div>
 
-        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[10px] text-subtle">
+        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[10px] text-secondary">
           <span>↑↓ 选择 · Enter 执行 · Esc 关闭</span>
           <span>1–9 直达</span>
         </div>

@@ -74,7 +74,7 @@ const UserBubble = memo(function UserBubble({
           type="button"
           onClick={() => beginEdit(userIndex, content)}
           aria-label="编辑这条消息"
-          className="pointer-events-auto inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand"
+          className="pointer-events-auto inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
         >
           <Pencil size={12} className="shrink-0" />
           <span>编辑</span>

@@ -30,14 +30,14 @@ export default function PlaceholderPage({
       <button
         type="button"
         onClick={onClose}
-        className="flex items-center gap-2 text-sm text-subtle transition-colors hover:text-foreground"
+        className="flex items-center gap-2 text-sm text-secondary transition-colors hover:text-primary"
       >
         <ArrowLeft size={15} />
         返回对话
       </button>
 
       <div className="mt-5 flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-tag border border-line bg-surface text-subtle">
+        <span className="flex h-10 w-10 items-center justify-center rounded-tag border border-line bg-surface text-secondary">
           <Icon size={18} />
         </span>
         <h1 className="text-2xl font-semibold leading-tight tracking-[-0.03em]">
@@ -45,7 +45,7 @@ export default function PlaceholderPage({
         </h1>
       </div>
 
-      <p className="mt-3 text-sm leading-relaxed text-subtle">{description}</p>
+      <p className="mt-3 text-sm leading-relaxed text-secondary">{description}</p>
 
       <div className="mt-8 rounded-card border border-line bg-surface p-5">
         <h2 className="eyebrow">规划中的能力</h2>
@@ -53,11 +53,11 @@ export default function PlaceholderPage({
           {planned.map((p) => (
             <li key={p} className="flex items-start gap-2.5 text-sm">
               <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-line" />
-              <span className="leading-relaxed text-subtle">{p}</span>
+              <span className="leading-relaxed text-secondary">{p}</span>
             </li>
           ))}
         </ul>
-        <p className="mt-5 border-t border-line pt-4 text-xs text-subtle">
+        <p className="mt-5 border-t border-line pt-4 text-xs text-secondary">
           本阶段为入口预留，功能尚未实现。
         </p>
       </div>

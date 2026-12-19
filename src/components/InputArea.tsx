@@ -794,14 +794,14 @@ export default function InputArea({
               <button
                 type="button"
                 onClick={onCancelEdit}
-                className="rounded-md border border-line px-2 py-0.5 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand"
+                className="rounded-md border border-line px-2 py-0.5 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
               >
                 取消
               </button>
             )
           }
         >
-          <span className="text-foreground">正在编辑之前的消息，发送后将替换它</span>
+          <span className="text-primary">正在编辑之前的消息，发送后将替换它</span>
         </AlertBar>
       )}
       <GoalBar
@@ -878,14 +878,14 @@ export default function InputArea({
                 alt={a.name}
                 className="h-9 w-9 shrink-0 rounded object-cover"
               />
-              <span className="max-w-[10rem] truncate text-[11px] text-foreground" title={a.name}>
+              <span className="max-w-[10rem] truncate text-[11px] text-primary" title={a.name}>
                 {a.name}
               </span>
               <button
                 type="button"
                 onClick={() => setAttachments((p) => p.filter((x) => x.id !== a.id))}
                 aria-label="移除附件"
-                className="shrink-0 rounded p-0.5 text-subtle transition-colors hover:bg-bubble hover:text-danger"
+                className="shrink-0 rounded p-0.5 text-secondary transition-colors hover:bg-bubble hover:text-danger"
               >
                 <X size={12} />
               </button>
@@ -893,10 +893,11 @@ export default function InputArea({
           ))}
         </div>
       )}
-      {/* 不给卡片加 focus-within 描边：整块亮蓝边是网页表单的观感。 */}
+      {/* 6.3 复合输入框：主输入卡（白底 + radius-xl + shadow-sm + border-default）
+          与下方工具条（bg-subtle，4px 间距）分离。 */}
       <div
         onPaste={handlePaste}
-        className={`mx-auto flex ${CONTENT_WIDTH} flex-col rounded-card border border-line bg-surface px-4 py-3 shadow-xs transition-[border-color,box-shadow] duration-200 focus-within:border-brand/30 focus-within:shadow-sm`}
+        className={`mx-auto flex ${CONTENT_WIDTH} flex-col rounded-card border border-default bg-elevated px-4 py-3 shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:border-primary-500/40 focus-within:shadow-md`}
       >
         {markdownLive ? (
           <MarkdownEditor
@@ -921,57 +922,58 @@ export default function InputArea({
             aria-controls={activeListbox}
             aria-activedescendant={listboxA11y?.activeId}
             aria-autocomplete={activeListbox ? "list" : undefined}
-            className="max-h-[33vh] min-h-12 w-full resize-none overflow-y-auto bg-transparent py-0.5 text-[15px] leading-6 outline-none placeholder:text-subtle"
+            className="max-h-[33vh] min-h-12 w-full resize-none overflow-y-auto bg-transparent py-0.5 text-[15px] leading-6 outline-none placeholder:text-secondary"
           />
         )}
-        {/* 工具行。flex-wrap：窄屏时右侧控件折行而不是被挤掉。 */}
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {/* 加号：与输入 `/` 打开同一个命令面板 */}
+      </div>
+      {/* 工具行：独立 bg-subtle 条，与输入卡 4px 间距（mt-1）。
+          flex-wrap：窄屏时右侧控件折行而不是被挤掉。 */}
+      <div className={`mx-auto mt-1 flex ${CONTENT_WIDTH} flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle px-2.5 py-1.5`}>
+        <div className="flex items-center gap-2">
+          {/* 加号：与输入 `/` 打开同一个命令面板 */}
+          <button
+            type="button"
+            onClick={openPlusMenu}
+            aria-label="插入命令"
+            title="插入命令"
+            className="rounded-full border border-default bg-elevated p-1.5 text-secondary transition-colors hover:bg-muted hover:text-primary"
+          >
+            <Plus size={14} aria-hidden />
+          </button>
+          <ModeTabs mode={mode} onChange={onModeChange} />
+        </div>
+        <div className="flex min-w-0 items-center gap-3">
+          {!workspaceLocked && (
+            <WorkspaceSelect
+              workspace={workspace}
+              onChange={onWorkspaceChange}
+            />
+          )}
+          <ModelSelect
+            models={models}
+            selectedModel={selectedModel}
+            onChange={onModelChange}
+          />
+          {busy ? (
             <button
               type="button"
-              onClick={openPlusMenu}
-              aria-label="插入命令"
-              title="插入命令"
-              className="rounded-full border border-line p-1.5 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+              onClick={onStop}
+              aria-label="停止生成"
+              className="rounded-full border border-default bg-elevated p-2 text-secondary transition-colors hover:bg-muted hover:text-primary"
             >
-              <Plus size={14} aria-hidden />
+              <Square size={14} />
             </button>
-            <ModeTabs mode={mode} onChange={onModeChange} />
-          </div>
-          <div className="flex min-w-0 items-center gap-3">
-            {!workspaceLocked && (
-              <WorkspaceSelect
-                workspace={workspace}
-                onChange={onWorkspaceChange}
-              />
-            )}
-            <ModelSelect
-              models={models}
-              selectedModel={selectedModel}
-              onChange={onModelChange}
-            />
-            {busy ? (
-              <button
-                type="button"
-                onClick={onStop}
-                aria-label="停止生成"
-                className="rounded-full border border-line p-2 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
-              >
-                <Square size={14} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={submit}
-                disabled={(!value.trim() && attachments.length === 0) || !workspace}
-                aria-label={workspace ? "发送" : "请先选择工作区"}
-                className="rounded-full bg-brand p-2 text-white transition-colors enabled:hover:bg-brand-strong disabled:opacity-30"
-              >
-                <ArrowUp size={14} />
-              </button>
-            )}
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={submit}
+              disabled={(!value.trim() && attachments.length === 0) || !workspace}
+              aria-label={workspace ? "发送" : "请先选择工作区"}
+              className="rounded-full bg-primary-500 p-2 text-inverse transition-colors enabled:hover:bg-primary-600 disabled:opacity-30"
+            >
+              <ArrowUp size={14} />
+            </button>
+          )}
         </div>
       </div>
       {/* 统计行固定两段：左侧数据、右侧提示。此前按「有没有输入」插入第三个
@@ -987,7 +989,7 @@ export default function InputArea({
             }
           />
         </div>
-        <p className="shrink-0 text-xs text-subtle">
+        <p className="shrink-0 text-xs text-secondary">
           Enter 发送 · Shift+Enter 换行 · {bindings.cycleMode} 切模式
         </p>
       </div>

@@ -64,9 +64,9 @@ function LinkRow({
       onClick={onClick}
       className="flex items-center gap-2 rounded-card border border-line bg-surface px-3 py-2.5 text-left text-sm transition-colors hover:bg-bubble"
     >
-      <span className="shrink-0 text-subtle">{icon}</span>
+      <span className="shrink-0 text-secondary">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {value && <span className="shrink-0 text-xs text-subtle">{value}</span>}
+      {value && <span className="shrink-0 text-xs text-secondary">{value}</span>}
     </button>
   );
 }
@@ -150,8 +150,15 @@ export default function AboutSection() {
           <img src="/logo.png" alt="Aura" className="h-12 w-12" draggable={false} />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">本地优先的桌面 AI Agent</p>
-            <p className="mt-0.5 text-xs text-subtle">
-              版本 {version || "—"} · 会话与密钥全部存于本机
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-secondary">
+              <span className="shrink-0">版本</span>
+              <span
+                className="min-w-0 truncate font-mono"
+                title={version || "—"}
+              >
+                {version || "—"}
+              </span>
+              <span className="shrink-0">· 会话与密钥全部存于本机</span>
             </p>
           </div>
         </div>
@@ -190,7 +197,7 @@ export default function AboutSection() {
         <h3 className="mb-3 text-sm font-medium">更新</h3>
         <div className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4">
           {state.kind === "checked" && state.result.kind === "up-to-date" && (
-            <p className="flex items-center gap-2 text-sm text-subtle">
+            <p className="flex items-center gap-2 text-sm text-secondary">
               <Check size={14} className="text-brand" />
               已是最新版本
             </p>
@@ -200,12 +207,12 @@ export default function AboutSection() {
             <>
               <p className="text-sm">
                 发现新版本 {available.info.version}
-                <span className="ml-2 text-xs text-subtle">
+                <span className="ml-2 text-xs text-secondary">
                   当前 {version || "—"}
                 </span>
               </p>
               {available.info.notes && (
-                <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-subtle">
+                <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-secondary">
                   {available.info.notes}
                 </p>
               )}
@@ -223,7 +230,7 @@ export default function AboutSection() {
 
           {state.kind === "checked" && state.result.kind === "unavailable" && (
             <div className="flex flex-col gap-1">
-              <p className="flex items-start gap-2 text-sm text-subtle">
+              <p className="flex items-start gap-2 text-sm text-secondary">
                 <TriangleAlert size={14} className="mt-0.5 shrink-0" />
                 <span>
                   更新服务暂不可用（新版本可能刚发布，清单尚未上传完成），请稍后重试。
@@ -239,7 +246,7 @@ export default function AboutSection() {
               {/* 结论 + 原始原因都由后端拼好（`检查更新失败：…。可在下方…`）。
                   这里不再补一句「请检查网络」——它既可能不准（证书/解析/磁盘），
                   又会和后端那句话重复。 */}
-              <p className="flex items-start gap-2 break-all text-sm text-subtle">
+              <p className="flex items-start gap-2 break-all text-sm text-secondary">
                 <TriangleAlert size={14} className="mt-0.5 shrink-0" />
                 <span>{state.result.reason}</span>
               </p>
@@ -250,14 +257,14 @@ export default function AboutSection() {
           )}
 
           {state.kind === "checking" && (
-            <p className="text-xs text-subtle">
+            <p className="text-xs text-secondary">
               检查可能需要 20 秒以上（本地证书验证较慢），请耐心等待。
             </p>
           )}
 
           {state.kind === "downloading" && (
             <div className="flex flex-col gap-1.5">
-              <p className="text-sm text-subtle">
+              <p className="text-sm text-secondary">
                 正在下载更新…
                 {state.total ? ` ${fmtSize(state.downloaded)} / ${fmtSize(state.total)}` : ""}
                 {state.source ? ` · 来源 ${state.source}` : ""}
@@ -272,12 +279,12 @@ export default function AboutSection() {
                   }}
                 />
               </div>
-              <p className="text-xs text-subtle">下载完成后应用会自动重启</p>
+              <p className="text-xs text-secondary">下载完成后应用会自动重启</p>
             </div>
           )}
 
           {state.kind === "installed" && (
-            <p className="text-sm text-subtle">更新已安装，正在重启…</p>
+            <p className="text-sm text-secondary">更新已安装，正在重启…</p>
           )}
 
           {state.kind === "error" && (
@@ -292,7 +299,7 @@ export default function AboutSection() {
           )}
 
           {state.kind === "idle" && (
-            <p className="text-sm text-subtle">
+            <p className="text-sm text-secondary">
               检查是否有新版本。更新会在下载完成后自动重启应用。
             </p>
           )}
@@ -315,7 +322,7 @@ export default function AboutSection() {
       <section>
         <h3 className="mb-3 text-sm font-medium">应用</h3>
         <div className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4">
-          <p className="text-xs leading-relaxed text-subtle">
+          <p className="text-xs leading-relaxed text-secondary">
             关闭窗口只是最小化到系统托盘，Aura 会在后台继续运行
             （长任务跑完仍能收到系统通知）。要完全退出请用下面的按钮，
             或在托盘图标上右键选择「退出 Aura」。

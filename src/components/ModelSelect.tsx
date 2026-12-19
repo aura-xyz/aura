@@ -67,12 +67,19 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
         aria-label="选择模型"
         aria-expanded={open}
         disabled={models.length === 0}
-        className="flex items-center gap-1.5 py-1 text-xs text-subtle transition-colors hover:text-foreground disabled:opacity-60"
+        title={
+          selected
+            ? `${displayName(selected)} · ${selected.id}`
+            : models.length === 0
+              ? "无可用模型"
+              : "选择模型"
+        }
+        className="flex max-w-[240px] items-center gap-1.5 py-1 text-sm font-mono text-secondary transition-colors hover:text-primary disabled:opacity-60"
       >
         {/* 「加载中…」把三种状态混成一个：模型没加载完、一个模型都没配、
             以及有模型但还没选（或选中项已失效）。后两种是稳定状态，
             永远显示加载中会让人以为模型服务坏了（实测反馈）。 */}
-        <span className="break-words text-left">
+        <span className="min-w-0 truncate text-left">
           {selected
             ? displayName(selected)
             : models.length === 0
@@ -93,7 +100,7 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
         >
           {groups.map((g) => (
             <div key={g.provider}>
-              <div className="px-3 pb-1 pt-2 text-[11px] text-subtle">
+              <div className="px-3 pb-1 pt-2 text-[11px] text-secondary">
                 {g.provider}
               </div>
               {g.models.map((m) => {
@@ -108,11 +115,12 @@ export default function ModelSelect({ models, selectedModel, onChange }: Props) 
                       onChange(m.key);
                       setOpen(false);
                     }}
+                    title={`${displayName(m)} · ${m.id}`}
                     className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors ${
                       isActive ? "bg-bubble" : "hover:bg-bubble"
                     }`}
                   >
-                    <span className="min-w-0 flex-1 break-words">
+                    <span className="min-w-0 flex-1 truncate font-mono">
                       {displayName(m)}
                     </span>
                     <span className="flex w-5 shrink-0 justify-end">

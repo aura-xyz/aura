@@ -79,12 +79,12 @@ export default function McpOAuthDialog({
         className="w-full max-w-md rounded-card border border-line bg-surface p-5 shadow-xl"
       >
         <div className="flex items-start gap-2">
-          <KeyRound size={15} className="mt-0.5 shrink-0 text-subtle" aria-hidden />
+          <KeyRound size={15} className="mt-0.5 shrink-0 text-secondary" aria-hidden />
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="text-sm font-semibold text-primary">
               {server.name} · 远程授权
             </h2>
-            <p className="mt-1 text-[10px] leading-relaxed text-subtle">
+            <p className="mt-1 text-[10px] leading-relaxed text-secondary">
               {server.has_token ? "已保存凭据" : "尚未授权"} · 凭据加密存储，不会回传到界面
             </p>
           </div>
@@ -92,7 +92,7 @@ export default function McpOAuthDialog({
             type="button"
             onClick={onClose}
             aria-label="关闭授权"
-            className="shrink-0 rounded p-1 text-subtle hover:text-foreground"
+            className="shrink-0 rounded p-1 text-secondary hover:text-primary"
           >
             <X size={14} />
           </button>
@@ -100,7 +100,7 @@ export default function McpOAuthDialog({
 
         {begin ? (
           <>
-            <p className="mt-4 text-[11px] text-subtle">
+            <p className="mt-4 text-[11px] text-secondary">
               在浏览器打开授权页，完成后从 {begin.redirect_uri} 复制 <code>code</code> 粘贴到下面。
             </p>
             <div className="mt-2 flex items-center gap-2">
@@ -108,30 +108,30 @@ export default function McpOAuthDialog({
                 readOnly
                 value={begin.authorize_url}
                 aria-label="授权地址"
-                className="min-w-0 flex-1 rounded-tag border border-line bg-surface-sunken px-2 py-1.5 font-mono text-[10px] text-foreground"
+                className="min-w-0 flex-1 rounded-tag border border-line bg-surface-sunken px-2 py-1.5 font-mono text-[10px] text-primary"
               />
               <button
                 type="button"
                 onClick={() => void openUrl(begin.authorize_url)}
-                className="flex shrink-0 items-center gap-1 rounded-tag border border-line px-2 py-1.5 text-[10px] text-subtle hover:text-brand"
+                className="flex shrink-0 items-center gap-1 rounded-tag border border-line px-2 py-1.5 text-[10px] text-secondary hover:text-brand"
               >
                 <ExternalLink size={11} />
                 打开
               </button>
             </div>
             <label className="mt-3 block">
-              <span className="text-[11px] text-subtle">授权码（code）</span>
+              <span className="text-[11px] text-secondary">授权码（code）</span>
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 aria-label="授权码"
                 placeholder="粘贴浏览器回调中的 code"
-                className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-[11px] text-foreground outline-none focus:border-brand"
+                className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-[11px] text-primary outline-none focus:border-brand"
               />
             </label>
           </>
         ) : (
-          <p className="mt-4 text-[11px] text-subtle">正在生成授权地址…</p>
+          <p className="mt-4 text-[11px] text-secondary">正在生成授权地址…</p>
         )}
 
         {err && <p className="mt-2 text-[11px] text-danger">{err}</p>}
@@ -143,7 +143,7 @@ export default function McpOAuthDialog({
                 type="button"
                 disabled={busy}
                 onClick={() => void run(() => oauthRefresh(server.id))}
-                className="rounded-tag border border-line px-2.5 py-1.5 text-[11px] text-subtle hover:text-foreground disabled:opacity-40"
+                className="rounded-tag border border-line px-2.5 py-1.5 text-[11px] text-secondary hover:text-primary disabled:opacity-40"
               >
                 刷新凭据
               </button>
@@ -160,7 +160,7 @@ export default function McpOAuthDialog({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-tag border border-line px-2.5 py-1.5 text-[11px] text-subtle hover:text-foreground"
+            className="rounded-tag border border-line px-2.5 py-1.5 text-[11px] text-secondary hover:text-primary"
           >
             取消
           </button>

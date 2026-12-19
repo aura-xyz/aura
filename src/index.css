@@ -49,10 +49,11 @@
   font-display: swap;
 }
 
+/* v0.9.0 字体裁剪：JetBrains Mono 只允许 400 / 500 / 600（不再注册 700）。 */
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("./assets/fonts/JetBrainsMono-Bold.ttf") format("truetype");
-  font-weight: 700;
+  src: url("./assets/fonts/JetBrainsMono-SemiBold.ttf") format("truetype");
+  font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
@@ -89,26 +90,59 @@
    低于 12 在高分屏上会糊，高于 16 会把行高撑开；新图标先对号入座，
    不要为单个组件的观感临时加减 1px。 */
 
+/* ---------------------------------------------------------------
+   Aura Design System (v0.9.0) — Tailwind v4 theme tokens
+   --------------------------------------------------------------- */
+
 @theme {
-  --font-sans: "DM Sans", "Source Han Sans SC", ui-sans-serif, system-ui,
-    -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas,
-    "Source Han Sans SC", monospace;
+  /* 2.1 字体族：英文/数字优先 DM Sans，中文 fallback Source Han Sans SC；
+     代码、路径、模型名、版本号、Token、快捷键统一 JetBrains Mono */
+  --font-sans: "DM Sans", "Source Han Sans SC", system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrains Mono NL", ui-monospace,
+    SFMono-Regular, Menlo, monospace;
 
-  --color-brand: #0066cc;
-  --color-brand-strong: #0052a3;
-  --color-success: #2f6b4a;
+  /* 2.3 字号阶梯（字号 / 行高） */
+  --text-xs: 11px;
+  --text-xs--line-height: 16px;
+  --text-sm: 12px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 22px;
+  --text-md: 15px;
+  --text-md--line-height: 24px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
 
-  --radius-card: 1.2rem;
-  --radius-tag: 0.375rem;
+  /* 4. 圆角体系：5 档 + full */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+  /* 兼容旧类名：rounded-card / rounded-tag 与规范值对齐后保留 */
+  --radius-card: 16px;
+  --radius-tag: 6px;
 
-  --shadow-2xs: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
-  --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-sm: 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.07);
-  --shadow-lg: 0 8px 24px -8px rgba(0, 0, 0, 0.08);
-  --shadow-xl: 0 16px 40px -12px rgba(0, 0, 0, 0.1);
+  /* 5. 阴影与层级：4 档（xl/2xl 为历史浮层保留） */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.12);
+  --shadow-xl: 0 16px 40px rgba(15, 23, 42, 0.12);
   --shadow-2xl: 0 24px 64px -12px rgba(0, 0, 0, 0.12);
+
+  /* 6.1 间距 4px 网格：Tailwind 的 --spacing 默认 0.25rem，与 --space-* 一致 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
 }
 
 /* ---------------------------------------------------------------
@@ -118,34 +152,66 @@
 :root {
   color-scheme: light;
 
-  --surface: #ffffff;
-  --surface-sunken: #f5f5f7;
-  /* 代码块工具条带：比 surface-sunken 深一档 */
-  --code-bar: #ececf0;
-  --foreground: #3a3a3c;
-  --subtle: #6e6e73;
-  --line: #e5e5ea;
-  --bubble: #f5f5f7;
-  --danger: #d70015;
-  /* 正文链接色：亮色下用品牌蓝 */
-  --link: #0066cc;
+  /* ---------------------------------------------------------------
+     Aura Design System (v0.9.0) — 基础语义 Token
+     --------------------------------------------------------------- */
+  /* 3.1 表面层级 */
+  --bg-canvas: #ffffff;
+  --bg-sidebar: #f7f8fa;
+  --bg-subtle: #f1f3f6;
+  --bg-muted: #eaedf1;
+  --bg-elevated: #ffffff;
 
-  /* v0.6.3 语义色扩展：此前只有 danger 一个功能色，
-     成功态没有令牌，工具执行成功、安装完成这类信息只能借灰阶表达。 */
-  --success: #2f6b4a;
-  /* 审批等待、配额提示、市场源告警 */
-  --warning: #b25000;
-  /* 品牌色。亮色与 --link 同值，但语义不同：link 管可点击，
-     brand 管品牌锚点（发送按钮、进行中指示、选中态）。 */
-  --brand: #0066cc;
-  /* 市场来源的标识色（技能卡首字块）。只在 10% tint 下使用，
-     不参与文字与边框对比度门禁。 */
+  /* 3.2 边框与分割线 */
+  --border-subtle: rgba(15, 23, 42, 0.06);
+  --border-default: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.16);
+
+  /* 3.5 文字颜色 */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-tertiary: #94a3b8;
+  --text-inverse: #ffffff;
+
+  /* 3.3 品牌主色：--brand / --bubble-user 仍可被 data-accent 覆盖 */
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --bubble-user: #dbeafe;
+  --primary-500: var(--brand);
+  --primary-600: var(--brand-strong);
+  --primary-50: #eff6ff;
+  --primary-100: var(--bubble-user);
+  --link: var(--brand);
+
+  /* 3.4 语义色（成对使用）。数值在文档原值上按 AA 文字对比度校准过 */
+  --success: #15803d;
+  --success-bg: #f0fdf4;
+  --success-border: #bbf7d0;
+  --warning: #b45309;
+  --warning-bg: #fffbeb;
+  --warning-border: #fde68a;
+  --danger: #dc2626;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --info: #0369a1;
+  --info-bg: #f0f9ff;
+  --info-border: #bae6fd;
+
+  /* 模态遮罩 */
+  --overlay: rgba(15, 23, 42, 0.32);
+
+  /* 市场来源的标识色（技能卡首字块）。只在 10% tint 下使用，不参与文字门禁 */
   --skill-market: #7c5cff;
-  /* 用户消息气泡底：品牌蓝 20% tint。
-     AI 侧仍用 --bubble 灰底，对话归属一眼可辨。
-     注：方案文档建议 8%，实测 8% 与灰底对比度仅 1.03:1，肉眼
-     分辨不出（等于没改）；contrast.test.ts 把这条钉在了 1.2 以上。 */
-  --bubble-user: #cce0f5;
+
+  /* 兼容旧组件：旧语义类统一映射到新 Token，不改变业务代码引用 */
+  --surface: var(--bg-canvas);
+  --surface-sunken: var(--bg-subtle);
+  /* 代码块工具条带：比 surface-sunken 深一档 */
+  --code-bar: var(--bg-muted);
+  --foreground: var(--text-primary);
+  --subtle: var(--text-secondary);
+  --line: var(--border-subtle);
+  --bubble: var(--bg-subtle);
 
   /* ---------------------------------------------------------------
      dsw 语义色令牌（v0.8.0）：与 dsh ui-theme 对齐，后续新组件优先
@@ -169,7 +235,7 @@
   --dsw-alias-scrollbar-hover-l2: var(--subtle);
   --dsw-alias-state-business-primary: var(--brand);
   /* 外壳灰底：展开态侧栏与标题栏共用；收起态侧栏恢复白色悬浮卡片 */
-  --chrome-bg: #f4f4f6;
+  --chrome-bg: var(--bg-sidebar);
   --dsw-alias-focus-ring-color: var(--brand);
   --dsw-alias-focus-ring-width: 2px;
   --dsw-alias-radius-xs: 4px;
@@ -191,26 +257,54 @@
 .dark {
   color-scheme: dark;
 
-  --surface: #0a0a0a;
-  --surface-sunken: #1c1c1e;
-  --code-bar: #232325;
-  --foreground: #f5f5f7;
-  --subtle: #98989d;
-  --line: #454547;
-  --bubble: #1c1c1e;
-  --danger: #ff453a;
-  /* 暗色下品牌蓝对比度不足（3.4:1），链接改用更亮的蓝（7.6:1） */
-  --link: #4da3ff;
+  /* ---------------------------------------------------------------
+     Aura Design System (v0.9.0) — 暗色语义 Token
+     --------------------------------------------------------------- */
+  --bg-canvas: #0a0a0a;
+  --bg-sidebar: #141417;
+  --bg-subtle: #1c1c1e;
+  --bg-muted: #252528;
+  --bg-elevated: #17171a;
 
-  /* v0.6.3：success 的暗色值。此前根本没有 --success 令牌，
-     暗色下的成功提示只能借用灰阶。 */
-  --success: #30d158;
-  --warning: #ff9f0a;
-  --skill-market: #a78bfa;
-  /* 与 --link 暗色值同源：品牌蓝在暗色下必须提亮才能达到 AA。 */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.2);
+
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1aa;
+  --text-tertiary: #71717a;
+  --text-inverse: #0a0a0a;
+
+  /* 暗色下品牌蓝提亮以满足 AA */
   --brand: #4da3ff;
-  /* 暗色底（#1c1c1e）混入 15% 品牌蓝 */
+  --brand-strong: #74b9ff;
   --bubble-user: #233040;
+  --primary-50: #16243a;
+  --link: var(--brand);
+
+  --success: #30d158;
+  --success-bg: rgba(48, 209, 88, 0.12);
+  --success-border: rgba(48, 209, 88, 0.3);
+  --warning: #ff9f0a;
+  --warning-bg: rgba(255, 159, 10, 0.12);
+  --warning-border: rgba(255, 159, 10, 0.3);
+  --danger: #ff453a;
+  --danger-bg: rgba(255, 69, 58, 0.12);
+  --danger-border: rgba(255, 69, 58, 0.3);
+  --info: #38bdf8;
+  --info-bg: rgba(56, 189, 248, 0.12);
+  --info-border: rgba(56, 189, 248, 0.3);
+  --overlay: rgba(0, 0, 0, 0.6);
+  --skill-market: #a78bfa;
+
+  /* 兼容旧组件 */
+  --surface: var(--bg-canvas);
+  --surface-sunken: var(--bg-subtle);
+  --code-bar: var(--bg-muted);
+  --foreground: var(--text-primary);
+  --subtle: var(--text-secondary);
+  --line: var(--border-subtle);
+  --bubble: var(--bg-subtle);
 
   /* ---------------------------------------------------------------
      dsw 语义色令牌（暗色）
@@ -232,25 +326,66 @@
   --dsw-alias-scrollbar-bg-l2: var(--line);
   --dsw-alias-scrollbar-hover-l2: var(--subtle);
   --dsw-alias-state-business-primary: var(--brand);
-  --chrome-bg: #171719;
+  --chrome-bg: var(--bg-sidebar);
   --dsw-alias-focus-ring-color: var(--brand);
 }
 
 @theme inline {
-  --color-surface: var(--surface);
-  --color-surface-sunken: var(--surface-sunken);
-  --color-foreground: var(--foreground);
-  --color-subtle: var(--subtle);
-  --color-line: var(--line);
-  --color-bubble: var(--bubble);
-  --color-danger: var(--danger);
-  --color-link: var(--link);
+  /* v0.9.0 语义 Token → Tailwind 类名 */
+  --color-canvas: var(--bg-canvas);
+  --color-sidebar: var(--bg-sidebar);
+  --color-muted: var(--bg-muted);
+  --color-elevated: var(--bg-elevated);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-tertiary: var(--text-tertiary);
+  --color-inverse: var(--text-inverse);
+  --color-primary-500: var(--primary-500);
+  --color-primary-600: var(--primary-600);
+  --color-primary-50: var(--primary-50);
+  --color-primary-100: var(--primary-100);
   --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-success-border: var(--success-border);
   --color-warning: var(--warning);
-  --color-brand: var(--brand);
-  --color-bubble-user: var(--bubble-user);
-  --color-chrome: var(--chrome-bg);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-info-border: var(--info-border);
+  --color-overlay: var(--overlay);
+
+  /* 兼容旧组件类名（bg-surface / text-brand / border-line …） */
+  --color-surface: var(--bg-canvas);
+  --color-surface-sunken: var(--bg-subtle);
+  --color-foreground: var(--text-primary);
+  --color-line: var(--border-subtle);
+  --color-bubble: var(--bg-subtle);
+  --color-link: var(--link);
+  --color-brand: var(--primary-500);
+  --color-brand-strong: var(--primary-600);
+  --color-bubble-user: var(--primary-100);
+  --color-chrome: var(--bg-sidebar);
   --color-skill-market: var(--skill-market);
+}
+
+/* 6.1 背景/边框语义工具类：`subtle` 既作背景又作边框色，而 Tailwind 色板
+   命名空间按 `--color-*` 共享，直接用 token 会让 border-subtle 取到背景色，
+   所以这里显式定义为工具类，保证 bg-subtle 与 border-subtle 各自正确。 */
+@utility bg-subtle {
+  background-color: var(--bg-subtle);
+}
+@utility border-subtle {
+  border-color: var(--border-subtle);
+}
+@utility border-default {
+  border-color: var(--border-default);
+}
+@utility border-strong {
+  border-color: var(--border-strong);
 }
 
 /* ---------------------------------------------------------------
@@ -277,6 +412,7 @@
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   ::selection {

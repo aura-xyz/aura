@@ -817,14 +817,14 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
    */
   const dropBanner = dropNotice ? (
     <div className={`mx-auto mb-2 ${CONTENT_WIDTH}`}>
-      <div className="flex items-start gap-2 rounded-card border border-warning bg-surface px-3 py-1.5 text-xs text-foreground">
+      <div className="flex items-start gap-2 rounded-card border border-warning bg-surface px-3 py-1.5 text-xs text-primary">
         <TriangleAlert size={13} className="mt-0.5 shrink-0 text-warning" />
         <span className="min-w-0 flex-1">{dropNotice}</span>
         <button
           type="button"
           onClick={() => setDropNotice(null)}
           aria-label="关闭提示"
-          className="shrink-0 rounded-md border border-line px-1.5 text-[11px] text-subtle transition-colors hover:border-brand"
+          className="shrink-0 rounded-md border border-line px-1.5 text-[11px] text-secondary transition-colors hover:border-brand"
         >
           关闭
         </button>
@@ -880,7 +880,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   return (
     <div
-      className="flex h-screen flex-col overflow-hidden bg-surface text-foreground"
+      className="flex h-screen flex-col overflow-hidden bg-canvas text-primary"
       onContextMenu={onContextMenu}
     >
       <TitleBar
@@ -1033,7 +1033,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
                     onClick={() => setRightbarFullscreen((v) => !v)}
                     aria-label={rightbarFullscreen ? "退出面板全屏" : "面板全屏"}
                     title={rightbarFullscreen ? "退出面板全屏" : "面板全屏"}
-                    className="shrink-0 rounded-tag p-1 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+                    className="shrink-0 rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
                   >
                     {rightbarFullscreen ? (
                       <Minimize2 size={13} aria-hidden />
@@ -1046,7 +1046,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
                     onClick={closeRightbar}
                     aria-label="关闭面板"
                     title="关闭面板"
-                    className="shrink-0 rounded-tag p-1 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+                    className="shrink-0 rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
                   >
                     <PanelRight size={13} aria-hidden />
                   </button>
@@ -1095,7 +1095,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
               onClick={() => openRightbar()}
               aria-label="打开侧边面板"
               title="打开侧边面板"
-              className="rounded-tag p-1.5 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+              className="rounded-tag p-1.5 text-secondary transition-colors hover:bg-bubble hover:text-primary"
             >
               <PanelRight size={14} aria-hidden />
             </button>
@@ -1146,24 +1146,24 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           }}
         >
           <div className="flex flex-col gap-3">
-            <p className="text-sm leading-relaxed text-subtle">
+            <p className="text-sm leading-relaxed text-secondary">
               即将丢弃的内容包含写入或执行操作，重做可能会：
             </p>
             <ul className="ml-4 flex flex-col gap-1.5 text-sm">
               {sideEffectPrompt.targets.map((t, i) => (
                 <li key={i} className="flex items-center gap-2">
                   <span className="font-mono text-[12px]">{t}</span>
-                  <span className="text-subtle">（写入）</span>
+                  <span className="text-secondary">（写入）</span>
                 </li>
               ))}
               {sideEffectPrompt.execs > 0 && (
                 <li className="flex items-center gap-2">
                   <span className="font-mono text-[12px]">{sideEffectPrompt.execs} 条命令</span>
-                  <span className="text-subtle">（执行）</span>
+                  <span className="text-secondary">（执行）</span>
                 </li>
               )}
             </ul>
-            <p className="text-xs text-subtle">
+            <p className="text-xs text-secondary">
               点击「仍然重做」将忽略副作用强制重发；点击「取消」保留当前状态。
             </p>
           </div>

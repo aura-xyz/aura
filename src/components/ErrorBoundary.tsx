@@ -35,17 +35,17 @@ export default class ErrorBoundary extends Component<
         role="alert"
         className="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface p-8 text-center"
       >
-        <h1 className="text-xl font-semibold text-foreground">界面出了点问题</h1>
-        <p className="max-w-md text-sm leading-relaxed text-subtle">
+        <h1 className="text-xl font-semibold text-primary">界面出了点问题</h1>
+        <p className="max-w-md text-sm leading-relaxed text-secondary">
           对话内容已经保存在本机。可以试着重新渲染界面；如果反复出现，请重启 Aura。
         </p>
-        <p className="max-w-md text-xs text-subtle">
+        <p className="max-w-md text-xs text-secondary">
           {errorText(this.state.error)}
         </p>
         <button
           type="button"
           onClick={() => this.setState({ error: null })}
-          className="flex items-center gap-1.5 rounded-tag border border-line px-3 py-1.5 text-sm text-subtle transition-colors hover:border-brand hover:text-brand"
+          className="flex items-center gap-1.5 rounded-tag border border-line px-3 py-1.5 text-sm text-secondary transition-colors hover:border-brand hover:text-brand"
         >
           <RotateCcw size={14} />
           重新渲染界面

@@ -95,9 +95,9 @@ export default function TodoPanel({
         className="flex w-full items-center gap-2 px-3 py-2 text-left"
       >
         {collapsed ? (
-          <ChevronRight size={13} className="text-subtle" aria-hidden />
+          <ChevronRight size={13} className="text-secondary" aria-hidden />
         ) : (
-          <ChevronDown size={13} className="text-subtle" aria-hidden />
+          <ChevronDown size={13} className="text-secondary" aria-hidden />
         )}
         <span className="text-xs font-medium">任务清单</span>
         {/* 60px 微进度条：数字之外给一眼可读的进度，不占额外一行 */}
@@ -115,7 +115,7 @@ export default function TodoPanel({
               style={{ width: `${percent}%` }}
             />
           </span>
-          <span className="text-[11px] text-subtle tabular-nums">
+          <span className="text-[11px] text-secondary tabular-nums">
             {done}/{todos.length}
           </span>
         </span>
@@ -130,8 +130,8 @@ export default function TodoPanel({
                 className={[
                   "group flex items-start gap-2 rounded-md px-1.5 py-1 text-[12px] leading-snug transition-colors",
                   t.status === "in_progress"
-                    ? "bg-bubble text-foreground"
-                    : "text-subtle",
+                    ? "bg-bubble text-primary"
+                    : "text-secondary",
                 ].join(" ")}
               >
                 {/* 进行中的项左侧加 2px 品牌竖线，与侧栏会话选中线同语言 */}
@@ -167,7 +167,7 @@ export default function TodoPanel({
                     type="button"
                     aria-label={`删除步骤：${t.title}`}
                     onClick={() => onDeleteStep(t.id)}
-                    className="shrink-0 rounded p-0.5 text-subtle opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                    className="shrink-0 rounded p-0.5 text-secondary opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
                   >
                     <Trash2 size={11} aria-hidden />
                   </button>
@@ -189,14 +189,14 @@ export default function TodoPanel({
                 }}
                 placeholder="添加步骤"
                 aria-label="添加步骤"
-                className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1 text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1 text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
               />
               <button
                 type="button"
                 aria-label="新增步骤"
                 onClick={submitDraft}
                 disabled={!draft.trim()}
-                className="shrink-0 rounded-md border border-line p-1 text-subtle transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
+                className="shrink-0 rounded-md border border-line p-1 text-secondary transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Plus size={11} aria-hidden />
               </button>

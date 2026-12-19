@@ -70,14 +70,14 @@ export default function McpPromptPanel({
       <div className="flex items-center justify-between gap-2">
         <h3 className="eyebrow">提示词清单</h3>
         <div className="flex items-center gap-2">
-          <span className="text-[10px] text-subtle">{items.length} 条</span>
+          <span className="text-[10px] text-secondary">{items.length} 条</span>
           <button
             type="button"
             onClick={() => void load()}
             disabled={busy}
             aria-label="刷新提示词"
             title="刷新提示词"
-            className="rounded-tag p-1 text-subtle transition-colors hover:text-brand disabled:opacity-40"
+            className="rounded-tag p-1 text-secondary transition-colors hover:text-brand disabled:opacity-40"
           >
             <RefreshCw size={11} className={busy ? "animate-spin" : ""} />
           </button>
@@ -85,14 +85,14 @@ export default function McpPromptPanel({
       </div>
 
       {!supported && (
-        <p className="mt-1.5 text-[10px] text-subtle">
+        <p className="mt-1.5 text-[10px] text-secondary">
           服务器未声明 prompts 能力，可点「刷新提示词」手动尝试。
         </p>
       )}
       {err && <p className="mt-2 text-[11px] text-danger">{err}</p>}
 
       {items.length === 0 ? (
-        <p className="mt-2 text-[11px] text-subtle">暂无提示词（未连接或服务器未提供）。</p>
+        <p className="mt-2 text-[11px] text-secondary">暂无提示词（未连接或服务器未提供）。</p>
       ) : (
         <ul className="mt-2 flex flex-col gap-1.5">
           {items.map((p) => (
@@ -102,12 +102,12 @@ export default function McpPromptPanel({
                 onClick={() => pick(p)}
                 className="flex w-full items-center gap-1.5 rounded-tag border border-line bg-surface px-2 py-1.5 text-left transition-colors hover:border-brand"
               >
-                <Sparkles size={12} className="shrink-0 text-subtle" aria-hidden />
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
+                <Sparkles size={12} className="shrink-0 text-secondary" aria-hidden />
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-primary">
                   {p.name}
                 </span>
                 {p.arguments.length > 0 && (
-                  <span className="shrink-0 text-[9px] text-subtle">
+                  <span className="shrink-0 text-[9px] text-secondary">
                     {p.arguments.length} 个参数
                   </span>
                 )}
@@ -119,18 +119,18 @@ export default function McpPromptPanel({
 
       {selected && (
         <div className="mt-3 rounded-tag border border-line bg-surface-sunken p-2">
-          <p className="font-mono text-[10px] text-foreground">{selected.name}</p>
+          <p className="font-mono text-[10px] text-primary">{selected.name}</p>
           {selected.description && (
-            <p className="mt-1 text-[10px] text-subtle">{selected.description}</p>
+            <p className="mt-1 text-[10px] text-secondary">{selected.description}</p>
           )}
           {selected.arguments.map((a) => (
             <label key={a.name} className="mt-2 block">
-              <span className="text-[10px] text-foreground">
+              <span className="text-[10px] text-primary">
                 {a.name}
                 {a.required && <span className="ml-0.5 text-danger">*</span>}
               </span>
               {a.description && (
-                <span className="ml-1 text-[9px] text-subtle">{a.description}</span>
+                <span className="ml-1 text-[9px] text-secondary">{a.description}</span>
               )}
               <input
                 value={args[a.name] ?? ""}
@@ -138,23 +138,23 @@ export default function McpPromptPanel({
                   setArgs((v) => ({ ...v, [a.name]: e.target.value }))
                 }
                 aria-label={`${selected.name} 的 ${a.name}`}
-                className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1 text-[11px] text-foreground outline-none focus:border-brand"
+                className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1 text-[11px] text-primary outline-none focus:border-brand"
               />
             </label>
           ))}
           <button
             type="button"
             onClick={() => void expand(selected, args)}
-            className="mt-2 rounded-tag border border-line px-2 py-1 text-[10px] text-subtle hover:border-brand hover:text-brand"
+            className="mt-2 rounded-tag border border-line px-2 py-1 text-[10px] text-secondary hover:border-brand hover:text-brand"
           >
             展开预览
           </button>
           {preview !== null && (
-            <pre className="scrollbar-thin mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-foreground">
+            <pre className="scrollbar-thin mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-primary">
               {preview}
             </pre>
           )}
-          <p className="mt-2 text-[9px] text-subtle">
+          <p className="mt-2 text-[9px] text-secondary">
             预览内容仅展示；要在对话里使用，请在输入框输入 / 选对应提示词。
           </p>
         </div>

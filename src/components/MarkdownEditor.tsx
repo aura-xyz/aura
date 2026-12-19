@@ -78,21 +78,21 @@ const THEME = {
     h2: "text-lg font-semibold my-2",
     h3: "text-base font-semibold my-1",
   },
-  quote: "border-l-2 border-line pl-3 text-subtle my-2",
+  quote: "border-l-2 border-line pl-3 text-secondary my-2",
   list: {
     ul: "list-disc pl-5",
     ol: "list-decimal pl-5",
     listitem: "my-0.5",
     // CHECK_LIST 在 TRANSFORMERS 里，勾选态也要有可见样式，
     // 否则 - [x] 粘进来后和普通列表项长得一样
-    listitemChecked: "my-0.5 list-none pl-5 line-through text-subtle",
+    listitemChecked: "my-0.5 list-none pl-5 line-through text-secondary",
     listitemUnchecked: "my-0.5 list-none pl-5",
     nested: { listitem: "list-none" },
   },
   text: {
     bold: "font-semibold",
     italic: "italic",
-    strikethrough: "line-through text-subtle",
+    strikethrough: "line-through text-secondary",
     underline: "underline",
     code: "rounded bg-bubble px-1 font-mono",
   },
@@ -329,7 +329,7 @@ export default function MarkdownEditor({
             />
           }
           placeholder={
-            <div className="pointer-events-none absolute left-0 top-0 py-0.5 text-base leading-6 text-subtle">
+            <div className="pointer-events-none absolute left-0 top-0 py-0.5 text-base leading-6 text-secondary">
               {placeholder}
             </div>
           }

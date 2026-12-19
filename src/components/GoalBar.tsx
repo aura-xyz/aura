@@ -30,7 +30,7 @@ export default function GoalBar({
           onClick={onClear}
           aria-label="清除长期目标"
           title="清除长期目标"
-          className="rounded-md px-1 text-subtle transition-colors hover:text-foreground"
+          className="rounded-md px-1 text-secondary transition-colors hover:text-primary"
         >
           <X size={12} aria-hidden />
         </button>
@@ -40,9 +40,9 @@ export default function GoalBar({
         type="button"
         onClick={onEdit}
         title="点击编辑长期目标"
-        className="block w-full truncate text-left text-foreground"
+        className="block w-full truncate text-left text-primary"
       >
-        <span className="mr-1.5 text-subtle">长期目标</span>
+        <span className="mr-1.5 text-secondary">长期目标</span>
         {goal}
       </button>
     </AlertBar>

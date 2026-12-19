@@ -35,7 +35,7 @@ export function ActionRow({
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-label={open ? "收起输出" : "展开输出"}
-            className="mt-1 shrink-0 text-subtle transition-transform hover:text-foreground"
+            className="mt-1 shrink-0 text-secondary transition-transform hover:text-primary"
           >
             <ChevronRight
               size={13}
@@ -59,19 +59,19 @@ export function ActionRow({
           />
         )}
         <span
-          className={`min-w-0 break-all ${failed ? "text-danger" : ok === true ? "text-success" : "text-subtle"}`}
+          className={`min-w-0 break-all ${failed ? "text-danger" : ok === true ? "text-success" : "text-secondary"}`}
         >
           {text}
         </span>
         {durationMs !== undefined && (
           // 耗时：灰色小字，右对齐不抢正文。formatMs 从 lib/ 来以便单测
-          <span className="ml-auto shrink-0 pl-2 text-[12px] text-subtle">
+          <span className="ml-auto shrink-0 pl-2 text-[12px] text-secondary">
             {formatMs(durationMs)}
           </span>
         )}
       </div>
       {hasDetail && open && (
-        <pre className="scrollbar-hidden ml-5 mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-tag border border-line bg-surface-sunken px-2.5 py-2 text-[12px] leading-relaxed text-subtle">
+        <pre className="scrollbar-hidden ml-5 mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-tag border border-line bg-surface-sunken px-2.5 py-2 text-[12px] leading-relaxed text-secondary">
           {detail}
         </pre>
       )}
@@ -95,7 +95,7 @@ export function formatMs(ms: number): string {
 
 export function NoticeRow({ text }: { text: string }) {
   return (
-    <div className="flex items-start gap-2 font-mono text-[13px] leading-relaxed text-subtle">
+    <div className="flex items-start gap-2 font-mono text-[13px] leading-relaxed text-secondary">
       <Info size={13} className="mt-1 shrink-0" />
       <span className="min-w-0 break-all">{text}</span>
     </div>

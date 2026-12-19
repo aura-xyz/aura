@@ -6,26 +6,26 @@ import { ACCENTS, ACCENT_IDS } from "./theme";
 // 否则测试会变成「校验旧值」的假阴性。
 const LIGHT = {
   surface: "#ffffff",
-  surfaceSunken: "#f5f5f7",
-  foreground: "#3a3a3c",
-  subtle: "#6e6e73",
-  line: "#e5e5ea",
-  bubble: "#f5f5f7",
-  bubbleUser: "#cce0f5",
-  danger: "#d70015",
-  link: "#0066cc",
-  success: "#2f6b4a",
-  warning: "#b25000",
-  brand: "#0066cc",
+  surfaceSunken: "#f1f3f6",
+  foreground: "#0f172a",
+  subtle: "#475569",
+  line: "#e9ecf1",
+  bubble: "#ffffff",
+  bubbleUser: "#dbeafe",
+  danger: "#dc2626",
+  link: "#2563eb",
+  success: "#15803d",
+  warning: "#b45309",
+  brand: "#2563eb",
 };
 
 const DARK = {
   surface: "#0a0a0a",
   surfaceSunken: "#1c1c1e",
   foreground: "#f5f5f7",
-  subtle: "#98989d",
-  line: "#454547",
-  bubble: "#1c1c1e",
+  subtle: "#a1a1aa",
+  line: "#2a2a2e",
+  bubble: "#0a0a0a",
   bubbleUser: "#233040",
   danger: "#ff453a",
   link: "#4da3ff",
@@ -136,7 +136,7 @@ describe("强调色五档的对比度", () => {
   it("每档的用户气泡里，正文仍然可读", () => {
     for (const id of ACCENT_IDS) {
       const { light, dark } = ACCENTS[id];
-      expect(meetsAA("#3a3a3c", light.bubbleUser), `${id} 亮色气泡正文`).toBe(true);
+      expect(meetsAA("#0f172a", light.bubbleUser), `${id} 亮色气泡正文`).toBe(true);
       expect(meetsAA("#f5f5f7", dark.bubbleUser), `${id} 暗色气泡正文`).toBe(true);
     }
   });

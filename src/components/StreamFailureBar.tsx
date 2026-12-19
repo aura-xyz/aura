@@ -28,14 +28,14 @@ export default function StreamFailureBar() {
         <div className="flex items-start gap-2.5">
           <TriangleAlert size={15} className="mt-0.5 shrink-0 text-danger" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">
+            <p className="text-sm font-medium text-primary">
               {label} · 已保留当前内容
             </p>
-            <p className="mt-0.5 text-xs leading-relaxed text-subtle">
+            <p className="mt-0.5 text-xs leading-relaxed text-secondary">
               {failure.message}
             </p>
             {showDetail && failure.detail && (
-              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-tag bg-bubble p-2 text-[11px] text-subtle">
+              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-tag bg-bubble p-2 text-[11px] text-secondary">
                 {failure.detail}
               </pre>
             )}
@@ -45,7 +45,7 @@ export default function StreamFailureBar() {
               <button
                 type="button"
                 onClick={() => void retryLast()}
-                className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-foreground transition-colors hover:border-brand hover:text-brand"
+                className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-primary transition-colors hover:border-brand hover:text-brand"
               >
                 <RotateCcw size={11} />
                 重试
@@ -57,7 +57,7 @@ export default function StreamFailureBar() {
                 onClick={() => setShowDetail((v) => !v)}
                 aria-expanded={showDetail}
                 aria-label={showDetail ? "收起错误详情" : "展开错误详情"}
-                className="rounded-tag p-1 text-subtle hover:text-foreground"
+                className="rounded-tag p-1 text-secondary hover:text-primary"
               >
                 {showDetail ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
               </button>
@@ -67,7 +67,7 @@ export default function StreamFailureBar() {
               onClick={dismissFailure}
               aria-label="忽略失败提示"
               title="忽略（内容保留）"
-              className="rounded-tag p-1 text-subtle hover:text-foreground"
+              className="rounded-tag p-1 text-secondary hover:text-primary"
             >
               <X size={12} />
             </button>

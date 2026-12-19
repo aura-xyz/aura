@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { useShortcuts } from "../hooks/useShortcuts";
+import SettingsCard from "./ui/SettingsCard";
 import { useOverlay } from "../hooks/useOverlay";
 import {
   SHORTCUT_ACTIONS,
@@ -85,11 +86,11 @@ export default function ShortcutsSection() {
   }
 
   return (
-    <section className="rounded-card border border-line p-6">
+    <SettingsCard>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="eyebrow">键盘快捷键</h2>
-          <p className="mt-2 text-xs leading-relaxed text-subtle">
+          <p className="mt-2 text-xs leading-relaxed text-secondary">
             点击「更改」后直接按下想要的组合键，Esc 取消。修改立即生效并保存在本机。
             为避免影响输入与系统操作，纯按键以及 Ctrl+C / V / A / Z、Ctrl+R
             等常用组合不可绑定；刷新与开发者工具拦截是固定保护，不在此列。
@@ -98,7 +99,7 @@ export default function ShortcutsSection() {
         <button
           type="button"
           onClick={resetAll}
-          className="flex shrink-0 items-center gap-1.5 rounded-tag border border-line px-2.5 py-1.5 text-xs text-subtle transition-colors hover:border-brand hover:text-brand"
+          className="flex shrink-0 items-center gap-1.5 rounded-tag border border-line px-2.5 py-1.5 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
         >
           <RotateCcw size={12} />
           恢复默认
@@ -120,7 +121,7 @@ export default function ShortcutsSection() {
 
       {GROUPS.map((group) => (
         <div key={group} className="mt-6">
-          <h3 className="text-[11px] font-medium tracking-wide text-subtle">{group}</h3>
+          <h3 className="text-[11px] font-medium tracking-wide text-secondary">{group}</h3>
           <div className="mt-1">
             {SHORTCUT_ACTIONS.filter((a) => a.group === group).map((a) => {
               const value = bindings[a.id];
@@ -137,7 +138,7 @@ export default function ShortcutsSection() {
                         请按下组合键…
                       </span>
                     ) : (
-                      <kbd className="min-w-[5rem] rounded-tag border border-line bg-surface-sunken px-2 py-1 text-center font-mono text-[11px] text-foreground">
+                      <kbd className="min-w-[5rem] rounded-tag border border-line bg-surface-sunken px-2 py-1 text-center font-mono text-[11px] text-primary">
                         {value}
                       </kbd>
                     )}
@@ -145,7 +146,7 @@ export default function ShortcutsSection() {
                       type="button"
                       onClick={() => toggleRecord(a.id)}
                       aria-pressed={isRecording}
-                      className="rounded-tag border border-line px-2 py-1 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand"
+                      className="rounded-tag border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
                     >
                       {isRecording ? "取消" : "更改"}
                     </button>
@@ -155,7 +156,7 @@ export default function ShortcutsSection() {
                       disabled={value === a.default}
                       aria-label={`恢复「${a.label}」的默认键位`}
                       title="恢复默认键位"
-                      className="rounded-tag p-1 text-subtle transition-colors hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"
+                      className="rounded-tag p-1 text-secondary transition-colors hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       <RotateCcw size={12} />
                     </button>
@@ -166,6 +167,6 @@ export default function ShortcutsSection() {
           </div>
         </div>
       ))}
-    </section>
+    </SettingsCard>
   );
 }

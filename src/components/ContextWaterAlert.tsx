@@ -76,13 +76,13 @@ export default function ContextWaterAlert({
         <div className="flex items-start gap-2.5">
           <TriangleAlert
             size={15}
-            className={`mt-0.5 shrink-0 ${full ? "text-danger" : "text-subtle"}`}
+            className={`mt-0.5 shrink-0 ${full ? "text-danger" : "text-secondary"}`}
           />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">
+            <p className="text-sm font-medium text-primary">
               {full ? `上下文已占满（${Math.round((level?.ratio ?? WATER_FULL) * 100)}%）` : "上下文接近上限"}
             </p>
-            <p className="mt-0.5 text-xs leading-relaxed text-subtle">
+            <p className="mt-0.5 text-xs leading-relaxed text-secondary">
               {advice.text}
             </p>
             {advice.showActions && (
@@ -91,7 +91,7 @@ export default function ContextWaterAlert({
                   type="button"
                   onClick={() => void onCompact()}
                   disabled={busy || !contextLimit}
-                  className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-foreground transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+                  className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-primary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
                 >
                   <RotateCcw size={11} className={busy ? "animate-spin" : ""} />
                   压缩历史
@@ -99,12 +99,12 @@ export default function ContextWaterAlert({
                 <button
                   type="button"
                   onClick={() => void newSession()}
-                  className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand"
+                  className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
                 >
                   <MessageSquarePlus size={11} />
                   新开会话
                 </button>
-                <span className="text-[10px] text-subtle">
+                <span className="text-[10px] text-secondary">
                   压缩只折叠模型可见的早期上下文，对话记录不会删除
                 </span>
               </div>

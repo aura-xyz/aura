@@ -34,7 +34,7 @@ export default function ModeTabs({ mode, onChange, disabled }: Props) {
               "rounded-full px-2.5 py-1 text-xs transition-colors",
               active
                 ? "bg-brand text-white ring-2 ring-brand/30"
-                : "text-subtle hover:bg-bubble hover:text-foreground",
+                : "text-secondary hover:bg-bubble hover:text-primary",
               disabled ? "cursor-not-allowed opacity-50" : "",
             ].join(" ")}
           >

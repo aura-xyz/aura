@@ -10,6 +10,7 @@ import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
 } from "../lib/theme";
+import SettingsCard from "./ui/SettingsCard";
 import { saveMarkdownLive } from "../lib/markdownLive";
 import { useMarkdownLive } from "../hooks/useMarkdownLive";
 import { saveShowSessionTime } from "../lib/sessionTime";
@@ -38,7 +39,7 @@ function ThemeSwatch({ id }: { id: ThemeApi["theme"] }) {
       className="relative h-3 w-3 shrink-0 overflow-hidden rounded-[3px] ring-1 ring-line"
     >
       <span className="absolute inset-y-0 left-0 w-1/2 bg-white" />
-      <span className="absolute inset-y-0 right-0 w-1/2 bg-[#1c1c1e]" />
+      <span className="absolute inset-y-0 right-0 w-1/2 bg-zinc-900" />
     </span>
   );
 }
@@ -63,7 +64,7 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
   ];
 
   return (
-    <section className="rounded-card border border-line p-6">
+    <SettingsCard>
       <h2 className="eyebrow">外观</h2>
 
       <div className="mt-4 flex items-center justify-between gap-3">
@@ -82,7 +83,7 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
               className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors ${
                 theme.theme === t.id
                   ? "bg-brand text-white"
-                  : "text-subtle hover:text-foreground"
+                  : "text-secondary hover:text-primary"
               }`}
             >
               <ThemeSwatch id={t.id} />
@@ -128,7 +129,7 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
           onClick={theme.resetFontSizes}
           aria-label="恢复默认字号"
           title="恢复默认字号"
-          className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-xs text-subtle transition-colors hover:border-brand hover:text-foreground"
+          className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-primary"
         >
           <RotateCcw size={12} aria-hidden />
           恢复默认
@@ -149,20 +150,20 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
               onChange={(e) => row.onChange(Number(e.currentTarget.value))}
               className="min-w-0 flex-1"
             />
-            <span className="w-12 text-right tabular-nums text-subtle">
+            <span className="w-12 text-right tabular-nums text-secondary">
               {row.value}px
             </span>
           </label>
         ))}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-subtle">
+      <p className="mt-3 text-xs leading-relaxed text-secondary">
         正文字号作用于对话消息，代码字号作用于代码块；终端字号作用于工具输出等宽文本。
       </p>
 
       <div className="mt-6 flex items-center justify-between gap-3 border-t border-line pt-5">
         <div className="min-w-0">
           <span className="text-sm font-medium">输入框 Markdown 实时渲染</span>
-          <p className="mt-1 text-xs leading-relaxed text-subtle">
+          <p className="mt-1 text-xs leading-relaxed text-secondary">
             输入 #、**、``` 等语法时即时显示排版；关闭后回到纯文本输入。发出的仍是原始 Markdown。
           </p>
         </div>
@@ -187,7 +188,7 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
       <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-5">
         <div className="min-w-0">
           <span className="text-sm font-medium">显示会话时间戳</span>
-          <p className="mt-1 text-xs leading-relaxed text-subtle">
+          <p className="mt-1 text-xs leading-relaxed text-secondary">
             在侧栏会话行显示相对时间（今天 14:20 / 昨天 / 3 天前）。关闭后列表更紧凑，适合小屏幕与多对话。
           </p>
         </div>
@@ -197,6 +198,6 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
           onChange={() => saveShowSessionTime(!showSessionTime)}
         />
       </div>
-    </section>
+    </SettingsCard>
   );
 }

@@ -69,7 +69,7 @@ export default function ContextMenu({ state, onClose }: Props) {
             onClose();
           }}
           className={`flex h-[30px] w-full items-center px-3 text-left text-sm transition-colors hover:bg-bubble ${
-            item.danger ? "text-danger" : "text-foreground"
+            item.danger ? "text-danger" : "text-primary"
           }`}
         >
           {item.label}

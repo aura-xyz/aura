@@ -459,7 +459,7 @@ export default function ModelSection() {
             type="button"
             onClick={probeNow}
             disabled={probeBusy}
-            className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-subtle transition-colors hover:text-foreground disabled:opacity-60"
+            className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-secondary transition-colors hover:text-primary disabled:opacity-60"
           >
             <RefreshCw
               size={12}
@@ -471,13 +471,13 @@ export default function ModelSection() {
         <button
           type="button"
           onClick={addProvider}
-          className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-subtle transition-colors hover:text-foreground"
+          className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-secondary transition-colors hover:text-primary"
         >
           <Plus size={12} />
           添加供应商
         </button>
       </div>
-      <p className="mt-1 text-xs text-subtle">
+      <p className="mt-1 text-xs text-secondary">
         密钥仅保存在本地数据库；模型列表顺序即降级顺序。切换厂商会移除该卡片下已收藏的模型，请先确认无需再用。
       </p>
 
@@ -536,7 +536,7 @@ export default function ModelSection() {
                   onClick={() => testConnection(p.id)}
                   disabled={testingConn[p.id]}
                   aria-label="测试连接"
-                  className="shrink-0 p-1 text-subtle transition-colors hover:text-foreground disabled:opacity-60"
+                  className="shrink-0 p-1 text-secondary transition-colors hover:text-primary disabled:opacity-60"
                 >
                   <Zap size={14} className={testingConn[p.id] ? "animate-spin" : ""} />
                 </button>
@@ -544,7 +544,7 @@ export default function ModelSection() {
                   type="button"
                   onClick={() => removeProvider(p.id)}
                   aria-label="删除供应商"
-                  className="shrink-0 p-1 text-subtle transition-colors hover:text-danger"
+                  className="shrink-0 p-1 text-secondary transition-colors hover:text-danger"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -557,7 +557,7 @@ export default function ModelSection() {
 
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs text-subtle">
+                  <label className="block text-xs text-secondary">
                     {isLocalKind(p.kind) ? "主机 / 端口 / 路径" : "接口地址"}
                   </label>
                   {isLocalKind(p.kind) ? (
@@ -576,7 +576,7 @@ export default function ModelSection() {
                           }
                           placeholder="127.0.0.1"
                           aria-label="主机"
-                          className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                          className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                         />
                         <input
                           value={splitLocal(p.base_url).port}
@@ -591,7 +591,7 @@ export default function ModelSection() {
                           }
                           placeholder="11434"
                           aria-label="端口"
-                          className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                          className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                         />
                       </div>
                       <input
@@ -607,7 +607,7 @@ export default function ModelSection() {
                         }
                         placeholder="路径（可空，如 /v1）"
                         aria-label="接口路径"
-                        className="mt-1.5 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                        className="mt-1.5 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                       />
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {LOCAL_PRESETS.map((preset) => (
@@ -623,7 +623,7 @@ export default function ModelSection() {
                                 ),
                               })
                           }
-                          className="rounded-full border border-line px-2 py-0.5 text-[11px] text-subtle transition-colors hover:text-foreground"
+                          className="rounded-full border border-line px-2 py-0.5 text-[11px] text-secondary transition-colors hover:text-primary"
                         >
                           {preset.label}
                         </button>
@@ -640,19 +640,19 @@ export default function ModelSection() {
                         presetById(inferPreset(p))?.baseUrl ||
                         "https://your-endpoint/v1"
                       }
-                      className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                      className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                     />
                   )}
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs text-subtle">
+                    <label className="block text-xs text-secondary">
                       API Key
                     </label>
                     {keyStore && (
                       <span
                         className={`text-[10px] ${
-                          keyStore.degraded ? "text-warning" : "text-subtle"
+                          keyStore.degraded ? "text-warning" : "text-secondary"
                         }`}
                         title={keyStore.strength}
                       >
@@ -679,7 +679,7 @@ export default function ModelSection() {
                           ? "本地服务通常无需密钥"
                           : "sk-…"
                       }
-                      className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 pr-14 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                      className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 pr-14 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                     />
                     {p.api_key && (
                       <button
@@ -687,7 +687,7 @@ export default function ModelSection() {
                         onClick={() => void clearKey(i, p.id)}
                         aria-label="清除密钥"
                         title="清除该供应商的 API Key"
-                        className="absolute right-7 top-1/2 -translate-y-1/2 text-subtle transition-colors hover:text-danger"
+                        className="absolute right-7 top-1/2 -translate-y-1/2 text-secondary transition-colors hover:text-danger"
                       >
                         <Trash2 size={13} />
                       </button>
@@ -701,7 +701,7 @@ export default function ModelSection() {
                         }))
                       }
                       aria-label={showKey ? "隐藏密钥" : "显示密钥"}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle transition-colors hover:text-foreground"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-secondary transition-colors hover:text-primary"
                     >
                       {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
                     </button>
@@ -710,7 +710,7 @@ export default function ModelSection() {
                 {p.kind === "azure" && (
                   <>
                     <div>
-                      <label className="block text-xs text-subtle">
+                      <label className="block text-xs text-secondary">
                         Deployment
                       </label>
                       <input
@@ -721,11 +721,11 @@ export default function ModelSection() {
                           })
                         }
                         placeholder="gpt-4o"
-                        className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                        className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-subtle">
+                      <label className="block text-xs text-secondary">
                         API Version
                       </label>
                       <input
@@ -736,14 +736,14 @@ export default function ModelSection() {
                           })
                         }
                         placeholder="2024-06-01"
-                        className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                        className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                       />
                     </div>
                   </>
                 )}
                 {p.kind === "custom" && (
                   <div className="sm:col-span-2">
-                    <label className="block text-xs text-subtle mb-1">自定义请求头</label>
+                    <label className="block text-xs text-secondary mb-1">自定义请求头</label>
                     <div className="space-y-1.5">
                       {Object.entries(p.headers).map(([hk, hv]) => (
                         <div key={hk} className="flex items-center gap-1.5">
@@ -756,7 +756,7 @@ export default function ModelSection() {
                               updateProvider(i, { headers: newHeaders });
                             }}
                             placeholder="Header 名"
-                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                           />
                           <input
                             value={String(hv)}
@@ -766,7 +766,7 @@ export default function ModelSection() {
                               updateProvider(i, { headers: newHeaders });
                             }}
                             placeholder="Header 值"
-                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                           />
                           <button
                             type="button"
@@ -775,7 +775,7 @@ export default function ModelSection() {
                               delete newHeaders[hk];
                               updateProvider(i, { headers: newHeaders });
                             }}
-                            className="p-1 text-subtle hover:text-danger"
+                            className="p-1 text-secondary hover:text-danger"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -787,7 +787,7 @@ export default function ModelSection() {
                           const newHeaders = { ...p.headers, "X-Custom": "" };
                           updateProvider(i, { headers: newHeaders });
                         }}
-                        className="flex items-center gap-1.5 rounded-full border border-dashed border-line px-3 py-1 text-xs text-subtle transition-colors hover:text-foreground"
+                        className="flex items-center gap-1.5 rounded-full border border-dashed border-line px-3 py-1 text-xs text-secondary transition-colors hover:text-primary"
                       >
                         <Plus size={12} />
                         添加 Header
@@ -797,7 +797,7 @@ export default function ModelSection() {
                 )}
                 {p.kind === "custom" && (
                   <div className="sm:col-span-2">
-                    <label className="block text-xs text-subtle mb-1">模型映射（{p.id} 专用）</label>
+                    <label className="block text-xs text-secondary mb-1">模型映射（{p.id} 专用）</label>
                     <div className="space-y-1.5">
                       {customModels[p.id]?.map((m, mi) => (
                         <div key={m.id} className="flex items-center gap-1.5">
@@ -807,7 +807,7 @@ export default function ModelSection() {
                               updateCustomModel(i, mi, { id: e.target.value })
                             }
                             placeholder="模型 ID（如 gpt-4o）"
-                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                           />
                           <input
                             value={m.label}
@@ -815,7 +815,7 @@ export default function ModelSection() {
                               updateCustomModel(i, mi, { label: e.target.value })
                             }
                             placeholder="显示名称"
-                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                           />
                           <input
                             value={m.context_limit}
@@ -828,12 +828,12 @@ export default function ModelSection() {
                             }
                             type="number"
                             placeholder="上下文长度"
-                            className="w-24 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="w-24 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                           />
                           <button
                             type="button"
                             onClick={() => removeCustomModel(i, mi)}
-                            className="p-1 text-subtle hover:text-danger"
+                            className="p-1 text-secondary hover:text-danger"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -842,7 +842,7 @@ export default function ModelSection() {
                       <button
                         type="button"
                         onClick={() => addCustomModel(i)}
-                        className="flex items-center gap-1.5 rounded-full border border-dashed border-line px-3 py-1 text-xs text-subtle transition-colors hover:text-foreground"
+                        className="flex items-center gap-1.5 rounded-full border border-dashed border-line px-3 py-1 text-xs text-secondary transition-colors hover:text-primary"
                       >
                         <Plus size={12} />
                         添加模型
@@ -866,7 +866,7 @@ export default function ModelSection() {
                         }}
                         placeholder="qwen3:0.6b"
                         aria-label="要拉取的模型名"
-                        className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                        className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                       />
                       <button
                         type="button"
@@ -899,7 +899,7 @@ export default function ModelSection() {
                             }
                           />
                         </div>
-                        <p className="mt-1 text-xs text-subtle">
+                        <p className="mt-1 text-xs text-secondary">
                           {pulls[p.id].status}
                           {pulls[p.id].percent != null &&
                             pulls[p.id].status !== "done" &&
@@ -915,7 +915,7 @@ export default function ModelSection() {
                     type="button"
                     onClick={() => toggleCatalog(i)}
                     disabled={catalogBusy[p.id]}
-                    className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-xs text-subtle transition-colors hover:bg-bubble hover:text-foreground disabled:opacity-60"
+                    className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-xs text-secondary transition-colors hover:bg-bubble hover:text-primary disabled:opacity-60"
                   >
                     <span className="flex items-center gap-2">
                       {catalogBusy[p.id] ? (
@@ -932,7 +932,7 @@ export default function ModelSection() {
                       {models.filter(
                         (m) => m.provider === p.id && m.pinned,
                       ).length > 0 && (
-                        <span className="text-subtle">
+                        <span className="text-secondary">
                           已收藏{" "}
                           {
                             models.filter(
@@ -963,7 +963,7 @@ export default function ModelSection() {
                             }
                             placeholder="搜索模型…"
                             aria-label="搜索模型"
-                            className="mb-2 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="mb-2 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
                           />
                           {(() => {
                             const q = (
@@ -987,11 +987,11 @@ export default function ModelSection() {
                               <>
                                 <div className="max-h-[240px] overflow-y-auto overscroll-contain space-y-0.5">
                                   {all.length === 0 ? (
-                                    <p className="py-2 text-center text-xs text-subtle">
+                                    <p className="py-2 text-center text-xs text-secondary">
                                       该厂商未返回可用模型
                                     </p>
                                   ) : list.length === 0 ? (
-                                    <p className="py-2 text-center text-xs text-subtle">
+                                    <p className="py-2 text-center text-xs text-secondary">
                                       无匹配模型
                                     </p>
                                   ) : (
@@ -1013,9 +1013,12 @@ export default function ModelSection() {
                                             }
                                             className="accent-[var(--color-brand)]"
                                           />
-                                          <span className="min-w-0 flex-1 truncate">
+                                          <span
+                                            className="min-w-0 flex-1 truncate"
+                                            title={`${m.label} · ${m.id}`}
+                                          >
                                             {m.label}
-                                            <span className="ml-1.5 font-mono text-[10px] text-subtle">
+                                            <span className="ml-1.5 font-mono text-[10px] text-secondary">
                                               {m.id}
                                             </span>
                                           </span>
@@ -1025,7 +1028,7 @@ export default function ModelSection() {
                                   )}
                                 </div>
                                 <div className="mt-2 flex items-center justify-between">
-                                  <span className="text-[11px] text-subtle">
+                                  <span className="text-[11px] text-secondary">
                                     已选 {draft.length} 个
                                   </span>
                                   <button
@@ -1071,19 +1074,19 @@ export default function ModelSection() {
 
       <div className="mt-6 border-t border-line pt-5">
         <span className="text-sm font-medium">已收藏模型</span>
-        <p className="mt-1 text-xs text-subtle">
+        <p className="mt-1 text-xs text-secondary">
           在上方供应商卡片中点击「获取模型列表」勾选收藏。已收藏模型按厂商分组，
           点击即可设为当前模型；降级链按厂商分组内顺序排列
         </p>
         {pinnedGroups.length === 0 ? (
-          <p className="mt-3 rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-subtle">
+          <p className="mt-3 rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-secondary">
             尚未收藏任何模型
           </p>
         ) : (
           <div className="mt-3 space-y-4">
             {pinnedGroups.map((g) => (
               <div key={g.provider}>
-                <div className="px-3 pb-1 text-[11px] text-subtle">
+                <div className="px-3 pb-1 text-[11px] text-secondary">
                   {g.provider}
                 </div>
                 <ul role="listbox" aria-label={`${g.provider} 模型`} className="space-y-1">
@@ -1102,13 +1105,16 @@ export default function ModelSection() {
                             isActive ? "bg-bubble" : "hover:bg-bubble"
                           }`}
                         >
-                          <span className="min-w-0 flex-1 truncate">
+                          <span
+                            className="min-w-0 flex-1 truncate"
+                            title={`${m.label} · ${m.id}`}
+                          >
                             {m.label}
-                            <span className="ml-2 font-mono text-[11px] text-subtle">
+                            <span className="ml-2 font-mono text-[11px] text-secondary">
                               {m.id}
                             </span>
                           </span>
-                          <span className="shrink-0 rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] text-subtle">
+                          <span className="shrink-0 rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] text-secondary">
                             {Math.round(m.context_limit / 1024)}K
                           </span>
                           <span className="flex w-4 shrink-0 justify-end">

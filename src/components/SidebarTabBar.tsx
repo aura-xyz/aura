@@ -181,8 +181,8 @@ export function SidebarTabBar({
               }}
               className={`group flex shrink-0 items-center gap-1 rounded-t-md border-b-2 px-2 py-1 text-[11px] transition-colors ${
                 active
-                  ? "border-brand text-foreground"
-                  : "border-transparent text-subtle hover:text-foreground"
+                  ? "border-brand text-primary"
+                  : "border-transparent text-secondary hover:text-primary"
               }`}
             >
               <Icon size={12} aria-hidden className="shrink-0" />
@@ -195,7 +195,7 @@ export function SidebarTabBar({
                     e.stopPropagation();
                     onClose(tab.id);
                   }}
-                  className="shrink-0 rounded p-0.5 text-subtle opacity-70 transition-opacity hover:bg-bubble hover:text-foreground hover:opacity-100"
+                  className="shrink-0 rounded p-0.5 text-secondary opacity-70 transition-opacity hover:bg-bubble hover:text-primary hover:opacity-100"
                 >
                   <X size={11} aria-hidden />
                 </button>
@@ -212,7 +212,7 @@ export function SidebarTabBar({
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen((v) => !v)}
-        className="shrink-0 rounded-tag p-1 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+        className="shrink-0 rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
       >
         <Plus size={13} aria-hidden />
       </button>
@@ -233,7 +233,7 @@ export function SidebarTabBar({
               setMenuOpen(false);
               onNew(item.kind);
             }}
-            className="flex w-full items-center px-3 py-1.5 text-left text-[12px] text-foreground transition-colors hover:bg-bubble"
+            className="flex w-full items-center px-3 py-1.5 text-left text-[12px] text-primary transition-colors hover:bg-bubble"
           >
             {item.label}
           </button>

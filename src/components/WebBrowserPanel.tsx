@@ -91,7 +91,7 @@ export function WebBrowserPanel() {
           disabled={!canBack}
           aria-label="后退"
           title="后退"
-          className="rounded-tag p-1 text-subtle transition-colors enabled:hover:bg-bubble enabled:hover:text-foreground disabled:opacity-30"
+          className="rounded-tag p-1 text-secondary transition-colors enabled:hover:bg-bubble enabled:hover:text-primary disabled:opacity-30"
         >
           <ArrowLeft size={13} />
         </button>
@@ -101,7 +101,7 @@ export function WebBrowserPanel() {
           disabled={!canForward}
           aria-label="前进"
           title="前进"
-          className="rounded-tag p-1 text-subtle transition-colors enabled:hover:bg-bubble enabled:hover:text-foreground disabled:opacity-30"
+          className="rounded-tag p-1 text-secondary transition-colors enabled:hover:bg-bubble enabled:hover:text-primary disabled:opacity-30"
         >
           <ArrowRight size={13} />
         </button>
@@ -111,7 +111,7 @@ export function WebBrowserPanel() {
           disabled={!current}
           aria-label="刷新"
           title="刷新"
-          className="rounded-tag p-1 text-subtle transition-colors enabled:hover:bg-bubble enabled:hover:text-foreground disabled:opacity-30"
+          className="rounded-tag p-1 text-secondary transition-colors enabled:hover:bg-bubble enabled:hover:text-primary disabled:opacity-30"
         >
           <RotateCw size={12} />
         </button>
@@ -128,7 +128,7 @@ export function WebBrowserPanel() {
             placeholder="输入网址或搜索…"
             aria-label="网址"
             spellCheck={false}
-            className="min-w-0 flex-1 rounded-tag border border-line bg-surface px-2 py-1 text-[11px] outline-none transition-colors placeholder:text-subtle focus:border-brand"
+            className="min-w-0 flex-1 rounded-tag border border-line bg-surface px-2 py-1 text-[11px] outline-none transition-colors placeholder:text-secondary focus:border-brand"
           />
         </form>
         <button
@@ -139,7 +139,7 @@ export function WebBrowserPanel() {
           disabled={!current}
           aria-label="在系统浏览器打开"
           title="在系统浏览器打开"
-          className="rounded-tag p-1 text-subtle transition-colors enabled:hover:bg-bubble enabled:hover:text-foreground disabled:opacity-30"
+          className="rounded-tag p-1 text-secondary transition-colors enabled:hover:bg-bubble enabled:hover:text-primary disabled:opacity-30"
         >
           <ExternalLink size={12} />
         </button>
@@ -165,11 +165,11 @@ export function WebBrowserPanel() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-          <Globe size={28} className="text-subtle" />
-          <p className="text-[12px] text-subtle">
+          <Globe size={28} className="text-secondary" />
+          <p className="text-[12px] text-secondary">
             输入网址开始浏览，或直接输入关键词搜索。
           </p>
-          <p className="text-[11px] leading-relaxed text-subtle">
+          <p className="text-[11px] leading-relaxed text-secondary">
             部分站点禁止被嵌入，会显示空白——可用右上角在系统浏览器打开。
           </p>
         </div>
@@ -210,9 +210,9 @@ function BlockedGuide({
       role="alert"
       className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface px-6 text-center"
     >
-      <ShieldOff size={26} className="text-subtle" aria-hidden />
+      <ShieldOff size={26} className="text-secondary" aria-hidden />
       <p className="text-[13px] font-medium">该站点拒绝嵌入</p>
-      <p className="max-w-[260px] text-[11px] leading-relaxed text-subtle">
+      <p className="max-w-[260px] text-[11px] leading-relaxed text-secondary">
         多数站点用 X-Frame-Options 或 CSP 禁止在第三方窗口打开，内置浏览器无法绕过。
       </p>
       <button

@@ -20,7 +20,7 @@ export default function GoalPanel({
 
   return (
     <div className="px-3 pb-2 pt-1">
-      <label htmlFor="aura-goal-input" className="block text-[11px] text-subtle">
+      <label htmlFor="aura-goal-input" className="block text-[11px] text-secondary">
         给模型设定一个长期目标
       </label>
       <textarea
@@ -30,7 +30,7 @@ export default function GoalPanel({
         value={text}
         onChange={(e) => setText(e.currentTarget.value)}
         placeholder="例如：把这个仓库的 UI 重构完并补齐测试"
-        className="mt-1 w-full resize-none rounded-md border border-line bg-surface px-2 py-1.5 text-sm leading-relaxed outline-none placeholder:text-subtle focus:border-brand"
+        className="mt-1 w-full resize-none rounded-md border border-line bg-surface px-2 py-1.5 text-sm leading-relaxed outline-none placeholder:text-secondary focus:border-brand"
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
@@ -39,14 +39,14 @@ export default function GoalPanel({
         }}
       />
       <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="text-[10px] text-subtle">
+        <span className="text-[10px] text-secondary">
           每轮对话自动带上目标，不会自动继续运行
         </span>
         <div className="flex shrink-0 gap-1.5">
           <button
             type="button"
             onClick={onClear}
-            className="rounded-tag border border-line px-2 py-1 text-[11px] text-subtle transition-colors hover:text-foreground"
+            className="rounded-tag border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:text-primary"
           >
             清除
           </button>

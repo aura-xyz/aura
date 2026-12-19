@@ -42,7 +42,7 @@ export default function SessionSearch({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <Search size={14} className="shrink-0 text-subtle" />
+          <Search size={14} className="shrink-0 text-secondary" />
           <input
             autoFocus
             value={query}
@@ -51,13 +51,13 @@ export default function SessionSearch({
               if (e.key === "Escape") onClose();
             }}
             placeholder="搜索会话标题与消息内容…"
-            className="flex-1 bg-transparent text-sm outline-none placeholder:text-subtle"
+            className="flex-1 bg-transparent text-sm outline-none placeholder:text-secondary"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭搜索"
-            className="shrink-0 rounded-md p-1 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+            className="shrink-0 rounded-md p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
           >
             <X size={14} />
           </button>
@@ -65,12 +65,12 @@ export default function SessionSearch({
 
         <div className="max-h-80 overflow-y-auto">
           {query.trim() === "" && (
-            <p className="px-3 py-6 text-center text-xs text-subtle">
+            <p className="px-3 py-6 text-center text-xs text-secondary">
               输入关键词搜索会话标题与消息内容
             </p>
           )}
           {query.trim() !== "" && hits.length === 0 && (
-            <p className="px-3 py-6 text-center text-xs text-subtle">
+            <p className="px-3 py-6 text-center text-xs text-secondary">
               没有匹配的结果
             </p>
           )}
@@ -82,7 +82,7 @@ export default function SessionSearch({
               className="block w-full border-b border-line px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-bubble"
             >
               <span className="block text-sm font-medium">{h.sessionTitle}</span>
-              <span className="mt-0.5 block truncate text-xs text-subtle">
+              <span className="mt-0.5 block truncate text-xs text-secondary">
                 {h.snippet}
               </span>
             </button>

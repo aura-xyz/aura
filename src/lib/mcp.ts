@@ -260,7 +260,7 @@ export const MCP_STATUS_META: Record<
   running: { label: "已连接", dot: "bg-success", text: "text-success" },
   connecting: { label: "连接中", dot: "bg-warning", text: "text-warning" },
   down: { label: "未连接", dot: "bg-danger", text: "text-danger" },
-  disabled: { label: "已停用", dot: "bg-line", text: "text-subtle" },
+  disabled: { label: "已停用", dot: "bg-line", text: "text-secondary" },
 };
 
 /** 命令 + 参数的一行摘要。 */

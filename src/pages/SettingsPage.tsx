@@ -19,6 +19,8 @@ import {
 import type { useTheme } from "../hooks/useTheme";
 import { getGlobalRules } from "../lib/api";
 import { settingsSections } from "../lib/settingsSections";
+import { SETTINGS_WIDTH } from "../lib/layout";
+import SidebarItem from "../components/ui/SidebarItem";
 import AboutSection from "./AboutSection";
 import AppearanceSection from "../components/AppearanceSection";
 import GeneralSection from "../components/GeneralSection";
@@ -78,11 +80,11 @@ export default function SettingsPage({ onClose, theme }: Props) {
 
   return (
     <div className="min-h-full bg-surface">
-      <div className="mx-auto w-full max-w-4xl px-8 py-8 xl:max-w-5xl">
+      <div className={`mx-auto ${SETTINGS_WIDTH} px-8 py-8`}>
         <button
           type="button"
           onClick={onClose}
-          className="flex items-center gap-2 text-sm text-subtle transition-colors hover:text-foreground"
+          className="flex items-center gap-2 text-sm text-secondary transition-colors hover:text-primary"
         >
           <ArrowLeft size={15} />
           返回对话
@@ -99,19 +101,12 @@ export default function SettingsPage({ onClose, theme }: Props) {
                 const Icon = SECTION_ICONS[s.id];
                 return (
                   <li key={s.id}>
-                    <button
-                      type="button"
+                    <SidebarItem
+                      active={section === s.id}
                       onClick={() => setSection(s.id)}
-                      aria-current={section === s.id ? "page" : undefined}
-                      className={`flex w-full items-center gap-2 rounded-tag px-2.5 py-1.5 text-left text-sm transition-colors ${
-                        section === s.id
-                          ? "bg-bubble font-medium text-foreground"
-                          : "text-subtle hover:bg-bubble hover:text-foreground"
-                      }`}
-                    >
-                      {Icon && <Icon size={15} className="shrink-0" aria-hidden />}
-                      {s.label}
-                    </button>
+                      icon={Icon ? <Icon size={15} /> : undefined}
+                      label={s.label}
+                    />
                   </li>
                 );
               })}

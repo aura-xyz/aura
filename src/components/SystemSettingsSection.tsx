@@ -58,7 +58,7 @@ export default function SystemSettingsSection() {
       <div className="mt-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <span className="text-sm">运行时防止系统休眠</span>
-          <p className="mt-1 text-xs leading-relaxed text-subtle">
+          <p className="mt-1 text-xs leading-relaxed text-secondary">
             长任务执行期间保持系统唤醒，合上盖子仍会休眠。
             {settings && !settings.prevent_sleep_supported && (
               <span className="ml-1">当前平台暂不支持。</span>
@@ -76,7 +76,7 @@ export default function SystemSettingsSection() {
       <div className="mt-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <span className="text-sm">开机自动启动</span>
-          <p className="mt-1 text-xs leading-relaxed text-subtle">
+          <p className="mt-1 text-xs leading-relaxed text-secondary">
             登录系统后在后台启动 Aura（写入当前用户启动项，无需管理员权限）。
           </p>
         </div>

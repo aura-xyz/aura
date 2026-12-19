@@ -70,7 +70,7 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
   terminal: ({ sessionId, tab }: PanelContext) => (
     <Suspense
       fallback={
-        <p className="px-3 py-4 text-[11px] text-subtle">正在加载终端…</p>
+        <p className="px-3 py-4 text-[11px] text-secondary">正在加载终端…</p>
       }
     >
       <TerminalPanel
@@ -85,6 +85,6 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
     view === "chat" ? (
       <RightPanel />
     ) : (
-      <p className="px-3 py-4 text-[11px] text-subtle">任务面板只在对话视图可用</p>
+      <p className="px-3 py-4 text-[11px] text-secondary">任务面板只在对话视图可用</p>
     ),
 };

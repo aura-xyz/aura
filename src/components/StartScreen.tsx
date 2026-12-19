@@ -61,7 +61,7 @@ export default function StartScreen({
         <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em]">
           {APP_MODE_LABEL[appMode]}
         </h2>
-        <p className="mt-1.5 text-sm text-subtle">
+        <p className="mt-1.5 text-sm text-secondary">
           Minimal surface. Maximum logic.
         </p>
 
@@ -72,11 +72,11 @@ export default function StartScreen({
           <button
             type="button"
             onClick={recentSession.onOpen}
-            className="mt-4 flex max-w-full items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-subtle transition-colors hover:border-brand hover:text-foreground"
+            className="mt-4 flex max-w-full items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-secondary transition-colors hover:border-brand hover:text-primary"
           >
             <History size={12} aria-hidden className="shrink-0" />
             <span className="shrink-0">继续上次</span>
-            <span className="min-w-0 truncate font-medium text-foreground">
+            <span className="min-w-0 truncate font-medium text-primary">
               {recentSession.title}
             </span>
           </button>
@@ -103,7 +103,7 @@ export default function StartScreen({
                     {c.title}
                   </span>
                 </span>
-                <span className="line-clamp-2 text-xs text-subtle">
+                <span className="line-clamp-2 text-xs text-secondary">
                   {c.subtitle}
                 </span>
               </button>
