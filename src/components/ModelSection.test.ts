@@ -21,6 +21,28 @@ function saveCatalogBody(): string {
  * ModelSection 依赖大量 Tauri API，渲染成本高；这条链路的关键不变量
  * 用源码契约钉住即可（同 cssTokens.test.ts）。
  */
+describe("模型服务设置页规范（v0.9.0 §2.2）", () => {
+  it("未修改时禁用保存按钮", () => {
+    expect(src).toContain("disabled={!dirty || provSaved}");
+  });
+
+  it("已收藏模型使用 modelCaption 去重路径并单行截断", () => {
+    expect(src).toContain("modelCaption(m.label, m.id)");
+    expect(src).toContain("min-w-0 flex-1 truncate text-primary");
+  });
+
+  it("不再使用旧版硬编码 token 类名", () => {
+    expect(src).not.toContain("border-line");
+    expect(src).not.toContain("bg-bubble");
+    expect(src).not.toContain("bg-brand");
+  });
+
+  it("密钥存储后端说明不再悬空在标签右上角", () => {
+    expect(src).toContain("存储于");
+    expect(src).toContain("font-mono");
+  });
+});
+
 describe("模型收藏保存链路", () => {
   it("走原子目录保存，不再前置刷新远端、也不单独调 setPinnedModels", () => {
     const body = saveCatalogBody();
