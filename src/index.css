@@ -1001,9 +1001,10 @@ html[data-platform="linux"] #root {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* v0.9.0 空状态：透明度再降约 30%，只做极淡纵深，不染灰 */
   background: radial-gradient(
     60vh 45vh at 50% 38%,
-    color-mix(in srgb, var(--brand) 5%, transparent),
+    color-mix(in srgb, var(--primary-500) 3.5%, transparent),
     transparent 70%
   );
 }
@@ -1011,7 +1012,7 @@ html[data-platform="linux"] #root {
 .dark .aura-start-glow {
   background: radial-gradient(
     60vh 45vh at 50% 38%,
-    color-mix(in srgb, var(--brand) 8%, transparent),
+    color-mix(in srgb, var(--primary-500) 5%, transparent),
     transparent 70%
   );
 }

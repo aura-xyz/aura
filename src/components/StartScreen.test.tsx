@@ -86,6 +86,12 @@ describe("StartScreen", () => {
     );
     const pill = screen.getByRole("button", { name: /继续上次/ });
     expect(pill).toHaveTextContent("修 bug 的那次");
+    expect(pill.className).toContain("rounded-full");
+    expect(pill.className).toContain("border-subtle");
+    // 只有标题那一段截断，标签「继续上次」不缩
+    const title = screen.getByText("修 bug 的那次");
+    expect(title.className).toContain("truncate");
+    expect(title.className).toContain("max-w-70");
     await userEvent.click(pill);
     expect(onOpen).toHaveBeenCalled();
   });
@@ -101,8 +107,9 @@ describe("StartScreen", () => {
     ).toBeInTheDocument();
   });
 
-  /// 示例卡从 3 张提到 6 张，并带来源色顶边 + 首字小方块。
-  it("示例卡最多 6 张且带顶边与首字块", async () => {
+  /// v0.9.0：示例卡最多 6 张，3 列等宽网格，卡片走 border-subtle + radius-lg，
+  /// 不再有旧版顶部品牌色弧线，首字徽章保留。
+  it("示例卡最多 6 张、3 列网格且无顶部蓝弧线", async () => {
     const skills = Array.from({ length: 8 }, (_, i) => ({
       name: `skill-${i}`,
       description: "说明",
@@ -121,8 +128,13 @@ describe("StartScreen", () => {
     );
     const first = await screen.findByText("skill-0");
     const card = first.closest("button") as HTMLElement;
-    expect(card.className).toContain("border-t-brand");
+    expect(card.className).toContain("border-subtle");
+    expect(card.className).not.toContain("border-t-brand");
+    expect(card.className).toContain("rounded-lg");
     expect(card.textContent).toContain("S");
+    const grid = card.parentElement as HTMLElement;
+    expect(grid.className).toContain("grid-cols-3");
+    expect(grid.className).toContain("gap-3");
     expect(screen.queryByText("skill-6")).toBeNull();
   });
 });

@@ -12,3 +12,5 @@ export { default as SettingsCard } from "./SettingsCard";
 export type { SettingsCardProps } from "./SettingsCard";
 export { default as Modal } from "./Modal";
 export type { ModalProps } from "./Modal";
+export { default as SkillCard } from "./SkillCard";
+export type { SkillCardProps } from "./SkillCard";
