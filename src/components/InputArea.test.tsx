@@ -459,6 +459,54 @@ describe("InputArea 的 @ / 触发", () => {
   });
 });
 
+describe("InputArea 命令面板交互（v0.9.0）", () => {
+  it("加号打开后焦点在输入框，输入过滤命令，点击执行后收起并清空过滤词", async () => {
+    const onModeChange = vi.fn();
+    mount({ sessionId: "s1", onModeChange, mode: "chat" });
+    await userEvent.click(screen.getByRole("button", { name: "插入命令" }));
+    const box = screen.getByRole("textbox");
+    expect(box).toHaveFocus();
+    expect(await screen.findByText("/skill")).toBeInTheDocument();
+
+    const listbox = screen.getByRole("listbox", { name: "命令" });
+    expect(listbox.className).toContain("rounded-lg");
+    expect(listbox.className).toContain("border-subtle");
+    expect(listbox.className).toContain("shadow-md");
+    expect(listbox.className).not.toContain("shadow-lg");
+
+    await userEvent.type(box, "mode");
+    expect(screen.queryByText("/skill")).toBeNull();
+    expect(await screen.findByText("/mode")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("/mode"));
+
+    expect(await screen.findByRole("option", { name: /Build/ })).toBeInTheDocument();
+    // 过滤词不能留在输入框里
+    expect(box).toHaveValue("");
+    await userEvent.click(screen.getByRole("option", { name: /Build/ }));
+    expect(onModeChange).toHaveBeenCalledWith("build");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(box).toHaveValue("");
+  });
+
+  it("点击面板外部空白处立即收起", async () => {
+    mount({ sessionId: "s1" });
+    const box = screen.getByRole("textbox");
+    await userEvent.type(box, "/");
+    expect(await screen.findByText("/skill")).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByText("/skill")).toBeNull();
+  });
+
+  it("Esc 关闭面板", async () => {
+    mount({ sessionId: "s1" });
+    const box = screen.getByRole("textbox");
+    await userEvent.type(box, "/");
+    expect(await screen.findByText("/skill")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByText("/skill")).toBeNull();
+  });
+});
+
 describe("InputArea 的 MCP 提示词（M2-06）", () => {
   const noArgs = {
     server_id: 3,

@@ -248,6 +248,9 @@ export default function InputArea({
   // ── / 命令面板 ───────────────────────────────────────────────────
   const [cmd, setCmd] = useState<CommandState | null>(null);
   const [cmdIndex, setCmdIndex] = useState(0);
+  /** plus 打开命令面板时的原始草稿：之后输入的文字只作为过滤词，执行/关闭时恢复 */
+  const plusBaseRef = useRef("");
+  const plusBtnRef = useRef<HTMLButtonElement>(null);
   const [skills, setSkills] = useState<SkillView[]>([]);
   const [goal, setGoal] = useState("");
   const goalRef = useRef("");
@@ -447,6 +450,16 @@ export default function InputArea({
         return;
       }
     }
+    // 加号打开的面板：焦点留在输入框，继续输入只作过滤词，不关面板
+    if (cmd?.source === "plus") {
+      const base = plusBaseRef.current;
+      const filter = line.startsWith(base) ? line.slice(base.length) : line;
+      setCmd((c) =>
+        c && c.source === "plus" ? { ...c, query: filter.trim() } : c,
+      );
+      setCmdIndex(0);
+      return;
+    }
     closeCommand();
   }
 
@@ -607,9 +620,24 @@ export default function InputArea({
     }
   }
 
+  function clearPlusFilter() {
+    if (cmd?.source !== "plus") return;
+    const base = plusBaseRef.current;
+    if (valueRef.current === base) return;
+    setValue(base);
+    if (editorRef.current) setEditorMarkdown(editorRef.current, base);
+  }
+
+  function focusInput() {
+    if (editorRef.current) editorRef.current.focus();
+    else textareaRef.current?.focus();
+  }
+
   function pickCommand(item: CommandItem) {
     const c = cmd;
     if (!c) return;
+    // 加号面板里输入的是过滤词，执行任意命令前先恢复原草稿，不把过滤词留在输入框
+    if (c.source === "plus") clearPlusFilter();
     // MCP 提示词不是内置 slash 命令，必须在 id → CommandId 转换之前拦下。
     if (item.id.startsWith("mcp-prompt:")) {
       const p = mcpPrompts.find((x) => mcpPromptCommandId(x) === item.id);
@@ -663,14 +691,25 @@ export default function InputArea({
   }
 
   function openPlusMenu() {
+    // 再点一次触发按钮 = 收起（与点击空白处一致，过滤词回溯为原草稿）
+    if (cmd?.source === "plus") {
+      clearPlusFilter();
+      closeCommand();
+      focusInput();
+      return;
+    }
     closeMentions();
     dismissedRef.current = null;
+    plusBaseRef.current = valueRef.current;
     setCmd({ view: "root", source: "plus", query: "", start: -1, end: -1 });
     setCmdIndex(0);
+    // 打开后焦点留在输入框，继续输入即可过滤命令
+    focusInput();
   }
 
   function dismiss() {
     dismissedRef.current = lastSnapshotRef.current.line;
+    clearPlusFilter();
     closeCommand();
     closeMentions();
   }
@@ -791,6 +830,28 @@ export default function InputArea({
     ? (workspace.split(/[\\/]/).filter(Boolean).pop() ?? workspace)
     : "";
 
+  // v0.9.0：命令面板全局点击外部立即收起（面板与触发按钮内除外；
+  // 输入框本身也算触发器——焦点留在输入框继续打字过滤）。
+  useEffect(() => {
+    if (!cmd) return;
+    function onPointerDown(e: PointerEvent) {
+      const t = e.target as Node | null;
+      if (!t) return;
+      const panel = document.getElementById(COMMAND_LISTBOX_ID);
+      if (panel?.contains(t)) return;
+      if (plusBtnRef.current?.contains(t)) return;
+      if (textareaRef.current?.contains(t)) return;
+      const root = editorRef.current?.getRootElement?.();
+      if (root?.contains(t)) return;
+      clearPlusFilter();
+      closeCommand();
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [cmd]);
+
   return (
     <div className={variant === "inline" ? "w-full" : "px-6 pb-5 pt-3"}>
       {/* 编辑历史消息时的提示条 */}
@@ -903,14 +964,14 @@ export default function InputArea({
           ))}
         </div>
       )}
-      {/* 「主白卡 + 浅灰底座条」双层复合容器：
-          - 主卡：输入框 + 核心操作栏（+ / Chat·Plan·Build / 模型 / 发送）
-          - 底座条：上下文（工作区），与主卡无缝衔接、共用 16px 外壳圆角与边框
-          聚焦时主色边框 + 3px 柔光 ring。 */}
+      {/* 叠层复合容器（WorkBuddy 方案）：
+          外层统一 16px 圆角/边框/阴影；内层主白卡自带圆角并覆盖灰底座上沿 6px，
+          灰底座 bg-subtle 高 44px（露出 38px），被主卡底部覆盖形成柔和叠层。 */}
       <div
         onPaste={handlePaste}
-        className={`mx-auto ${CONTENT_WIDTH} overflow-hidden rounded-card border border-default bg-elevated shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500 focus-within:ring-[3px] focus-within:ring-primary-500/20`}
+        className={`relative mx-auto ${CONTENT_WIDTH} overflow-hidden rounded-card border border-default bg-subtle shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500 focus-within:ring-[3px] focus-within:ring-primary-500/20`}
       >
+        <div className={`relative z-10 w-full ${CONTENT_WIDTH} rounded-card border-b border-subtle bg-elevated`}>
         <div className="px-4 pb-2 pt-3.5">
           {markdownLive ? (
             <MarkdownEditor
@@ -945,6 +1006,7 @@ export default function InputArea({
           <div className="flex items-center gap-2">
             {/* 加号：28×28 圆形，与输入 `/` 打开同一个命令面板 */}
             <button
+              ref={plusBtnRef}
               type="button"
               onClick={openPlusMenu}
               aria-label="插入命令"
@@ -987,8 +1049,11 @@ export default function InputArea({
             )}
           </div>
         </div>
-        {/* 底座条：仅放上下文（工作区 / 目录）。工作区锁定后保留静态名称，不提供切换入口 */}
-        <div className="flex min-h-9 items-center gap-2 border-t border-subtle bg-subtle px-2.5 py-1.5">
+        </div>
+        {/* 灰底座条：仅放上下文（工作区 / 目录）。-mt-1.5（6px）让上沿被主白卡
+            底部盖住；h-11 露出的可见高度约 38px；内容按 pt-1.5 在可见区域内居中。
+            工作区锁定后保留静态名称，不提供切换入口。 */}
+        <div className="relative -mt-1.5 flex h-11 items-center gap-2 rounded-card bg-subtle px-2.5 pt-1.5">
           {!workspaceLocked ? (
             <WorkspaceSelect
               workspace={workspace}

@@ -44,7 +44,7 @@ export default function MenuPopup({
       role="listbox"
       aria-label={label}
       aria-activedescendant={activeDescendant}
-      className={`aura-pop-in mx-auto mb-2 ${CONTENT_WIDTH} ${maxHeight} overflow-y-auto rounded-card border border-line bg-surface py-1 shadow-lg`}
+      className={`aura-pop-in mx-auto mb-2 ${CONTENT_WIDTH} ${maxHeight} overflow-y-auto overscroll-contain rounded-lg border border-subtle bg-elevated p-1.5 shadow-md`}
     >
       {header}
       {children}
