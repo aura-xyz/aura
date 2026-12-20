@@ -135,6 +135,48 @@ describe("思考折叠行的生成中状态", () => {
   });
 });
 
+describe("工具调用折叠组的接入", () => {
+  /**
+   * 一轮里连调多个工具时，MessageList 必须把相邻 action 收进折叠组，
+   * 不能让逐条 ActionRow 把正文淹没（v0.8.2）。
+   * 正文已到达 → 默认折叠，正文里的工具行不直接出现在 DOM。
+   */
+  it("多工具 + 正文时，工具行收进默认折叠的组", async () => {
+    vi.doMock("./Markdown", () => ({
+      default: ({ content }: { content: string }) => <div>{content}</div>,
+    }));
+    const messages = [
+      {
+        id: "a1",
+        role: "assistant" as const,
+        blocks: [
+          { kind: "action" as const, text: "Exec 'npm install'", ok: true },
+          { kind: "action" as const, text: "Read package.json", ok: true },
+          { kind: "text" as const, text: "装好了" },
+        ],
+      },
+    ];
+    const store = {
+      get activeSession() {
+        return { messages };
+      },
+      busy: false,
+      resendFrom: vi.fn(),
+      switchMessageVersion: vi.fn(),
+      beginEdit: vi.fn(),
+    };
+    vi.doMock("../store", () => ({ useStore: () => store }));
+
+    const { default: MessageList } = await import("./MessageList");
+    const { container } = render(<MessageList />);
+
+    expect(container.querySelector("[data-testid='tool-calls-group']")).not.toBeNull();
+    expect(container.textContent).toContain("2 项工具调用");
+    expect(container.textContent).not.toContain("Exec 'npm install'");
+    expect(container.textContent).toContain("装好了");
+  });
+});
+
 describe("右侧时间线的轮次锚点", () => {
   /// 时间线点击后靠 [data-turn] 定位消息。序号必须与 turnRail 的
   /// 1-based 轮次一致，且每条用户消息恰好一个锚点，否则会跳错一轮。

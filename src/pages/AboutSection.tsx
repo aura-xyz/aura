@@ -1,98 +1,122 @@
-import { useEffect, useState } from "react";
+/**
+ * 设置 · 关于（v0.9.0 Argus 式信息结构）。
+ *
+ * 顶部主信息卡 → 官网 / GitHub 双列链接卡 → 项目与支持列表 → 应用退出区。
+ * 更新检查主职责已迁到独立的「更新」分区，这里只保留快捷入口。
+ */
+import { useEffect, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import {
+  Activity,
   ArrowDownToLine,
+  BookOpen,
   Bug,
-  Check,
+  Copy,
   ExternalLink,
+  FileCode2,
+  FileText,
+  FolderOpen,
   Globe,
+  MessagesSquare,
   Power,
-  RefreshCw,
-  TriangleAlert,
+  ScrollText,
 } from "lucide-react";
-import {
-  checkForUpdate,
-  describeInstallError,
-  downloadAndInstall,
-  restartApp,
-  type UpdateCheckResult,
-} from "../lib/updater";
 import { quitApp } from "../lib/api";
+import { notify } from "../lib/notices";
+import Button from "../components/ui/Button";
 
 const REPO_URL = "https://github.com/aura-xyz/aura";
 const SITE_URL = "https://aura-xyz.github.io/";
 const ISSUES_URL = `${REPO_URL}/issues`;
+const RELEASES_URL = `${REPO_URL}/releases`;
+const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
-type CheckState =
-  | { kind: "idle" }
-  | { kind: "checking" }
-  | { kind: "checked"; result: UpdateCheckResult }
-  | {
-      kind: "downloading";
-      downloaded: number;
-      total: number | null;
-      /** 实际使用的下载源 */
-      source?: string;
-    }
-  | { kind: "installed" }
-  | { kind: "error"; message: string };
+/** 右侧浅底小按钮（28px 高、6px 圆角、白底浅描边、hover 主色）。 */
+const ACTION_BTN =
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-sm border border-default bg-elevated px-2.5 text-xs text-secondary transition-colors duration-150 hover:border-primary-500/40 hover:text-primary-500";
 
-/** 字节数转可读体积。 */
-function fmtSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** 关于页里的一行链接：左图标、中间标题、右侧地址（可省略）。 */
-function LinkRow({
+/** 项目与支持列表的一行：独立白底圆角卡片 + 固定图标槽 + 右侧小按钮。 */
+function SupportRow({
   icon,
-  label,
+  title,
+  desc,
   value,
+  actionLabel,
+  actionIcon,
   onClick,
 }: {
-  icon: React.ReactNode;
-  label: string;
+  icon: ReactNode;
+  title: string;
+  desc: string;
   value?: string;
+  actionLabel: string;
+  actionIcon?: ReactNode;
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-2 rounded-card border border-line bg-surface px-3 py-2.5 text-left text-sm transition-colors hover:bg-bubble"
-    >
-      <span className="shrink-0 text-subtle">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {value && <span className="shrink-0 text-xs text-subtle">{value}</span>}
-    </button>
+    <div className="flex items-center gap-3 rounded-lg border border-subtle bg-elevated px-3.5 py-3 shadow-xs transition-colors duration-150 hover:border-default">
+      <span
+        className="flex h-6 w-6 shrink-0 items-center justify-center text-secondary"
+        aria-hidden
+      >
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-base font-medium leading-5 text-primary">
+          {title}
+        </div>
+        <p className="mt-0.5 text-xs leading-[1.5] text-tertiary">{desc}</p>
+      </div>
+      {value && (
+        <span className="hidden shrink-0 font-mono text-xs font-normal text-secondary sm:inline">
+          {value}
+        </span>
+      )}
+      <button type="button" onClick={onClick} className={ACTION_BTN}>
+        {actionIcon}
+        {actionLabel}
+      </button>
+    </div>
   );
 }
 
-/**
- * 更新失败的兜底出口：浏览器打开最新发布页。
- *
- * 内置更新要经 GitHub 的发布资产域名（release-assets.githubusercontent.com），
- * 该域名在国内常被阻断且多数加速工具未覆盖——此时应用内检查/下载必然失败，
- * 而用户浏览器往往能正常访问。给一条可见的出路，好过只留一句报错。
- */
-function BrowserFallback({ className = "" }: { className?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={() => openUrl(`${REPO_URL}/releases/latest`)}
-      className={`flex items-center gap-1 self-start text-xs text-brand transition-opacity hover:underline ${className}`}
-    >
-      <ExternalLink size={12} className="shrink-0" />
-      在浏览器中打开下载页
-    </button>
-  );
+/** 打开本机日志与会话数据库所在目录（app data dir）。 */
+async function openDataDir() {
+  try {
+    const [{ appDataDir }, { openPath }] = await Promise.all([
+      import("@tauri-apps/api/path"),
+      import("@tauri-apps/plugin-opener"),
+    ]);
+    const dir = await appDataDir();
+    await openPath(dir);
+  } catch (e) {
+    notify("error", `打开目录失败：${String(e)}`);
+  }
 }
 
-export default function AboutSection() {
+/** 复制版本与运行环境信息，方便问题反馈时附上。 */
+async function copyDiagnostics(version: string) {
+  const text = [
+    `Aura ${version || "未知版本"}`,
+    `运行环境：${navigator.userAgent}`,
+    `日志与数据目录：请在「设置 → 关于 → 日志与数据目录」中打开`,
+  ].join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    notify("ok", "已复制诊断信息");
+  } catch (e) {
+    notify("error", `复制失败：${String(e)}`);
+  }
+}
+
+export default function AboutSection({
+  onOpenUpdate,
+}: {
+  /** 跳到设置内的「更新」分区 */
+  onOpenUpdate?: () => void;
+} = {}) {
   const [version, setVersion] = useState("");
-  const [state, setState] = useState<CheckState>({ kind: "idle" });
 
   useEffect(() => {
     getVersion()
@@ -100,232 +124,231 @@ export default function AboutSection() {
       .catch(() => setVersion("未知"));
   }, []);
 
-  async function handleCheck() {
-    if (!version) return;
-    setState({ kind: "checking" });
-    const result = await checkForUpdate();
-    // 三种成功结局 + 两种失败结局，UI 分别提示，见 lib/updater.ts
-    setState({ kind: "checked", result });
-  }
-
-  /**
-   * 安装。后端会复用检查阶段存下的那个 `Update`——前端不持句柄，
-   * 也就不会出现「句柄过期 / 重新检查多一次网络往返」这类失败理由。
-   */
-  async function handleInstall() {
-    setState({ kind: "downloading", downloaded: 0, total: null });
-    try {
-      await downloadAndInstall((downloaded, total, source) => {
-        setState({ kind: "downloading", downloaded, total, source });
-      });
-      setState({ kind: "installed" });
-      await restartApp();
-    } catch (e) {
-      setState({ kind: "error", message: describeInstallError(e) });
-    }
-  }
-
-  const busy =
-    state.kind === "checking" ||
-    state.kind === "downloading" ||
-    state.kind === "installed";
-
-  /**
-   * 提前收窄：安装按钮的 onClick 是个闭包，在 JSX 里判断 `state.result.kind`
-   * 无法把类型带进闭包（TS 会认为 info 可能不存在）。先取出来，既能安全调用，
-   * 也保证「安装的就是检查到的那一个」。
-   */
-  const available =
-    state.kind === "checked" && state.result.kind === "available"
-      ? state.result
-      : null;
+  const channel = /-rc\./i.test(version) ? "预发布" : "稳定版";
 
   return (
-    <div className="flex flex-col gap-6">
-      <section>
-        <h3 className="mb-3 text-sm font-medium">Aura</h3>
-        <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-4">
-          <img src="/logo.png" alt="Aura" className="h-12 w-12" draggable={false} />
+    <div className="flex flex-col gap-5">
+      {/* 1. 顶部主信息卡 */}
+      <section className="rounded-lg border border-subtle bg-elevated p-4 shadow-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <img
+            src="/logo.png"
+            alt="Aura"
+            className="h-12 w-12 shrink-0 select-none"
+            draggable={false}
+          />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">本地优先的桌面 AI Agent</p>
-            <p className="mt-0.5 text-xs text-subtle">
-              版本 {version || "—"} · 会话与密钥全部存于本机
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-bold leading-6 tracking-[-0.02em] text-primary">
+                Aura
+              </h2>
+              <span className="inline-flex items-center rounded-full bg-subtle px-2 py-0.5 font-mono text-xs font-normal leading-none text-secondary">
+                v{version || "—"} · {channel}
+              </span>
+            </div>
+            <p className="mt-1.5 text-sm leading-[1.5] text-secondary">
+              本地优先的桌面 AI Agent，会话与密钥仅存本机。
             </p>
+            <p className="mt-1 font-mono text-xs font-normal leading-4 text-tertiary">
+              Apache-2.0 · © 2026 Aura contributors
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 self-center">
+            {onOpenUpdate && (
+              <Button variant="secondary" size="sm" onClick={onOpenUpdate}>
+                查看更新
+              </Button>
+            )}
+            <button
+              type="button"
+              onClick={() => openUrl(SITE_URL)}
+              className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-default bg-elevated px-2.5 text-xs text-secondary transition-colors duration-150 hover:border-primary-500/40 hover:text-primary-500"
+            >
+              官网
+              <ExternalLink size={13} aria-hidden />
+            </button>
           </div>
         </div>
       </section>
 
-      <section>
-        <h3 className="mb-3 text-sm font-medium">项目</h3>
-        <div className="flex flex-col gap-1">
-          <LinkRow
-            icon={<Globe size={14} />}
-            label="官方网站"
-            value="aura-xyz.github.io"
+      {/* 2. 双列链接卡：官网 / GitHub 仓库 */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-subtle bg-elevated p-4 shadow-xs transition-colors duration-150 hover:border-default">
+          <button
+            type="button"
             onClick={() => openUrl(SITE_URL)}
+            className="group flex w-full items-start justify-between gap-3 text-left"
+          >
+            <span className="flex min-w-0 items-start gap-2.5">
+              <Globe
+                size={18}
+                className="mt-0.5 shrink-0 text-secondary"
+                aria-hidden
+              />
+              <span className="min-w-0">
+                <span className="block text-base font-medium text-primary">
+                  官方网站
+                </span>
+                <span className="mt-0.5 block truncate font-mono text-xs font-normal text-secondary">
+                  aura-xyz.github.io
+                </span>
+              </span>
+            </span>
+            <ExternalLink
+              size={14}
+              className="mt-0.5 shrink-0 text-tertiary transition-colors group-hover:text-primary-500"
+              aria-hidden
+            />
+          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-subtle pt-2.5">
+            <button
+              type="button"
+              onClick={() => openUrl(SITE_URL)}
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
+            >
+              <BookOpen size={14} className="text-tertiary" aria-hidden />
+              使用指南
+            </button>
+            <button
+              type="button"
+              onClick={() => openUrl(RELEASES_URL)}
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
+            >
+              <ScrollText size={14} className="text-tertiary" aria-hidden />
+              更新日志
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-subtle bg-elevated p-4 shadow-xs transition-colors duration-150 hover:border-default">
+          <button
+            type="button"
+            onClick={() => openUrl(REPO_URL)}
+            className="group flex w-full items-start justify-between gap-3 text-left"
+          >
+            <span className="flex min-w-0 items-start gap-2.5">
+              <FileCode2
+                size={18}
+                className="mt-0.5 shrink-0 text-secondary"
+                aria-hidden
+              />
+              <span className="min-w-0">
+                <span className="block text-base font-medium text-primary">
+                  GitHub 仓库
+                </span>
+                <span className="mt-0.5 block truncate font-mono text-xs font-normal text-secondary">
+                  github.com/aura-xyz/aura
+                </span>
+              </span>
+            </span>
+            <ExternalLink
+              size={14}
+              className="mt-0.5 shrink-0 text-tertiary transition-colors group-hover:text-primary-500"
+              aria-hidden
+            />
+          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-subtle pt-2.5">
+            <button
+              type="button"
+              onClick={() => openUrl(ISSUES_URL)}
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
+            >
+              <Bug size={14} className="text-tertiary" aria-hidden />
+              问题反馈
+            </button>
+            <button
+              type="button"
+              onClick={() => openUrl(`${REPO_URL}/discussions`)}
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
+            >
+              <MessagesSquare size={14} className="text-tertiary" aria-hidden />
+              讨论区
+            </button>
+            <button
+              type="button"
+              onClick={() => openUrl(RELEASES_URL)}
+              className="inline-flex items-center gap-1.5 text-xs text-secondary transition-colors hover:text-primary"
+            >
+              <ArrowDownToLine
+                size={14}
+                className="text-tertiary"
+                aria-hidden
+              />
+              发行版
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. 项目与支持列表（已删除与上方双卡重复的官网/反馈/仓库入口） */}
+      <section>
+        <h3 className="mb-2.5 text-sm font-semibold text-secondary">
+          项目与支持
+        </h3>
+        <div className="space-y-2">
+          <SupportRow
+            icon={<ArrowDownToLine size={16} />}
+            title="历史版本下载"
+            desc="获取过往版本的安装包与发行说明"
+            value="Releases"
+            actionLabel="查看"
+            actionIcon={<ExternalLink size={13} aria-hidden />}
+            onClick={() => openUrl(RELEASES_URL)}
           />
-          <LinkRow
-            icon={<Bug size={14} />}
-            label="问题反馈"
-            value="GitHub Issues"
-            onClick={() => openUrl(ISSUES_URL)}
+          <SupportRow
+            icon={<FileText size={16} />}
+            title="开源许可证"
+            desc="Aura 以 Apache License 2.0 开源发布"
+            value="Apache-2.0"
+            actionLabel="查看"
+            actionIcon={<ExternalLink size={13} aria-hidden />}
+            onClick={() => openUrl(LICENSE_URL)}
           />
-          <LinkRow
-            icon={<ExternalLink size={14} />}
-            label="源代码仓库"
-            value={REPO_URL}
+          <SupportRow
+            icon={<ScrollText size={16} />}
+            title="第三方组件声明"
+            desc="前端与 Rust 依赖的开源许可与致谢"
+            actionLabel="查看"
+            actionIcon={<ExternalLink size={13} aria-hidden />}
             onClick={() => openUrl(REPO_URL)}
           />
-          <LinkRow
-            icon={<ArrowDownToLine size={14} />}
-            label="历史版本下载"
-            onClick={() => openUrl(`${REPO_URL}/releases`)}
+          <SupportRow
+            icon={<FolderOpen size={16} />}
+            title="日志与数据目录"
+            desc="打开本机日志与会话数据所在目录"
+            actionLabel="打开目录"
+            actionIcon={<FolderOpen size={13} aria-hidden />}
+            onClick={() => void openDataDir()}
+          />
+          <SupportRow
+            icon={<Activity size={16} />}
+            title="诊断信息"
+            desc="复制版本与运行环境信息，便于反馈问题时附上"
+            actionLabel="复制诊断信息"
+            actionIcon={<Copy size={13} aria-hidden />}
+            onClick={() => void copyDiagnostics(version)}
           />
         </div>
       </section>
 
-      <section>
-        <h3 className="mb-3 text-sm font-medium">更新</h3>
-        <div className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4">
-          {state.kind === "checked" && state.result.kind === "up-to-date" && (
-            <p className="flex items-center gap-2 text-sm text-subtle">
-              <Check size={14} className="text-brand" />
-              已是最新版本
-            </p>
-          )}
-
-          {available && (
-            <>
-              <p className="text-sm">
-                发现新版本 {available.info.version}
-                <span className="ml-2 text-xs text-subtle">
-                  当前 {version || "—"}
-                </span>
-              </p>
-              {available.info.notes && (
-                <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-subtle">
-                  {available.info.notes}
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={() => handleInstall()}
-                disabled={busy}
-                className="mt-1 flex items-center justify-center gap-1.5 rounded-md border border-line bg-bubble py-2 text-sm transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
-              >
-                <ArrowDownToLine size={14} />
-                下载并安装
-              </button>
-            </>
-          )}
-
-          {state.kind === "checked" && state.result.kind === "unavailable" && (
-            <div className="flex flex-col gap-1">
-              <p className="flex items-start gap-2 text-sm text-subtle">
-                <TriangleAlert size={14} className="mt-0.5 shrink-0" />
-                <span>
-                  更新服务暂不可用（新版本可能刚发布，清单尚未上传完成），请稍后重试。
-                </span>
-              </p>
-              {/* 有个「等」以外的选择：非要现在升级就去发布页手动下。 */}
-              <BrowserFallback className="ml-6 mt-0.5" />
-            </div>
-          )}
-
-          {state.kind === "checked" && state.result.kind === "failed" && (
-            <div className="flex flex-col gap-1">
-              {/* 结论 + 原始原因都由后端拼好（`检查更新失败：…。可在下方…`）。
-                  这里不再补一句「请检查网络」——它既可能不准（证书/解析/磁盘），
-                  又会和后端那句话重复。 */}
-              <p className="flex items-start gap-2 break-all text-sm text-subtle">
-                <TriangleAlert size={14} className="mt-0.5 shrink-0" />
-                <span>{state.result.reason}</span>
-              </p>
-              {/* 网络受限时（如 GitHub 资产域名不可达）检查永远失败，
-                  给一条到发布页的出路——浏览器往往能正常打开。 */}
-              <BrowserFallback className="ml-6 mt-0.5" />
-            </div>
-          )}
-
-          {state.kind === "checking" && (
-            <p className="text-xs text-subtle">
-              检查可能需要 20 秒以上（本地证书验证较慢），请耐心等待。
-            </p>
-          )}
-
-          {state.kind === "downloading" && (
-            <div className="flex flex-col gap-1.5">
-              <p className="text-sm text-subtle">
-                正在下载更新…
-                {state.total ? ` ${fmtSize(state.downloaded)} / ${fmtSize(state.total)}` : ""}
-                {state.source ? ` · 来源 ${state.source}` : ""}
-              </p>
-              <div className="h-1 overflow-hidden rounded-full bg-line">
-                <div
-                  className="h-full bg-brand transition-all"
-                  style={{
-                    width: state.total
-                      ? `${Math.min(100, (state.downloaded / state.total) * 100)}%`
-                      : "30%",
-                  }}
-                />
-              </div>
-              <p className="text-xs text-subtle">下载完成后应用会自动重启</p>
-            </div>
-          )}
-
-          {state.kind === "installed" && (
-            <p className="text-sm text-subtle">更新已安装，正在重启…</p>
-          )}
-
-          {state.kind === "error" && (
-            <div className="flex flex-col gap-1.5">
-              <p className="flex items-start gap-2 text-sm text-danger">
-                <TriangleAlert size={14} className="mt-0.5 shrink-0" />
-                <span>安装失败：{state.message}</span>
-              </p>
-              {/* 内置下载同样要经 GitHub 资产域名；失败时引导用户去浏览器。 */}
-              <BrowserFallback className="ml-6" />
-            </div>
-          )}
-
-          {state.kind === "idle" && (
-            <p className="text-sm text-subtle">
-              检查是否有新版本。更新会在下载完成后自动重启应用。
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={handleCheck}
-            disabled={busy || !version}
-            className="mt-1 flex items-center justify-center gap-1.5 rounded-md border border-line py-2 text-sm transition-colors hover:bg-bubble disabled:opacity-40"
-          >
-            <RefreshCw size={14} className={state.kind === "checking" ? "animate-spin" : ""} />
-            {state.kind === "checking" ? "检查中…" : "检查更新"}
-          </button>
-        </div>
-      </section>
-
-      {/* v0.7.0：退出入口。
-          关闭窗口现在是「隐藏到托盘」（常驻后台），所以必须有一条
-          明确的退出路径——否则用户会以为应用关不掉。 */}
-      <section>
-        <h3 className="mb-3 text-sm font-medium">应用</h3>
-        <div className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4">
-          <p className="text-xs leading-relaxed text-subtle">
-            关闭窗口只是最小化到系统托盘，Aura 会在后台继续运行
-            （长任务跑完仍能收到系统通知）。要完全退出请用下面的按钮，
-            或在托盘图标上右键选择「退出 Aura」。
-          </p>
-          <button
-            type="button"
+      {/* 4. 应用区 */}
+      <section className="rounded-lg border border-subtle bg-elevated p-4 shadow-xs">
+        <h3 className="text-sm font-semibold text-secondary">应用</h3>
+        <p className="mt-2 text-sm leading-[1.5] text-secondary">
+          关闭窗口只是最小化到系统托盘，Aura
+          会在后台继续运行（长任务跑完仍能收到系统通知）。要完全退出请用下面的按钮，或在托盘图标上右键选择「退出
+          Aura」。
+        </p>
+        <div className="mt-4 flex justify-end">
+          <Button
+            variant="danger"
+            size="md"
             onClick={() => void quitApp()}
-            className="flex items-center justify-center gap-1.5 rounded-md border border-line py-2 text-sm transition-colors hover:border-danger hover:text-danger"
+            className="border-danger-border/80 bg-danger-bg/80 text-danger/85 hover:bg-danger-bg"
           >
             <Power size={14} />
             退出 Aura
-          </button>
+          </Button>
         </div>
       </section>
     </div>

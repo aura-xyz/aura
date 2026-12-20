@@ -47,8 +47,9 @@ export function sendMessage(
   message: string,
   mode: string,
   images?: ImageRef[],
+  appMode?: string,
 ): Promise<void> {
-  return invoke("send_message", { sessionId, message, mode, images });
+  return invoke("send_message", { sessionId, message, mode, images, appMode });
 }
 
 /**
@@ -929,4 +930,119 @@ export function listSecurityEvents(limit = 100): Promise<SecurityEvent[]> {
 /** 导出 CSV，返回写入的事件条数。 */
 export function securityExportEvents(path: string): Promise<number> {
   return invoke("security_export_events", { path });
+}
+
+// ── 右侧工作台后端（v0.9.0 P1）────────────────────────────────
+
+export interface SearchHit {
+  path: string;
+  line: number;
+  snippet: string;
+}
+
+export function searchWorkspaceFiles(
+  sessionId: string,
+  query: string,
+  limit = 30,
+): Promise<SearchHit[]> {
+  return invoke("search_workspace_files", { sessionId, query, limit });
+}
+
+export function createWorkspaceFile(
+  sessionId: string,
+  path: string,
+  content = "",
+): Promise<string> {
+  return invoke("create_workspace_file", { sessionId, path, content });
+}
+
+export function writeWorkspaceFile(
+  sessionId: string,
+  path: string,
+  content: string,
+): Promise<string> {
+  return invoke("write_workspace_file", { sessionId, path, content });
+}
+
+export function renameWorkspaceEntry(
+  sessionId: string,
+  path: string,
+  newName: string,
+): Promise<string> {
+  return invoke("rename_workspace_entry", { sessionId, path, newName });
+}
+
+export function deleteWorkspaceEntry(
+  sessionId: string,
+  path: string,
+): Promise<void> {
+  return invoke("delete_workspace_entry", { sessionId, path });
+}
+
+// ── 网页元信息（v0.9.0 P3）────────────────────────────────────
+
+export interface PageMeta {
+  url: string;
+  final_url: string;
+  status: number;
+  title: string;
+  description: string;
+  excerpt: string;
+  content_type: string;
+}
+
+/** 抓取网页标题 / 描述 / 摘要（后端仅 http/https，限制体积与超时）。 */
+export function fetchPageMeta(url: string, maxChars = 1200): Promise<PageMeta> {
+  return invoke("fetch_page_meta", { url, maxChars });
+}
+
+// ── Work 文档 / 产物（v0.9.0 P4）──────────────────────────────
+
+export interface WorkspaceDocument {
+  path: string;
+  name: string;
+  ext: string;
+  size: number;
+  modified_ms: number;
+  absolute_path: string;
+  root: "workspace" | "allowlist";
+  status: "ready" | "empty";
+}
+
+export function listWorkspaceDocuments(
+  sessionId: string,
+  limit = 60,
+): Promise<WorkspaceDocument[]> {
+  return invoke("list_workspace_documents", { sessionId, limit });
+}
+
+/** 把工作台关键动作写入操作时间线（Notice）。失败不阻塞主流程。 */
+export function recordWorkbenchAction(
+  sessionId: string,
+  title: string,
+  detail?: string,
+): Promise<void> {
+  return invoke("record_workbench_action", { sessionId, title, detail });
+}
+
+// ── 本地文档解析（v0.9.0 Aura Work 第一阶段）──────────────────
+
+export interface DocMeta {
+  truncated: boolean;
+  original_chars: number;
+  sheets?: string[];
+}
+
+export interface ParsedDocument {
+  kind: string;
+  name: string;
+  size: number;
+  text: string;
+  tables?: string;
+  meta: DocMeta;
+}
+
+/** 解析本地办公文档（txt/md/docx/xlsx/pdf），只读。 */
+export function parseDocument(path: string): Promise<ParsedDocument> {
+  return invoke("parse_document", { path });
 }

@@ -120,6 +120,99 @@ p.push_str(&format!(
     p
 }
 
+/// Aura Work 办公系统提示词（v0.9.0 第一阶段）。
+///
+/// 与 Code 提示词完全分开：
+/// - 工具清单由 `allowed_tool_names(mode, AppMode::Work)` 生成（仅办公白名单，
+///   不注入技能索引、不出现执行/代码改写工具名）；
+/// - 不出现终端 / 命令执行 / 编译测试等词汇，避免引导模型调用被闸门拒绝的能力；
+/// - Code 路径仍走 [`build_system_prompt`] / [`build_compact_system_prompt`]，行为不变。
+pub fn build_work_system_prompt(
+    workspace: &str,
+    global_rules: &str,
+    mode: Mode,
+    extra_paths: &[String],
+) -> String {
+    use crate::agent::mode::{allowed_tool_names, AppMode};
+
+    let allowed = allowed_tool_names(mode, AppMode::Work);
+    let mut p = String::new();
+    p.push_str(
+        "你是 Aura Work，一个本地办公 AI 助理，擅长阅读与整理文档、提取表格数据、\
+         撰写摘要、润色邮件与生成办公文档。\n\
+         当前工作区根目录：",
+    );
+    p.push_str(workspace);
+    p.push('\n');
+
+    if !extra_paths.is_empty() {
+        p.push_str("\n# 可访问路径\n\
+                    除工作区根目录外，你还可以访问以下用户已授权的目录：\n");
+        for path in extra_paths {
+            p.push_str("- ");
+            p.push_str(path);
+            p.push('\n');
+        }
+        p.push_str("访问这些目录时用上面的**绝对路径**（正斜杠）。\n");
+    }
+
+    let can_write = allowed.contains(&"write_file");
+    p.push_str(
+        "\n# 办公任务规则\n\
+         - 用户附上的文档正文会直接出现在消息里，可以直接基于这些内容总结、提取要点或生成新文档。\n\
+         - 需要读取工作区或已授权目录中的办公文档时，先用 list_files / search_workspace 定位，\
+         再用 read_file 或 parse_document 读取；parse_document 支持 txt / md / docx / xlsx / pdf。\n\
+         - Excel 表格可用 parse_document 转为 Markdown 表格；内容过长会被截断，\
+         此时在 <answer> 中说明仅基于已提供部分作答。\n",
+    );
+    if can_write {
+        p.push_str(
+            " - 生成文档产物时用 write_file 写成 .md 文件（路径以 / 开头，位于当前工作区内），\
+             内容使用清晰的 Markdown 标题、列表与表格；只创建或修改与任务相关的文件。\n",
+        );
+    }
+    p.push_str(
+        " - 仅使用下方「可用工具」列出的工具；不要假设自己拥有其他能力。\
+         若任务无法在当前工具范围内完成，在 <answer> 中说明原因并给出可行建议。\n",
+    );
+
+    p.push_str(&registry::prompt_section_for(&allowed));
+
+    p.push_str(
+        "\n# 输出规则\n\
+         - 可以先输出普通文本作为思考过程，无需任何标签。\n\
+         - 一轮内可以给出多个工具调用，它们会**按你写出的顺序依次执行**，\
+         执行完后一次性收到全部结果。\n\
+         - 每个调用单独写成 <tool>{\"name\": ..., \"args\": {...}}</tool>，可连续给出多个。\n\
+         - 每条工具结果都会带上 name 与 target，据此判断是哪个调用的返回。\n\
+         - 任务完成后输出 <answer>最终答案</answer>。一旦输出 <answer>，任务即结束；\
+         答案应完整、可直接使用，并用 Markdown 排版。\n\
+         - 即使没有调用任何工具，最终回答也必须用 <answer></answer> 包裹，\
+         禁止直接输出裸文本作为回答。\n",
+    );
+
+    p.push_str(&format!(
+        "\n# 运行限制\n\
+         - 路径用正斜杠 /，且必须位于工作区内或已授权目录；禁止 ..，越界会被直接拦截。\n\
+         - 路径以 / 开头表示工作区根目录，例如 /reports/plan.md 即工作区下的 reports/plan.md；\
+         列举根目录写 / 即可。\n\
+         - 同一个工具对**同一个目标**连续调用 {} 次后会被拦截并返回报错；\
+         此时请更换工具或更换目标，或基于已有信息直接回答。\n\
+         - 工具结果以 <tool_result> 形式返回；若以 Error: 开头说明失败，\
+         读懂错误后调整参数重试，不要重复同样的调用。\n",
+        registry::max_consecutive("read_file")
+    ));
+
+    let rules = global_rules.trim();
+    if !rules.is_empty() {
+        p.push_str("\n# 全局规则\n");
+        p.push_str(rules);
+        p.push('\n');
+    }
+
+    p
+}
+
 /// 各模式的纪律段。Chat 返回空串——它就是纯对话，不额外加任何说明。
 fn mode_section(mode: Mode) -> String {
     match mode {
@@ -498,6 +591,56 @@ mod tests {
         assert!(!p.contains("可访问路径"));
         let c = build_compact_system_prompt("/ws", "", "", &[]);
         assert!(!c.contains("额外可访问目录"));
+    }
+
+    // ---- v0.9.0 Aura Work 办公提示词 ----
+
+    #[test]
+    fn work_prompt_lists_only_whitelisted_tools() {
+        let p = build_work_system_prompt("/ws", "", Mode::Build, &[]);
+        for name in [
+            "list_files",
+            "read_file",
+            "search_workspace",
+            "write_file",
+            "parse_document",
+        ] {
+            assert!(p.contains(name), "Work prompt 缺少白名单工具 {name}");
+        }
+        for blocked in [
+            "run_script",
+            "string_replace",
+            "replace_lines",
+            "load_skill",
+        ] {
+            assert!(!p.contains(blocked), "Work prompt 不应出现 {blocked}");
+        }
+        for banned in ["终端", "编译", "git", "退出码", "# 技能"] {
+            assert!(!p.contains(banned), "Work prompt 不应出现「{banned}」");
+        }
+        assert!(p.contains("<tool>"));
+        assert!(p.contains("<answer>"));
+    }
+
+    #[test]
+    fn work_prompt_respects_mode_ceiling() {
+        // Work + Chat 仍只读：不得出现 write_file
+        let chat = build_work_system_prompt("/ws", "", Mode::Chat, &[]);
+        assert!(!chat.contains("write_file"));
+        assert!(chat.contains("parse_document"));
+        let build = build_work_system_prompt("/ws", "", Mode::Build, &[]);
+        assert!(build.contains("write_file"));
+        assert!(build.contains("# 办公任务规则"));
+    }
+
+    #[test]
+    fn work_prompt_includes_paths_and_global_rules() {
+        let paths = vec!["D:/docs".to_string()];
+        let p = build_work_system_prompt("/ws", "回答保持简洁", Mode::Build, &paths);
+        assert!(p.contains("D:/docs"));
+        assert!(p.contains("可访问路径"));
+        assert!(p.contains("回答保持简洁"));
+        assert!(p.contains("# 全局规则"));
     }
 
 }

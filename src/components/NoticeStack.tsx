@@ -34,14 +34,14 @@ export default function NoticeStack() {
               aria-hidden
               className={`mt-0.5 shrink-0 ${failed ? "text-danger" : "text-success"}`}
             />
-            <span className="min-w-0 flex-1 break-words text-foreground">
+            <span className="min-w-0 flex-1 break-words text-primary">
               {notice.text}
             </span>
             <button
               type="button"
               aria-label="关闭提示"
               onClick={() => dismissNotice(notice.id)}
-              className="shrink-0 rounded-md p-0.5 text-subtle transition-colors hover:text-foreground"
+              className="shrink-0 rounded-md p-0.5 text-secondary transition-colors hover:text-primary"
             >
               <X size={12} />
             </button>

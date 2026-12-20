@@ -4,6 +4,7 @@ import { Minus, Search, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { APP_VERSION } from "../lib/version";
 import { resolveDesktop, type Desktop } from "../lib/platform";
+import Badge from "./ui/Badge";
 
 const appWindow = getCurrentWindow();
 
@@ -42,17 +43,20 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
       }}
     >
       <div data-tauri-drag-region className="flex items-baseline gap-2">
-        <span className="text-[13px] font-semibold tracking-[-0.02em]">
+        <span className="text-sm font-semibold tracking-[-0.02em]">
           Aura
         </span>
-        <span className="font-mono text-[11px] text-subtle">
+        <span
+          className="max-w-[12rem] truncate font-mono text-xs text-secondary"
+          title={`Aura · ${version === "dev" ? "dev" : `v${version}`}`}
+        >
           {version === "dev" ? "dev" : `v${version}`}
         </span>
         {/* rc 期标出来：预发布通道的用户该知道自己在哪条通道上 */}
         {isRc && (
-          <span className="rounded border border-brand/40 px-1 text-[9px] font-medium leading-[14px] text-brand">
+          <Badge variant="brand" mono>
             RC
-          </span>
+          </Badge>
         )}
       </div>
 
@@ -63,11 +67,11 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
           type="button"
           onClick={onSearch}
           title="搜索会话 · Ctrl + K"
-          className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-subtle transition-colors hover:border-brand hover:text-foreground md:flex"
+          className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm text-secondary transition-colors hover:border-brand hover:text-primary md:flex"
         >
           <Search size={12} aria-hidden />
           <span>搜索会话、技能与命令</span>
-          <kbd className="rounded border border-line px-1 text-[10px] leading-[14px]">
+          <kbd className="rounded border border-line px-1 text-xs leading-[14px]">
             Ctrl K
           </kbd>
         </button>
@@ -78,7 +82,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
           type="button"
           onClick={() => appWindow.minimize()}
           aria-label="最小化"
-          className="flex h-full w-10 items-center justify-center text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+          className="flex h-full w-10 items-center justify-center text-secondary transition-colors hover:bg-bubble hover:text-primary"
         >
           <Minus size={13} />
         </button>
@@ -86,7 +90,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
           type="button"
           onClick={() => appWindow.toggleMaximize()}
           aria-label="最大化"
-          className="flex h-full w-10 items-center justify-center text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+          className="flex h-full w-10 items-center justify-center text-secondary transition-colors hover:bg-bubble hover:text-primary"
         >
           <Square size={11} />
         </button>
@@ -94,7 +98,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
           type="button"
           onClick={() => appWindow.close()}
           aria-label="关闭"
-          className={`flex h-full w-10 items-center justify-center text-subtle transition-colors ${
+          className={`flex h-full w-10 items-center justify-center text-secondary transition-colors ${
             linux
               ? "hover:bg-danger/15 hover:text-danger"
               : "hover:bg-danger hover:text-white dark:hover:text-surface"

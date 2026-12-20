@@ -100,6 +100,15 @@ describe("右栏标签栏", () => {
     expect(props.onNew).toHaveBeenCalledWith("terminal");
   });
 
+  it("Work 模式的「+」菜单不提供终端与工作区文件", () => {
+    mount({ appMode: "work" });
+    fireEvent.click(screen.getByRole("button", { name: "新建标签" }));
+    expect(screen.getByRole("menuitem", { name: "文档 / 产物" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "网页研究" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "终端" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "工作区文件" })).toBeNull();
+  });
+
   it("右侧插槽里的控件照常渲染", () => {
     mount({ trailing: <button type="button">关闭面板</button> });
     expect(screen.getByRole("button", { name: "关闭面板" })).toBeInTheDocument();

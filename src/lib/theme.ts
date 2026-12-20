@@ -31,7 +31,8 @@ export const ACCENTS: Record<
 > = {
   blue: {
     label: "蓝",
-    light: { brand: "#0066cc", link: "#0066cc", bubbleUser: "#cce0f5" },
+    // v0.9.0 默认品牌主色（Design System §3.3），保持 AA 对比度
+    light: { brand: "#2563eb", link: "#2563eb", bubbleUser: "#dbeafe" },
     dark: { brand: "#4da3ff", link: "#4da3ff", bubbleUser: "#233040" },
   },
   purple: {
@@ -56,6 +57,51 @@ export const ACCENTS: Record<
   },
 };
 
+/**
+ * 终端 ANSI 十六色（v0.9.0 从 TerminalPanel 收进主题表）。
+ *
+ * 不随 CSS 令牌走：xterm 需要精确的 16 色映射，显式给出两套手挑配色，
+ * 避免内置亮黄/亮白在浅底上不可见；组件不再内嵌 hex。
+ */
+export const TERMINAL_PALETTES = {
+  dark: {
+    black: "#98989d",
+    red: "#ff453a",
+    green: "#30d158",
+    yellow: "#ffd60a",
+    blue: "#4da3ff",
+    magenta: "#bf5af2",
+    cyan: "#64d2ff",
+    white: "#f5f5f7",
+    brightBlack: "#c7c7cc",
+    brightRed: "#ff6961",
+    brightGreen: "#5ce672",
+    brightYellow: "#ffe066",
+    brightBlue: "#7ab8ff",
+    brightMagenta: "#d9a0ff",
+    brightCyan: "#9be7ff",
+    brightWhite: "#ffffff",
+  },
+  light: {
+    black: "#3a3a3c",
+    red: "#c40017",
+    green: "#22603f",
+    yellow: "#7a5200",
+    blue: "#0059b3",
+    magenta: "#5b3fbf",
+    cyan: "#005f6b",
+    white: "#8e8e93",
+    brightBlack: "#6e6e73",
+    brightRed: "#d70015",
+    brightGreen: "#2f6b4a",
+    brightYellow: "#8a5a00",
+    brightBlue: "#0066cc",
+    brightMagenta: "#7c5cff",
+    brightCyan: "#006d77",
+    brightWhite: "#1c1c1e",
+  },
+} as const;
+
 export const ACCENT_IDS: AccentId[] = ["blue", "purple", "green", "orange", "pink"];
 
 /** 未知值一律回落到默认强调色，避免脏 localStorage 让界面失去主色。 */
@@ -77,12 +123,12 @@ export interface ThemeSettings {
 export const DEFAULT_THEME: ThemeSettings = {
   preference: "system",
   accent: "blue",
-  fontSize: 15,
-  codeFontSize: 11,
+  fontSize: 16,
+  codeFontSize: 13,
   terminalFontSize: 13,
 };
 
-export const FONT_SIZE_MIN = 10;
+export const FONT_SIZE_MIN = 12;
 export const FONT_SIZE_MAX = 22;
 
 const STORAGE_KEY = "aura-theme";

@@ -45,6 +45,14 @@ pub enum Kind {
     McpResource,
     /// MCP 提示词被展开（v0.8.1 M2-11）
     McpPrompt,
+    /// 命中 RequireApproval / Warn 规则但未被拦下（审批放行或仅告警，v0.8.2）
+    WarnedCommand,
+    /// MCP 工具描述或返回内容命中注入检测（v0.8.2 任务 3.5）
+    McpInjection,
+    /// MCP 远程服务器授权 / 刷新 / 撤销（v0.8.2 M3-04）
+    McpOAuth,
+    /// MCP sampling 请求的批准 / 拒绝 / 配额超限（v0.8.2 M3-05）
+    McpSampling,
 }
 
 impl Kind {
@@ -60,6 +68,10 @@ impl Kind {
             Kind::McpTrustChange => "mcp_trust_change",
             Kind::McpResource => "mcp_resource",
             Kind::McpPrompt => "mcp_prompt",
+            Kind::WarnedCommand => "warned_command",
+            Kind::McpInjection => "mcp_injection",
+            Kind::McpOAuth => "mcp_oauth",
+            Kind::McpSampling => "mcp_sampling",
         }
     }
 
@@ -75,6 +87,10 @@ impl Kind {
             Kind::McpTrustChange => "MCP 信任变更",
             Kind::McpResource => "MCP 资源读取",
             Kind::McpPrompt => "MCP 提示词展开",
+            Kind::WarnedCommand => "规则告警",
+            Kind::McpInjection => "注入疑点",
+            Kind::McpOAuth => "MCP 授权",
+            Kind::McpSampling => "MCP 模型请求",
         }
     }
 }
@@ -159,6 +175,10 @@ fn kind_label(kind: &str) -> String {
         "mcp_trust_change" => "MCP 信任变更".into(),
         "mcp_resource" => "MCP 资源读取".into(),
         "mcp_prompt" => "MCP 提示词展开".into(),
+        "warned_command" => "规则告警".into(),
+        "mcp_injection" => "注入疑点".into(),
+        "mcp_oauth" => "MCP 授权".into(),
+        "mcp_sampling" => "MCP 模型请求".into(),
         other => other.to_string(),
     }
 }
@@ -228,6 +248,10 @@ mod tests {
         assert_eq!(Kind::McpTrustChange.label(), "MCP 信任变更");
         assert_eq!(Kind::McpResource.as_str(), "mcp_resource");
         assert_eq!(Kind::McpPrompt.as_str(), "mcp_prompt");
+        assert_eq!(Kind::WarnedCommand.as_str(), "warned_command");
+        assert_eq!(Kind::WarnedCommand.label(), "规则告警");
+        assert_eq!(Kind::McpInjection.as_str(), "mcp_injection");
+        assert_eq!(Kind::McpInjection.label(), "注入疑点");
     }
 
     /// 命令原文里带逗号与引号是常态，导出必须仍是正确的 CSV。

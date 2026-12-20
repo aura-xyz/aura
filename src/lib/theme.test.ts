@@ -20,7 +20,7 @@ describe("主题字号变量", () => {
     expect(fontSizeField("code")).toBe("codeFontSize");
     expect(fontSizeField("terminal")).toBe("terminalFontSize");
     expect(clampFontSize(999)).toBe(22);
-    expect(clampFontSize(1)).toBe(10);
+    expect(clampFontSize(1)).toBe(12);
   });
 
   it("固定档直接解析，不依赖系统媒体查询", () => {

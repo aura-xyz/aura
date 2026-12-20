@@ -123,7 +123,15 @@ pub struct CompatProvider {
 
 /// 组装聊天请求体。流式必须显式索要 usage：OpenAI 兼容协议默认不在
 /// 流式响应里下发 token 用量，前端只能靠字符数猜（v0.8.0 修）。
-fn chat_payload(model: &str, messages: &[Value], stream: bool) -> Value {
+///
+/// `tools` 为原生 tool_calls 协议的工具数组：本地模型必须携带，
+/// 否则 harmony 类模型的工具调用会被服务端整段丢弃（v0.8.2 修）。
+fn chat_payload(
+    model: &str,
+    messages: &[Value],
+    stream: bool,
+    tools: Option<&[Value]>,
+) -> Value {
     let mut payload = serde_json::json!({
         "model": model,
         "messages": messages,
@@ -132,6 +140,9 @@ fn chat_payload(model: &str, messages: &[Value], stream: bool) -> Value {
     });
     if stream {
         payload["stream_options"] = serde_json::json!({ "include_usage": true });
+    }
+    if let Some(tools) = tools {
+        payload["tools"] = Value::Array(tools.to_vec());
     }
     payload
 }
@@ -230,11 +241,17 @@ impl CompatProvider {
         resolve_models_endpoint(self.kind, &self.base_url, self.models_path.as_deref())
     }
 
-    fn request(&self, model: &str, messages: &[Value], stream: bool) -> reqwest::RequestBuilder {
+    fn request(
+        &self,
+        model: &str,
+        messages: &[Value],
+        stream: bool,
+        tools: Option<&[Value]>,
+    ) -> reqwest::RequestBuilder {
         let mut req = self
             .http
             .post(self.endpoint())
-            .json(&chat_payload(model, messages, stream));
+            .json(&chat_payload(model, messages, stream, tools));
         if self.kind == ProviderKind::OpenRouter {
             req = req.header("X-Title", "Aura");
         }
@@ -262,9 +279,14 @@ impl CompatProvider {
         req
     }
 
-    pub async fn stream(&self, model: &str, messages: &[Value]) -> Result<ChatStream, ModelError> {
+    pub async fn stream(
+        &self,
+        model: &str,
+        messages: &[Value],
+        tools: Option<&[Value]>,
+    ) -> Result<ChatStream, ModelError> {
         let resp = self
-            .request(model, messages, true)
+            .request(model, messages, true, tools)
             .send()
             .await
             .map_err(classify_reqwest)?;
@@ -278,7 +300,7 @@ impl CompatProvider {
 
     pub async fn complete(&self, model: &str, messages: &[Value]) -> Result<String, ModelError> {
         let resp = self
-            .request(model, messages, false)
+            .request(model, messages, false, None)
             .send()
             .await
             .map_err(classify_reqwest)?;
@@ -440,8 +462,9 @@ impl ChatProvider for CompatProvider {
         &'a self,
         model: &'a str,
         messages: &'a [Value],
+        tools: Option<&'a [Value]>,
     ) -> impl std::future::Future<Output = Result<ChatStream, ModelError>> + Send + 'a {
-        CompatProvider::stream(self, model, messages)
+        CompatProvider::stream(self, model, messages, tools)
     }
 
     fn complete<'a>(
@@ -468,10 +491,24 @@ mod tests {
     /// 不显式 include_usage，流式最后一个 chunk 就没有 token 数。
     #[test]
     fn stream_requests_include_usage_but_complete_does_not() {
-        let stream_payload = chat_payload("m", &[], true);
+        let stream_payload = chat_payload("m", &[], true, None);
         assert_eq!(stream_payload["stream_options"]["include_usage"], true);
-        let complete_payload = chat_payload("m", &[], false);
+        let complete_payload = chat_payload("m", &[], false, None);
         assert!(complete_payload.get("stream_options").is_none());
+    }
+
+    /// 原生 tools 只在调用方显式给出时附带；缺省请求体不得多出
+    /// tools 字段，否则云端模型行为会被连带改变。
+    #[test]
+    fn chat_payload_attaches_tools_only_when_given() {
+        let tools = vec![serde_json::json!({
+            "type": "function",
+            "function": { "name": "list_files", "parameters": { "type": "object" } }
+        })];
+        let with_tools = chat_payload("m", &[], true, Some(&tools));
+        assert_eq!(with_tools["tools"][0]["function"]["name"], "list_files");
+        assert!(chat_payload("m", &[], true, None).get("tools").is_none());
+        assert!(chat_payload("m", &[], false, None).get("tools").is_none());
     }
 
     #[test]
@@ -723,11 +760,12 @@ mod tests {
 
     #[tokio::test]
     async fn probe_unreachable_local_service_reports_offline() {
-        // 未监听端口：快速失败，返回探测失败而非 panic
+        // 无人监听的端口：快速失败，返回探测失败而非 panic
+        let port = fresh_closed_loopback_port();
         let p = CompatProvider::new(
             "ollama",
             ProviderKind::Ollama,
-            "http://127.0.0.1:59999",
+            &format!("http://127.0.0.1:{port}"),
             None,
             Default::default(),
         );
@@ -736,9 +774,27 @@ mod tests {
         assert!(!status.message.is_empty());
     }
 
+    /// 取一个刚释放、当前无人监听的回环端口。
+    ///
+    /// 不要硬编码「看起来没人用」的端口——本机 WorkBuddy 就占着 59999，
+    /// 连上了报错分类就不是 Network/Timeout，断言必挂。
+    fn fresh_closed_loopback_port() -> u16 {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind 回环临时端口");
+        let port = l.local_addr().expect("local_addr").port();
+        drop(l);
+        port
+    }
+
     #[tokio::test]
     async fn list_models_default_empty_via_trait() {
-        let p = CompatProvider::new("c", ProviderKind::Custom, "http://127.0.0.1:59999", None, Default::default());
+        let port = fresh_closed_loopback_port();
+        let p = CompatProvider::new(
+            "c",
+            ProviderKind::Custom,
+            &format!("http://127.0.0.1:{port}"),
+            None,
+            Default::default(),
+        );
         let err = p.list_models().await.unwrap_err();
         // 连接失败被归类为网络错误
         assert!(matches!(err, ModelError::Network(_) | ModelError::Timeout));

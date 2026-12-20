@@ -30,7 +30,7 @@ export default function DiffView({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand"
+        className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
       >
         {open ? (
           <ChevronDown size={12} className="shrink-0" />
@@ -38,11 +38,11 @@ export default function DiffView({
           <ChevronRight size={12} className="shrink-0" />
         )}
         <span className="font-mono">{path}</span>
-        <span className="text-[11px]">{summary}</span>
+        <span className="text-xs">{summary}</span>
       </button>
 
       {open && (
-        <div className="mt-1.5 overflow-x-auto rounded-tag border border-line bg-surface-sunken font-mono text-[12px] leading-relaxed">
+        <div className="mt-1.5 overflow-x-auto rounded-tag border border-line bg-surface-sunken font-mono text-sm leading-relaxed">
           {result.lines.map((l, idx) => (
             <DiffRow key={idx} line={l} />
           ))}
@@ -56,16 +56,16 @@ function DiffRow({ line }: { line: DiffLine }) {
   const prefix = line.type === "add" ? "+" : line.type === "del" ? "-" : " ";
   const cls =
     line.type === "add"
-      ? "bg-success/10 text-foreground"
+      ? "bg-success/10 text-primary"
       : line.type === "del"
-        ? "bg-danger/10 text-foreground"
-        : "text-subtle";
+        ? "bg-danger/10 text-primary"
+        : "text-secondary";
   return (
     <div className={`flex whitespace-pre ${cls}`}>
-      <span className="w-8 shrink-0 select-none text-right pr-2 text-subtle">
+      <span className="w-8 shrink-0 select-none text-right pr-2 text-secondary">
         {line.oldLine ?? ""}
       </span>
-      <span className="w-8 shrink-0 select-none text-right pr-2 text-subtle">
+      <span className="w-8 shrink-0 select-none text-right pr-2 text-secondary">
         {line.newLine ?? ""}
       </span>
       <span className="w-4 shrink-0 select-none">{prefix}</span>

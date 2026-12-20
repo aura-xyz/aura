@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WebBrowserPanel } from "./WebBrowserPanel";
 
 const { openUrlMock } = vi.hoisted(() => ({
   openUrlMock: vi.fn(() => Promise.resolve()),
@@ -10,8 +10,18 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: (...args: unknown[]) => openUrlMock(...(args as [])),
 }));
 
-function go(raw: string) {
-  const input = screen.getByLabelText("网址");
+vi.mock("../lib/api", () => ({
+  // 默认挂起：未显式 mock 元信息的用例不应有异步 setState 干扰 fake timers / act
+  fetchPageMeta: vi.fn(() => new Promise(() => {})),
+}));
+
+import { fetchPageMeta } from "../lib/api";
+import { __resetResearchNotes, loadResearchNotes } from "../lib/researchNotes";
+import { WebBrowserPanel } from "./WebBrowserPanel";
+
+function go(raw: string, container?: HTMLElement) {
+  const scope = container ?? document.body;
+  const input = within(scope).getByLabelText("网址");
   fireEvent.change(input, { target: { value: raw } });
   fireEvent.submit(input.closest("form") as HTMLFormElement);
 }
@@ -19,6 +29,8 @@ function go(raw: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
+  localStorage.clear();
+  __resetResearchNotes();
 });
 
 afterEach(() => {
@@ -82,5 +94,111 @@ describe("内置浏览器面板", () => {
     });
 
     expect(screen.queryByText("该站点拒绝嵌入")).toBeNull();
+  });
+
+  it("加载中可停止，工具栏出现停止按钮后回到刷新", () => {
+    render(<WebBrowserPanel />);
+    go("example.com");
+    fireEvent.click(screen.getByRole("button", { name: "停止加载" }));
+    expect(screen.queryByRole("status", { name: "正在加载网页" })).toBeNull();
+    expect(screen.getByRole("button", { name: "刷新" })).toBeInTheDocument();
+  });
+
+  it("元信息返回后自动更新标签标题", async () => {
+    vi.mocked(fetchPageMeta).mockResolvedValueOnce({
+      url: "https://example.com",
+      final_url: "https://example.com",
+      status: 200,
+      title: "Example Domain Title",
+      description: "Demo desc",
+      excerpt: "Body excerpt",
+      content_type: "text/html",
+    });
+    const rename = vi.fn();
+    render(
+      <WebBrowserPanel
+        tab={{
+          id: "t1",
+          kind: "web",
+          contentId: "web:1",
+          title: "新标签页",
+        }}
+        onRenameTab={rename}
+      />,
+    );
+    go("example.com");
+    await waitFor(() =>
+      expect(rename).toHaveBeenCalledWith("t1", "Example Domain Title"),
+    );
+  });
+
+  it("页面操作菜单可附加当前页到对话", async () => {
+    vi.mocked(fetchPageMeta).mockResolvedValueOnce({
+      url: "https://example.com",
+      final_url: "https://example.com",
+      status: 200,
+      title: "Example Title",
+      description: "Demo desc",
+      excerpt: "Body excerpt",
+      content_type: "text/html",
+    });
+    const insert = vi.fn();
+    render(<WebBrowserPanel onInsertInput={insert} />);
+    go("example.com");
+    await waitFor(() => expect(fetchPageMeta).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "页面操作" }));
+    await waitFor(() =>
+      expect(screen.getByRole("menuitem", { name: "附加当前页到对话" })).not.toBeDisabled(),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "附加当前页到对话" }),
+    );
+    expect(insert).toHaveBeenCalledTimes(1);
+    const text = insert.mock.calls[0][0] as string;
+    expect(text).toContain("[Example Title](https://example.com)");
+    expect(text).toContain("> Demo desc");
+  });
+
+  it("主页按钮清空当前页面回到起始态", () => {
+    render(<WebBrowserPanel />);
+    go("example.com");
+    expect(screen.getByTitle("内置浏览器")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "主页" }));
+    expect(screen.queryByTitle("内置浏览器")).toBeNull();
+  });
+
+  it("摘录当前页到网页研究（按会话保存）", async () => {
+    vi.mocked(fetchPageMeta).mockResolvedValueOnce({
+      url: "https://example.com",
+      final_url: "https://example.com",
+      status: 200,
+      title: "Example Title",
+      description: "Demo desc",
+      excerpt: "Body excerpt",
+      content_type: "text/html",
+    });
+    const rename = vi.fn();
+    render(
+      <WebBrowserPanel
+        sessionId="s1"
+        tab={{ id: "t1", kind: "web", contentId: "web:1", title: "新标签页" }}
+        onRenameTab={rename}
+      />,
+    );
+    go("example.com");
+    await waitFor(() =>
+      expect(rename).toHaveBeenCalledWith("t1", "Example Title"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "页面操作" }));
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "摘录到网页研究" }),
+    );
+    const notes = loadResearchNotes("s1");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({
+      title: "Example Title",
+      url: "https://example.com",
+      excerpt: "Demo desc",
+    });
   });
 });

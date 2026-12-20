@@ -59,7 +59,7 @@ describe("ConfirmDialog", () => {
   it("danger=true 时确认按钮显示危险色", () => {
     render(<ConfirmDialog {...defaultProps} danger />);
     const confirmBtn = screen.getByRole("button", { name: "确认" });
-    expect(confirmBtn).toHaveClass("bg-danger");
+    expect(confirmBtn).toHaveClass("bg-danger-bg");
   });
 
   it("自定义取消按钮文案", () => {

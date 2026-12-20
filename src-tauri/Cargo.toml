@@ -1,6 +1,6 @@
 [package]
 name = "aura"
-version = "0.8.1"
+version = "0.9.0"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
@@ -53,6 +53,10 @@ tauri-plugin-window-state = "2"
 tauri-plugin-process = "2"
 # v0.6.1 技能市场：解包注册表里的技能 zip（Tauri 已依赖同版本，无新增下载）
 zip = { version = "4.6.1", default-features = false, features = ["deflate"] }
+# Aura Work 文档解析（v0.9.0 第一阶段）：DOCX 走 zip + quick-xml，XLSX 用 calamine，PDF 用 pdf-extract。
+quick-xml = "0.42"
+calamine = "0.40"
+pdf-extract = "0.12"
 # 技能包完整性校验（清单里带 sha256）
 sha2 = "0.10.9"
 # 更新日志的时间戳（v0.7.2-rc.2）。0.3.55 已在依赖树中（updater 插件带入），

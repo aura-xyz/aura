@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import { FolderOpen, Plus, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import Button from "./ui/Button";
 import {
   addAllowlistPath,
   checkAllowlistPath,
@@ -93,10 +94,10 @@ export default function AllowlistSection() {
   return (
     <div>
       <div className="flex items-start gap-2">
-        <ShieldCheck size={15} className="mt-0.5 shrink-0 text-subtle" />
+        <ShieldCheck size={15} className="mt-0.5 shrink-0 text-secondary" />
         <div className="min-w-0">
-          <h3 className="text-sm font-medium">路径白名单</h3>
-          <p className="mt-1 text-xs leading-relaxed text-subtle">
+          <h3 className="text-base font-semibold text-primary">路径白名单</h3>
+          <p className="mt-1 text-sm leading-relaxed text-secondary">
             授权后，模型可以像在工作区里一样读写这些目录。授权范围之外的文件一律
             访问不到。系统目录与密钥目录永远拒绝授权。
           </p>
@@ -108,29 +109,32 @@ export default function AllowlistSection() {
           {items.map((item) => (
             <li
               key={item.path}
-              className="flex items-center gap-2 rounded-card border border-line bg-surface px-3 py-2"
+              className="flex items-center gap-2 rounded-lg border border-subtle bg-elevated px-3 py-2"
             >
-              <FolderOpen size={13} className="shrink-0 text-subtle" />
+              <FolderOpen size={13} className="shrink-0 text-secondary" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{item.label}</span>
-                <span className="block truncate font-mono text-[11px] text-subtle">
+                <span
+                  className="block truncate font-mono text-xs text-secondary"
+                  title={item.path}
+                >
                   {item.path}
                 </span>
               </span>
               {item.builtin && (
-                <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-subtle">
+                <span className="shrink-0 self-center rounded-full border border-subtle bg-subtle px-2 py-0.5 font-mono text-xs leading-none text-secondary">
                   默认
                 </span>
               )}
               {!item.exists && (
-                <span className="shrink-0 text-[11px] text-danger">目录不存在</span>
+                <span className="shrink-0 text-xs text-danger">目录不存在</span>
               )}
               {!item.builtin && (
                 <button
                   type="button"
                   onClick={() => void remove(item)}
                   aria-label={`移除 ${item.label}`}
-                  className="shrink-0 rounded-md p-1 text-subtle transition-colors hover:bg-bubble hover:text-danger"
+                  className="shrink-0 rounded-md p-1 text-secondary transition-colors hover:bg-bubble hover:text-danger"
                 >
                   <Trash2 size={13} />
                 </button>
@@ -140,14 +144,16 @@ export default function AllowlistSection() {
         </ul>
       )}
 
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="sm"
         onClick={() => void pick()}
         disabled={busy}
-        className="mt-3 rounded-full border border-line px-3 py-1.5 text-xs transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+        className="mt-3"
       >
+        <Plus size={14} aria-hidden />
         {busy ? "选择中…" : "添加目录"}
-      </button>
+      </Button>
 
       {notice && (
         <p
@@ -166,7 +172,15 @@ export default function AllowlistSection() {
       {/* 隐私警告的确认弹窗 */}
       {pending && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6">
-          <div className="w-full max-w-md rounded-card border border-line bg-panel p-5 shadow-xl">
+          {/* v0.8.2：此前用的是 bg-panel，但主题里从未定义这个令牌，
+              弹窗背景透明，底层设置表单的文字直接透上来与弹窗内容重叠。
+              改用与 ConfirmDialog 一致的 bg-surface，保证实心不透光。 */}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="allowlist-confirm-title"
+            className="w-full max-w-md rounded-card border border-line bg-surface p-5 shadow-xl"
+          >
             {/* v0.6.3：警告走 warning 色。此前标题与正文全灰，
                 与普通确认弹窗没有区别，用户看不出这是在拦隐私目录。 */}
             <div className="flex items-start gap-2">
@@ -174,29 +188,27 @@ export default function AllowlistSection() {
                 size={16}
                 className="mt-0.5 shrink-0 text-warning"
               />
-              <h4 className="text-sm font-medium">确认授权这个目录？</h4>
+              <h4 id="allowlist-confirm-title" className="text-sm font-medium">
+                确认授权这个目录？
+              </h4>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-subtle">
+            <p className="mt-2 text-xs leading-relaxed text-secondary">
               {pending.reason}
             </p>
-            <p className="mt-2 break-all font-mono text-[11px] text-subtle">
+            <p className="mt-2 break-all font-mono text-xs text-secondary">
               {pending.path}
             </p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPending(null)}
-                className="rounded-full border border-line px-3 py-1.5 text-xs transition-colors hover:border-brand"
-              >
+              <Button variant="secondary" size="sm" onClick={() => setPending(null)}>
                 取消
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => void commit(pending.path, true)}
-                className="rounded-full bg-brand px-3 py-1.5 text-xs text-white transition-colors hover:bg-brand-strong"
               >
                 仍然添加
-              </button>
+              </Button>
             </div>
           </div>
         </div>

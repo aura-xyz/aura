@@ -6,15 +6,27 @@ import {
   useState,
   type ChangeEvent,
   type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { ArrowUp, Pencil, Plus, Square, X } from "lucide-react";
+import { ArrowUp, FileText, FolderOpen, LoaderCircle, Pencil, Plus, Square, X } from "lucide-react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { LexicalEditor } from "lexical";
 import type { ImageRef, ModelInfo, SkillView } from "../lib/api";
+import type { AppMode } from "../lib/appMode";
 import type { Mode } from "../lib/mode";
 import { assetUrl } from "../lib/assetUrl";
 import { fileKindOf } from "../lib/fileIcon";
 import { loadInputDraft, saveInputDraft } from "../lib/draft";
+import {
+  DOC_PICKER_EXTENSIONS,
+  docKindLabel,
+  formatDocSize,
+  formatDocumentContext,
+  hasReadyDoc,
+  isDocPath,
+  type DocAttachment,
+} from "../lib/docAttachments";
 import { fileItems, findTrigger, type MentionItem, type MentionTrigger } from "../lib/mentions";
 import {
   getSessionGoal,
@@ -40,6 +52,7 @@ import { downloadSessionZip } from "../lib/exportSession";
 import { CONTENT_WIDTH } from "../lib/layout";
 import { loadFrecency, rankByFrecency, recordUse } from "../lib/frecency";
 import { notify } from "../lib/notices";
+import { formatFileAttachment } from "../lib/workbenchComposer";
 import { useMarkdownLive } from "../hooks/useMarkdownLive";
 import { useShortcuts } from "../hooks/useShortcuts";
 import { onFocusInput } from "../lib/focusInput";
@@ -113,6 +126,10 @@ interface Props {
    */
   onSubmit?: (text: string, images?: ImageRef[]) => void;
   /**
+   * 是否显示底部状态行（统计/用量/快捷键）。空状态首页隐藏，进入对话后再显示。
+   */
+  showStatus?: boolean;
+  /**
    * 布局变体：`bottom`（默认）贴在对话区底部 / `inline` 嵌在开始界面里。
    */
   variant?: "bottom" | "inline";
@@ -122,6 +139,16 @@ interface Props {
    * 生产环境不传、由设置页的开关决定。
    */
   markdownLive?: boolean;
+  /** 应用模式（v0.9.0）：Work 隐藏模式分段、`+` 改为添加文档。默认 Code 保持旧行为。 */
+  appMode?: AppMode;
+  /** Work 文档附件草稿（由 store 管理解析状态） */
+  docAttachments?: DocAttachment[];
+  /** 选择了本地文档（文件选择器/拖入）后交给 store 解析 */
+  onAddDocuments?: (paths: string[]) => void;
+  /** 移除一个文档附件 */
+  onRemoveDocument?: (id: string) => void;
+  /** 发送后清空文档附件 */
+  onClearDocuments?: () => void;
 }
 
 type CommandView = CommandId | "root";
@@ -200,7 +227,14 @@ export default function InputArea({
   onSubmit,
   variant = "bottom",
   markdownLive: markdownLiveProp,
+  showStatus = true,
+  appMode = "code",
+  docAttachments = [],
+  onAddDocuments,
+  onRemoveDocument,
+  onClearDocuments,
 }: Props) {
+  const isWork = appMode === "work";
   const [value, setValueState] = useState(() => loadInputDraft(sessionId));
   const valueRef = useRef(value);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -243,6 +277,9 @@ export default function InputArea({
   // ── / 命令面板 ───────────────────────────────────────────────────
   const [cmd, setCmd] = useState<CommandState | null>(null);
   const [cmdIndex, setCmdIndex] = useState(0);
+  /** plus 打开命令面板时的原始草稿：之后输入的文字只作为过滤词，执行/关闭时恢复 */
+  const plusBaseRef = useRef("");
+  const plusBtnRef = useRef<HTMLButtonElement>(null);
   const [skills, setSkills] = useState<SkillView[]>([]);
   const [goal, setGoal] = useState("");
   const goalRef = useRef("");
@@ -359,11 +396,16 @@ export default function InputArea({
   const activeItems = useMemo<CommandItem[]>(() => {
     if (!cmd) return [];
     switch (cmd.view) {
-      case "root":
-        return [
+      case "root": {
+        const items = [
           ...rootCommandItems(cmd.query),
           ...mcpPromptCommandItems(mcpPrompts, cmd.query),
         ];
+        // Work 只保留办公通用命令：模式切换/技能加载在 Work 不可用
+        return isWork
+          ? items.filter((it) => it.id !== "mode" && it.id !== "skill")
+          : items;
+      }
       case "skill": {
         const items = skillCommandItems(skills, cmd.query);
         // 与全局面板同一套「最近使用」排序，位置不算搜索时由它决定
@@ -380,7 +422,7 @@ export default function InputArea({
       case "goal":
         return [];
     }
-  }, [cmd, skills, models, selectedModel, mode, mcpPrompts]);
+  }, [cmd, skills, models, selectedModel, mode, mcpPrompts, isWork]);
 
   function closeMentions() {
     setTrigger(null);
@@ -430,7 +472,10 @@ export default function InputArea({
     const dismissed = dismissedRef.current === line;
     if (slash && !dismissed) {
       const res = resolveSlashQuery(slash.query);
-      if (res.command || res.matches.length > 0) {
+      // Work 无模式分段且不加载技能：`/mode`、`/skill` 不弹二级面板
+      const blocked =
+        isWork && (res.command === "mode" || res.command === "skill");
+      if (!blocked && (res.command || res.matches.length > 0)) {
         setCmd({
           view: res.command ?? "root",
           source: "slash",
@@ -441,6 +486,16 @@ export default function InputArea({
         setCmdIndex(0);
         return;
       }
+    }
+    // 加号打开的面板：焦点留在输入框，继续输入只作过滤词，不关面板
+    if (cmd?.source === "plus") {
+      const base = plusBaseRef.current;
+      const filter = line.startsWith(base) ? line.slice(base.length) : line;
+      setCmd((c) =>
+        c && c.source === "plus" ? { ...c, query: filter.trim() } : c,
+      );
+      setCmdIndex(0);
+      return;
     }
     closeCommand();
   }
@@ -510,22 +565,47 @@ export default function InputArea({
   function submit() {
     const text = valueRef.current.trim();
     if (busy) return;
+    const docs = docAttachments;
+    const parsingDoc = docs.some((d) => d.status === "parsing");
+    if (parsingDoc) return;
+    const hasDocs = hasReadyDoc(docs);
     // 没内容也没附件就发不出去；没定工作区同样不行。
-    if (!text && attachments.length === 0) return;
+    if (!text && !hasDocs && attachments.length === 0) return;
     if (!workspace) return;
+    // 文档附件把解析出的正文/表格拼进消息正文（Work 办公闭环）
+    const finalText = docs.length > 0 ? formatDocumentContext(docs, text) : text;
     const imgs: ImageRef[] = attachments.map(({ id: _id, ...rest }) => rest);
     // 无附件时保持单参数调用（历史行为，测试与既有调用方都按这个签名断言）。
     if (onSubmit) {
-      if (imgs.length) onSubmit(text, imgs);
-      else onSubmit(text);
+      if (imgs.length) onSubmit(finalText, imgs);
+      else onSubmit(finalText);
     } else if (imgs.length) {
-      onSend(text, imgs);
+      onSend(finalText, imgs);
     } else {
-      onSend(text);
+      onSend(finalText);
     }
     applyText("");
     saveInputDraft(sessionId, "");
     setAttachments([]);
+    if (docs.length > 0) onClearDocuments?.();
+  }
+
+  /** Work：`+` 打开文件选择器（txt/md/docx/xlsx/pdf），交给 store 解析为附件。 */
+  async function pickDocuments() {
+    try {
+      const picked = await openDialog({
+        multiple: true,
+        title: "添加文档",
+        filters: [{ name: "文档", extensions: DOC_PICKER_EXTENSIONS }],
+      });
+      const paths = (Array.isArray(picked) ? picked : picked ? [picked] : []).filter(
+        (p): p is string => typeof p === "string" && isDocPath(p),
+      );
+      if (paths.length > 0) onAddDocuments?.(paths);
+    } catch (e) {
+      notify("error", `选择文档失败：${String(e)}`);
+    }
+    focusInput();
   }
 
   /** 粘贴图片：从剪贴板取出图片文件，生成缩略图 chip（无真实路径，用 blob URL）。 */
@@ -544,6 +624,34 @@ export default function InputArea({
       url: URL.createObjectURL(f),
     }));
     setAttachments((prev) => [...prev, ...added]);
+  }
+
+  /**
+   * 文件面板条目拖进输入框：读取 application/x-aura-path（或 text/plain 的 @路径），
+   * 转成 `@/相对路径` 引用追加到输入框。只接受以 `/` 开头的面板相对路径，
+   * 其余文本拖放维持浏览器默认行为。
+   */
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    const types = e.dataTransfer?.types;
+    if (!types) return;
+    if (types.includes("application/x-aura-path") || types.includes("text/plain")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    const auraPath = dt.getData("application/x-aura-path").trim();
+    const plain = dt.getData("text/plain").trim().replace(/^@/, "");
+    const raw = auraPath || plain;
+    if (!raw || raw.includes("\n") || !raw.startsWith("/")) return;
+    e.preventDefault();
+    const attachment = formatFileAttachment([raw]);
+    const cur = valueRef.current;
+    applyText(cur.trim() ? `${cur} ${attachment}` : attachment);
+    focusInput();
   }
 
   /** 选中面板条目后的收尾：清掉触发词（plus 来源则按需插入文本）。 */
@@ -602,9 +710,24 @@ export default function InputArea({
     }
   }
 
+  function clearPlusFilter() {
+    if (cmd?.source !== "plus") return;
+    const base = plusBaseRef.current;
+    if (valueRef.current === base) return;
+    setValue(base);
+    if (editorRef.current) setEditorMarkdown(editorRef.current, base);
+  }
+
+  function focusInput() {
+    if (editorRef.current) editorRef.current.focus();
+    else textareaRef.current?.focus();
+  }
+
   function pickCommand(item: CommandItem) {
     const c = cmd;
     if (!c) return;
+    // 加号面板里输入的是过滤词，执行任意命令前先恢复原草稿，不把过滤词留在输入框
+    if (c.source === "plus") clearPlusFilter();
     // MCP 提示词不是内置 slash 命令，必须在 id → CommandId 转换之前拦下。
     if (item.id.startsWith("mcp-prompt:")) {
       const p = mcpPrompts.find((x) => mcpPromptCommandId(x) === item.id);
@@ -658,14 +781,25 @@ export default function InputArea({
   }
 
   function openPlusMenu() {
+    // 再点一次触发按钮 = 收起（与点击空白处一致，过滤词回溯为原草稿）
+    if (cmd?.source === "plus") {
+      clearPlusFilter();
+      closeCommand();
+      focusInput();
+      return;
+    }
     closeMentions();
     dismissedRef.current = null;
+    plusBaseRef.current = valueRef.current;
     setCmd({ view: "root", source: "plus", query: "", start: -1, end: -1 });
     setCmdIndex(0);
+    // 打开后焦点留在输入框，继续输入即可过滤命令
+    focusInput();
   }
 
   function dismiss() {
     dismissedRef.current = lastSnapshotRef.current.line;
+    clearPlusFilter();
     closeCommand();
     closeMentions();
   }
@@ -774,12 +908,40 @@ export default function InputArea({
       }
     : undefined;
 
-  const placeholder =
-    mode === "plan"
+  const placeholder = isWork
+    ? "拖入文档或输入办公任务..."
+    : mode === "plan"
       ? "描述你想做的事，先让 Aura 给出计划…"
       : mode === "build"
         ? "描述要执行的任务…"
         : "输入消息…";
+
+  // 底座条的工作区只显示目录名（完整路径放 title/点击选择里）
+  const workspaceName = workspace
+    ? (workspace.split(/[\\/]/).filter(Boolean).pop() ?? workspace)
+    : "";
+
+  // v0.9.0：命令面板全局点击外部立即收起（面板与触发按钮内除外；
+  // 输入框本身也算触发器——焦点留在输入框继续打字过滤）。
+  useEffect(() => {
+    if (!cmd) return;
+    function onPointerDown(e: PointerEvent) {
+      const t = e.target as Node | null;
+      if (!t) return;
+      const panel = document.getElementById(COMMAND_LISTBOX_ID);
+      if (panel?.contains(t)) return;
+      if (plusBtnRef.current?.contains(t)) return;
+      if (textareaRef.current?.contains(t)) return;
+      const root = editorRef.current?.getRootElement?.();
+      if (root?.contains(t)) return;
+      clearPlusFilter();
+      closeCommand();
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [cmd]);
 
   return (
     <div className={variant === "inline" ? "w-full" : "px-6 pb-5 pt-3"}>
@@ -794,14 +956,14 @@ export default function InputArea({
               <button
                 type="button"
                 onClick={onCancelEdit}
-                className="rounded-md border border-line px-2 py-0.5 text-[11px] text-subtle transition-colors hover:border-brand hover:text-brand"
+                className="rounded-md border border-line px-2 py-0.5 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
               >
                 取消
               </button>
             )
           }
         >
-          <span className="text-foreground">正在编辑之前的消息，发送后将替换它</span>
+          <span className="text-primary">正在编辑之前的消息，发送后将替换它</span>
         </AlertBar>
       )}
       <GoalBar
@@ -865,6 +1027,70 @@ export default function InputArea({
           onCancel={() => setPromptDialog(null)}
         />
       )}
+      {/* Work 文档附件条：解析中 / 已解析（类型·大小 / 截断）/ 失败 与移除 */}
+      {docAttachments.length > 0 && (
+        <div
+          aria-label="文档附件"
+          className={`mx-auto mb-2 flex flex-wrap gap-2 ${CONTENT_WIDTH}`}
+        >
+          {docAttachments.map((a) => {
+            const failed = a.status === "error";
+            return (
+              <div
+                key={a.id}
+                title={failed ? a.error : a.path}
+                className={`flex max-w-full items-center gap-2 rounded-tag border px-2 py-1.5 ${
+                  failed
+                    ? "border-danger-border bg-danger-bg"
+                    : "border-subtle bg-elevated"
+                }`}
+              >
+                {a.status === "parsing" ? (
+                  <LoaderCircle
+                    size={14}
+                    aria-hidden
+                    className="shrink-0 animate-spin text-secondary"
+                  />
+                ) : (
+                  <FileText
+                    size={14}
+                    aria-hidden
+                    className={`shrink-0 ${failed ? "text-danger" : "text-primary-500"}`}
+                  />
+                )}
+                <span
+                  className="max-w-[12rem] truncate text-xs text-primary"
+                  title={a.name}
+                >
+                  {a.name}
+                </span>
+                <span
+                  className={`max-w-[14rem] shrink-0 truncate text-xs ${
+                    failed ? "text-danger" : "text-tertiary"
+                  }`}
+                  title={failed ? a.error : undefined}
+                >
+                  {a.status === "parsing"
+                    ? "解析中…"
+                    : failed
+                      ? "解析失败"
+                      : `${docKindLabel(a.kind)}${
+                          a.size !== undefined ? ` · ${formatDocSize(a.size)}` : ""
+                        }${a.truncated ? " · 已截断" : ""}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveDocument?.(a.id)}
+                  aria-label={`移除文档 ${a.name}`}
+                  className="shrink-0 rounded p-0.5 text-secondary transition-colors hover:bg-bubble hover:text-danger"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {/* 图片附件 chip：粘贴 / 拖放图片后出现在输入框上方 */}
       {attachments.length > 0 && (
         <div className={`mx-auto mb-2 flex flex-wrap gap-2 ${CONTENT_WIDTH}`}>
@@ -878,14 +1104,14 @@ export default function InputArea({
                 alt={a.name}
                 className="h-9 w-9 shrink-0 rounded object-cover"
               />
-              <span className="max-w-[10rem] truncate text-[11px] text-foreground" title={a.name}>
+              <span className="max-w-[10rem] truncate text-xs text-primary" title={a.name}>
                 {a.name}
               </span>
               <button
                 type="button"
                 onClick={() => setAttachments((p) => p.filter((x) => x.id !== a.id))}
                 aria-label="移除附件"
-                className="shrink-0 rounded p-0.5 text-subtle transition-colors hover:bg-bubble hover:text-danger"
+                className="shrink-0 rounded p-0.5 text-secondary transition-colors hover:bg-bubble hover:text-danger"
               >
                 <X size={12} />
               </button>
@@ -893,59 +1119,65 @@ export default function InputArea({
           ))}
         </div>
       )}
-      {/* 不给卡片加 focus-within 描边：整块亮蓝边是网页表单的观感。 */}
+      {/* 叠层复合容器（WorkBuddy 方案）：
+          外层统一 16px 圆角/边框/阴影；内层主白卡自带圆角并覆盖灰底座上沿 6px，
+          灰底座 bg-subtle 高 44px（露出 38px），被主卡底部覆盖形成柔和叠层。 */}
       <div
         onPaste={handlePaste}
-        className={`mx-auto flex ${CONTENT_WIDTH} flex-col rounded-card border border-line bg-surface px-4 py-3 shadow-xs transition-[border-color,box-shadow] duration-200 focus-within:border-brand/30 focus-within:shadow-sm`}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+        className={`relative mx-auto ${CONTENT_WIDTH} overflow-hidden rounded-card border border-default bg-subtle shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500/45 focus-within:ring-2 focus-within:ring-primary-500/[0.08]`}
       >
-        {markdownLive ? (
-          <MarkdownEditor
-            initialValue={value}
-            editorRef={editorRef}
-            onChange={handleSnapshot}
-            onKeyDown={handleKeyDown}
-            placeholder={placeholder}
-            listboxA11y={listboxA11y}
-          />
-        ) : (
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={value}
-            onChange={handleTextareaChange}
-            onKeyDown={handleKeyDown}
-            placeholder={placeholder}
-            aria-label="消息输入框"
-            aria-haspopup={activeListbox ? "listbox" : undefined}
-            aria-expanded={activeListbox ? true : undefined}
-            aria-controls={activeListbox}
-            aria-activedescendant={listboxA11y?.activeId}
-            aria-autocomplete={activeListbox ? "list" : undefined}
-            className="max-h-[33vh] min-h-12 w-full resize-none overflow-y-auto bg-transparent py-0.5 text-[15px] leading-6 outline-none placeholder:text-subtle"
-          />
-        )}
-        {/* 工具行。flex-wrap：窄屏时右侧控件折行而不是被挤掉。 */}
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+        <div className={`relative z-10 w-full ${CONTENT_WIDTH} rounded-card border-b border-subtle bg-elevated`}>
+        <div className="px-4 pb-2 pt-3.5">
+          {markdownLive ? (
+            <MarkdownEditor
+              initialValue={value}
+              editorRef={editorRef}
+              onChange={handleSnapshot}
+              onKeyDown={handleKeyDown}
+              placeholder={placeholder}
+              listboxA11y={listboxA11y}
+            />
+          ) : (
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={value}
+              onChange={handleTextareaChange}
+              onKeyDown={handleKeyDown}
+              placeholder={placeholder}
+              aria-label="消息输入框"
+              aria-haspopup={activeListbox ? "listbox" : undefined}
+              aria-expanded={activeListbox ? true : undefined}
+              aria-controls={activeListbox}
+              aria-activedescendant={listboxA11y?.activeId}
+              aria-autocomplete={activeListbox ? "list" : undefined}
+              spellCheck={false}
+              autoCorrect="off"
+              autoComplete="off"
+              className="max-h-[33vh] min-h-19 w-full resize-none overflow-y-auto bg-transparent text-md leading-[1.65] outline-none placeholder:text-tertiary"
+            />
+          )}
+        </div>
+        {/* 主卡核心操作栏（8px 10px）：左侧 + 与模式分段；右侧模型胶囊与发送。
+            flex-wrap：窄屏时右侧控件折行而不是被挤掉。 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
           <div className="flex items-center gap-2">
-            {/* 加号：与输入 `/` 打开同一个命令面板 */}
+            {/* 加号：Code 打开 `/` 命令面板；Work 打开文档选择器（添加文档） */}
             <button
+              ref={plusBtnRef}
               type="button"
-              onClick={openPlusMenu}
-              aria-label="插入命令"
-              title="插入命令"
-              className="rounded-full border border-line p-1.5 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+              onClick={isWork ? () => void pickDocuments() : openPlusMenu}
+              aria-label={isWork ? "添加文档" : "插入命令"}
+              title={isWork ? "添加文档（txt / md / docx / xlsx / pdf）" : "插入命令"}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-subtle bg-elevated text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
             >
               <Plus size={14} aria-hidden />
             </button>
-            <ModeTabs mode={mode} onChange={onModeChange} />
+            {!isWork && <ModeTabs mode={mode} onChange={onModeChange} />}
           </div>
           <div className="flex min-w-0 items-center gap-3">
-            {!workspaceLocked && (
-              <WorkspaceSelect
-                workspace={workspace}
-                onChange={onWorkspaceChange}
-              />
-            )}
             <ModelSelect
               models={models}
               selectedModel={selectedModel}
@@ -956,7 +1188,7 @@ export default function InputArea({
                 type="button"
                 onClick={onStop}
                 aria-label="停止生成"
-                className="rounded-full border border-line p-2 text-subtle transition-colors hover:bg-bubble hover:text-foreground"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-subtle bg-elevated text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary"
               >
                 <Square size={14} />
               </button>
@@ -964,33 +1196,75 @@ export default function InputArea({
               <button
                 type="button"
                 onClick={submit}
-                disabled={(!value.trim() && attachments.length === 0) || !workspace}
+                disabled={
+                  (!value.trim() &&
+                    attachments.length === 0 &&
+                    !hasReadyDoc(docAttachments)) ||
+                  !workspace ||
+                  docAttachments.some((d) => d.status === "parsing")
+                }
                 aria-label={workspace ? "发送" : "请先选择工作区"}
-                className="rounded-full bg-brand p-2 text-white transition-colors enabled:hover:bg-brand-strong disabled:opacity-30"
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
+                  workspace &&
+                  !docAttachments.some((d) => d.status === "parsing") &&
+                  (value.trim().length > 0 ||
+                    attachments.length > 0 ||
+                    hasReadyDoc(docAttachments))
+                    ? "bg-primary-500 text-inverse hover:bg-primary-600"
+                    : "bg-muted text-tertiary"
+                }`}
               >
                 <ArrowUp size={14} />
               </button>
             )}
           </div>
         </div>
-      </div>
-      {/* 统计行固定两段：左侧数据、右侧提示。此前按「有没有输入」插入第三个
-          子元素，justify-between 会把两侧一起推着左右跳。 */}
-      <div className={`mx-auto mt-2 flex ${CONTENT_WIDTH} items-center justify-between gap-3`}>
-        <div className="flex min-w-0 items-center gap-3">
-          <StatsPills />
-          <TurnUsagePanel />
-          <ContextWaterBar
-            contextLimit={
-              models.find((m) => m.key === selectedModel)?.context_limit ??
-              models.find((m) => m.id === selectedModel)?.context_limit
-            }
-          />
         </div>
-        <p className="shrink-0 text-xs text-subtle">
-          Enter 发送 · Shift+Enter 换行 · {bindings.cycleMode} 切模式
-        </p>
+        {/* 灰底座条：仅放上下文（工作区 / 目录）。-mt-1.5（6px）让上沿被主白卡
+            底部盖住；h-11 露出的可见高度约 38px；内容按 pt-1.5 在可见区域内居中。
+            工作区锁定后保留静态名称，不提供切换入口。 */}
+        <div className="relative -mt-1.5 flex h-11 items-center gap-2 rounded-card bg-subtle px-2.5 pt-1.5">
+          {!workspaceLocked ? (
+            <WorkspaceSelect
+              workspace={workspace}
+              onChange={onWorkspaceChange}
+            />
+          ) : workspaceName ? (
+            <span
+              className="flex min-w-0 items-center gap-1.5 px-1.5 py-0.5 text-sm text-secondary"
+              title={workspace}
+            >
+              <FolderOpen size={14} className="shrink-0" aria-hidden />
+              <span className="max-w-28 truncate">{workspaceName}</span>
+            </span>
+          ) : null}
+        </div>
       </div>
+      {/* 状态/快捷键行：仅进入对话后显示（空状态隐藏统计行）。
+          快捷键收敛为发送/换行，切模式提示放 title tooltip。 */}
+      {showStatus && (
+        <div className={`mx-auto mt-2.5 flex ${CONTENT_WIDTH} items-center justify-between gap-3`}>
+          <div className="flex min-w-0 items-center gap-2 text-tertiary">
+            <StatsPills />
+            <span aria-hidden="true" className="text-xs opacity-50">
+              ·
+            </span>
+            <TurnUsagePanel />
+            <ContextWaterBar
+              contextLimit={
+                models.find((m) => m.key === selectedModel)?.context_limit ??
+                models.find((m) => m.id === selectedModel)?.context_limit
+              }
+            />
+          </div>
+          <p
+            className="shrink-0 text-xs font-normal text-tertiary"
+            title={`切模式：${bindings.cycleMode}`}
+          >
+            Enter 发送 · Shift+Enter 换行
+          </p>
+        </div>
+      )}
     </div>
   );
 }

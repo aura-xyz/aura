@@ -13,8 +13,28 @@
 export type MenuItem = {
   label: string;
   danger?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 };
+
+/** 输入框 / 可编辑区域的原生替代菜单：剪切、复制、粘贴、全选。 */
+export function editableMenuItems(handlers: {
+  onCut: () => void;
+  onCopy: () => void;
+  onPaste: () => void;
+  onSelectAll: () => void;
+  canCut?: boolean;
+  canCopy?: boolean;
+}): MenuItem[] {
+  const canCut = handlers.canCut ?? true;
+  const canCopy = handlers.canCopy ?? true;
+  return [
+    { label: "剪切", disabled: !canCut, onClick: handlers.onCut },
+    { label: "复制", disabled: !canCopy, onClick: handlers.onCopy },
+    { label: "粘贴", onClick: handlers.onPaste },
+    { label: "全选", onClick: handlers.onSelectAll },
+  ];
+}
 
 /** 消息气泡右键可提供的条目。 */
 export function messageMenuItems(handlers: {
@@ -51,4 +71,36 @@ export function findMessageTarget(el: Element | null): HTMLElement | null {
 /** 右键目标是否落在代码块内。 */
 export function findCodeBlockTarget(el: Element | null): HTMLElement | null {
   return (el?.closest("[data-ctx-codeblock]") as HTMLElement | null) ?? null;
+}
+
+/**
+ * 右键目标是否是可编辑控件（文本输入框、文本域、Lexical 编辑器等）。
+ * 只收文本类控件：checkbox / radio / range 之类不该弹出剪切粘贴菜单。
+ */
+export function findEditableTarget(
+  el: Element | null,
+): HTMLInputElement | HTMLTextAreaElement | HTMLElement | null {
+  if (!el) return null;
+  const node = el.closest(
+    "input, textarea, [contenteditable='true'], [contenteditable='']",
+  );
+  if (!node) return null;
+  if (node instanceof HTMLInputElement) {
+    const nonText = new Set([
+      "checkbox",
+      "radio",
+      "range",
+      "button",
+      "submit",
+      "reset",
+      "file",
+      "color",
+      "image",
+    ]);
+    if (nonText.has(node.type)) return null;
+    return node;
+  }
+  if (node instanceof HTMLTextAreaElement) return node;
+  if (node instanceof HTMLElement) return node;
+  return null;
 }

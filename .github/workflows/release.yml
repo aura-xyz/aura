@@ -1,0 +1,117 @@
+name: Linux Build
+
+# 仅在线构建 Linux 产物并上传 Actions artifact。
+# 不创建/上传/发布 GitHub Release；Windows 安装包由本地带签名构建后手工发布。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要构建的 tag（如 v0.9.0）'
+        required: true
+
+concurrency:
+  group: linux-build-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          [[ "$TAG" == v* ]] || { echo "::error::tag 必须以 v 开头：$TAG"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
+
+      - name: Linux 依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsecret-1-dev libnotify-dev patchelf
+
+      # tag 与三处版本号不一致必须立刻失败：否则签名 trusted comment 里是旧
+      # 版本、latest.json 写新版本，updater 的自检或客户端会静默判「无更新」。
+      - name: 版本闸门
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="${{ needs.plan.outputs.version }}"
+          PJ="$(node -p "require('./package.json').version")"
+          TC="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          CG="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n1)"
+          echo "tag=$V package=$PJ tauri=$TC cargo=$CG"
+          [[ "$PJ" == "$V" && "$TC" == "$V" && "$CG" == "$V" ]] || {
+            echo "::error::版本号与 tag 不一致，先提交升版 commit 再打 tag"; exit 1; }
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          key: x86_64-unknown-linux-gnu
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建 Linux 产物（带签名）
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm tauri build --target x86_64-unknown-linux-gnu --bundles deb,appimage
+
+      # 产物改名对齐 dev.md / make-latest-json.ps1：
+      # aura_<ver>_amd64.AppImage + .sig 与 aura_<ver>_amd64.deb。
+      - name: 重命名 Linux 产物
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ needs.plan.outputs.version }}"
+          B="src-tauri/target/x86_64-unknown-linux-gnu/release/bundle"
+          shopt -s nullglob
+          app=("$B"/appimage/*.AppImage)
+          deb=("$B"/deb/*.deb)
+          [[ ${#app[@]} -eq 1 ]] || { echo "::error::AppImage 产物数量异常：${#app[@]}"; exit 1; }
+          [[ ${#deb[@]} -eq 1 ]] || { echo "::error::deb 产物数量异常：${#deb[@]}"; exit 1; }
+          mv "${app[0]}" "$B/appimage/aura_${VER}_amd64.AppImage"
+          [[ -f "${app[0]}.sig" ]] && mv "${app[0]}.sig" "$B/appimage/aura_${VER}_amd64.AppImage.sig"
+          mv "${deb[0]}" "$B/deb/aura_${VER}_amd64.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-linux-x86_64
+          path: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle
+          if-no-files-found: error
+          retention-days: 7

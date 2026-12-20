@@ -74,10 +74,10 @@ function ApprovalItem({ request }: { request: ApprovalRequest }) {
       <header className="flex items-start gap-2 border-b border-line px-3 py-2">
         <ShieldAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium text-foreground">
+          <p className="text-sm font-medium text-primary">
             需要确认：{request.reason}
           </p>
-          <p className="mt-0.5 text-[11px] text-subtle">
+          <p className="mt-0.5 text-xs text-secondary">
             规则 {request.ruleId} · {seconds} 秒内未确认将自动取消
           </p>
         </div>
@@ -87,9 +87,9 @@ function ApprovalItem({ request }: { request: ApprovalRequest }) {
         <TerminalSquare
           size={13}
           aria-hidden
-          className="mt-1 shrink-0 text-subtle"
+          className="mt-1 shrink-0 text-secondary"
         />
-        <pre className="max-h-32 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-tag bg-bubble px-2 py-1.5 font-mono text-[12px] text-foreground">
+        <pre className="max-h-32 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-tag bg-bubble px-2 py-1.5 font-mono text-sm text-primary">
           {request.command}
         </pre>
       </div>
@@ -99,7 +99,7 @@ function ApprovalItem({ request }: { request: ApprovalRequest }) {
           type="button"
           disabled={busy}
           onClick={() => void decide(false)}
-          className="rounded-tag px-2.5 py-1 text-[12px] text-subtle transition-colors enabled:hover:bg-bubble enabled:hover:text-foreground disabled:opacity-50"
+          className="rounded-tag px-2.5 py-1 text-sm text-secondary transition-colors enabled:hover:bg-bubble enabled:hover:text-primary disabled:opacity-50"
         >
           拒绝
         </button>
@@ -108,7 +108,7 @@ function ApprovalItem({ request }: { request: ApprovalRequest }) {
           disabled={busy}
           onClick={() => void decide(true, true)}
           title="本会话内不再询问同一条规则"
-          className="rounded-tag px-2.5 py-1 text-[12px] text-foreground transition-colors enabled:hover:bg-bubble disabled:opacity-50"
+          className="rounded-tag px-2.5 py-1 text-sm text-primary transition-colors enabled:hover:bg-bubble disabled:opacity-50"
         >
           允许并记住
         </button>
@@ -116,7 +116,7 @@ function ApprovalItem({ request }: { request: ApprovalRequest }) {
           type="button"
           disabled={busy}
           onClick={() => void decide(true)}
-          className="rounded-tag bg-brand px-2.5 py-1 text-[12px] font-medium text-white transition-opacity enabled:hover:opacity-90 disabled:opacity-50"
+          className="rounded-tag bg-brand px-2.5 py-1 text-sm font-medium text-white transition-opacity enabled:hover:opacity-90 disabled:opacity-50"
         >
           允许
         </button>

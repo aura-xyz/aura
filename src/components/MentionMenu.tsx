@@ -36,7 +36,7 @@ export default function MentionMenu({
       label={kind === "file" ? "文件引用" : "技能调用"}
       maxHeight="max-h-64"
       header={
-        <div className="flex items-center gap-1.5 px-3 py-1 text-[11px] text-subtle">
+        <div className="flex items-center gap-1.5 px-3 py-1 text-xs text-secondary">
         {kind === "file" ? (
           <FileCode2 size={12} className="shrink-0" />
         ) : (
@@ -64,11 +64,11 @@ export default function MentionMenu({
           }`}
         >
           <span className="flex shrink-0 items-center gap-1 text-sm">
-            {item.isDir && <Folder size={12} className="text-subtle" />}
+            {item.isDir && <Folder size={12} className="text-secondary" />}
             {item.label}
           </span>
           {item.detail && (
-            <span className="min-w-0 flex-1 truncate text-[11px] text-subtle">
+            <span className="min-w-0 flex-1 truncate text-xs text-secondary">
               {item.detail}
             </span>
           )}

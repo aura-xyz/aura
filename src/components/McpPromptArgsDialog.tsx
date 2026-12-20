@@ -54,11 +54,11 @@ export default function McpPromptArgsDialog({
       >
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="text-sm font-semibold text-primary">
               {prompt.server_name} / {prompt.name}
             </h2>
             {prompt.description && (
-              <p className="mt-1 text-[11px] leading-relaxed text-subtle">
+              <p className="mt-1 text-xs leading-relaxed text-secondary">
                 {prompt.description}
               </p>
             )}
@@ -67,7 +67,7 @@ export default function McpPromptArgsDialog({
             type="button"
             onClick={onCancel}
             aria-label="取消插入提示词"
-            className="shrink-0 rounded p-1 text-subtle hover:text-foreground"
+            className="shrink-0 rounded p-1 text-secondary hover:text-primary"
           >
             <X size={14} />
           </button>
@@ -76,12 +76,12 @@ export default function McpPromptArgsDialog({
         <div className="mt-4 flex flex-col gap-3">
           {prompt.arguments.map((a) => (
             <label key={a.name} className="block">
-              <span className="text-[11px] font-medium text-foreground">
+              <span className="text-xs font-medium text-primary">
                 {a.name}
                 {a.required && <span className="ml-0.5 text-danger">*</span>}
               </span>
               {a.description && (
-                <span className="ml-1.5 text-[10px] text-subtle">{a.description}</span>
+                <span className="ml-1.5 text-xs text-secondary">{a.description}</span>
               )}
               <input
                 value={values[a.name] ?? ""}
@@ -92,14 +92,14 @@ export default function McpPromptArgsDialog({
                   if (e.key === "Enter") submit();
                 }}
                 aria-label={a.name}
-                className="mt-1 w-full rounded-tag border border-line bg-surface-sunken px-2 py-1.5 text-xs text-foreground outline-none focus:border-brand"
+                className="mt-1 w-full rounded-tag border border-line bg-surface-sunken px-2 py-1.5 text-xs text-primary outline-none focus:border-primary-500/45"
               />
             </label>
           ))}
         </div>
 
         {missing.length > 0 && (
-          <p className="mt-2 text-[10px] text-subtle">
+          <p className="mt-2 text-xs text-secondary">
             必填：{missing.join("、")}
           </p>
         )}
@@ -108,7 +108,7 @@ export default function McpPromptArgsDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-tag border border-line px-3 py-1.5 text-xs text-subtle hover:text-foreground"
+            className="rounded-tag border border-line px-3 py-1.5 text-xs text-secondary hover:text-primary"
           >
             取消
           </button>

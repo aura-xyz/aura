@@ -8,7 +8,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex as AsyncMutex;
 
-use crate::agent::mode::Mode;
+use crate::agent::mode::{AppMode, Mode};
 use crate::agent::runner::{run_turn, TurnContext};
 use crate::agent::todo;
 use crate::agent::Todo;
@@ -154,6 +154,7 @@ pub async fn send_message(
     session_id: String,
     message: String,
     mode: Option<String>,
+    app_mode: Option<String>,
 ) -> Result<(), String> {
     let message = message.trim();
     if message.is_empty() {
@@ -162,8 +163,14 @@ pub async fn send_message(
     if !state.router.has_credentials() {
         return Err("未配置模型服务凭据，请在设置中填写 API Key".into());
     }
+    // 应用模式（v0.9.0）：Aura Work 为办公形态，固定受限 Build 形态运行
+    // （工具白名单由模式闸门收窄到 WORK_TOOLS），并忽略前端残留的 Chat/Plan 选择。
+    let app_mode = AppMode::parse(app_mode.as_deref().unwrap_or_default());
     // 每次发送时采用当前模式；缺省或无法识别时回落 Chat
-    let mode = Mode::parse(mode.as_deref().unwrap_or_default());
+    let mode = match app_mode {
+        AppMode::Work => Mode::Build,
+        AppMode::Code => Mode::parse(mode.as_deref().unwrap_or_default()),
+    };
     // 同时只允许一个流。与前端 `if (busy) return` 对齐的双保险：
     // 前端那层只挡 UI 误触，这里才是真正的约束——否则两次 send_message
     // 会互相把 `cancelled` 重置成 false，先跑的那个再也停不下来。
@@ -281,6 +288,7 @@ pub async fn send_message(
             session_id: &session_id,
             cancelled: &state.cancelled,
             mode,
+            app_mode,
             goal: &goal,
             todos: &mut todos,
             persist_todos: Some(&|next: Vec<Todo>| {
@@ -1652,7 +1660,7 @@ fn join_panel_path(base: &str, name: &str) -> String {
 ///
 /// 从 `AppState` 取出后转成 owned 值，才能送进 `spawn_blocking` 的
 /// `'static` 闭包——`State<'_, _>` 是借用，不能跨线程持有。
-fn panel_context(
+pub(crate) fn panel_context(
     state: &State<'_, AppState>,
     session_id: &str,
 ) -> Result<(PathBuf, Vec<PathBuf>), String> {
@@ -2595,6 +2603,10 @@ pub struct McpServerView {
     pub workspaces: Vec<String>,
     /// 信任分级与连接策略（M2-08）
     pub policy: crate::mcp::config::ServerPolicy,
+    /// 远程连接配置（M3-02）；全空表示 stdio
+    pub remote: crate::mcp::config::RemoteConfig,
+    /// 是否已保存 OAuth token（明文永不回传前端）
+    pub has_token: bool,
 }
 
 /// 单个工具（详情展示用）。
@@ -2665,6 +2677,8 @@ async fn mcp_view(cfg: &crate::mcp::McpServerConfig) -> McpServerView {
         tool_count,
         workspaces: cfg.workspaces.clone(),
         policy: cfg.policy.clone(),
+        remote: cfg.remote.clone(),
+        has_token: cfg.has_token,
     }
 }
 
@@ -2720,6 +2734,229 @@ fn record_mcp_activity(
     let _ = db::add_timeline_entry(&db, &entry);
 }
 
+// ── 服务器市场（M3-07）───────────────────────────────────────────
+
+/// 内置清单 + 官方/镜像远端清单；拉取失败静默回退内置。
+#[tauri::command]
+pub async fn mcp_market_list() -> Result<Vec<crate::mcp::market::MarketEntry>, String> {
+    Ok(crate::mcp::market::load_catalog().await)
+}
+
+/// 一键安装 = 写配置 + 禁用 + strict，不连接、不授权、不放宽信任。
+#[tauri::command]
+pub async fn mcp_market_install(
+    state: State<'_, AppState>,
+    entry_id: String,
+) -> Result<McpServerView, String> {
+    let catalog = crate::mcp::market::load_catalog().await;
+    let e = catalog
+        .iter()
+        .find(|x| x.id == entry_id)
+        .ok_or_else(|| "市场中找不到这个服务器".to_string())?
+        .clone();
+    let cfg = {
+        let db = state.db.lock().map_err(lock_err)?;
+        crate::mcp::market::install(&db, &e)?
+    };
+    crate::security::log_simple(
+        crate::security::Kind::RiskyInstall,
+        "",
+        &cfg.name,
+        "从服务器市场安装（默认禁用）",
+        "mcp_market",
+    );
+    crate::mcp::diag(&format!("市场安装 {} source={}", cfg.name, e.source));
+    crate::mcp::emit("mcp:status", serde_json::json!({ "serverId": cfg.id }));
+    Ok(mcp_view(&cfg).await)
+}
+
+// ── OAuth 2.1 + PKCE（M3-04）─────────────────────────────────────
+
+/// 发起授权时返回给前端：打开 `authorize_url`，把回调里的 code 与 state 交回完成命令。
+#[derive(serde::Serialize)]
+pub struct McpOAuthBeginView {
+    pub authorize_url: String,
+    pub state: String,
+    pub redirect_uri: String,
+}
+
+fn load_token_set(
+    db: &rusqlite::Connection,
+    id: i64,
+) -> Result<Option<crate::mcp::oauth::TokenSet>, String> {
+    let Some(raw) = crate::mcp::config::oauth_token(db, id)? else {
+        return Ok(None);
+    };
+    Ok(serde_json::from_str(&raw).ok())
+}
+
+fn store_token_set(
+    db: &rusqlite::Connection,
+    id: i64,
+    t: &crate::mcp::oauth::TokenSet,
+) -> Result<(), String> {
+    let json = serde_json::to_string(t).map_err(|e| e.to_string())?;
+    crate::mcp::config::set_oauth_token(db, id, &json)?;
+    crate::mcp::set_cached_token(id, Some(t.access_token.clone()));
+    Ok(())
+}
+
+fn clear_token_set(db: &rusqlite::Connection, id: i64) -> Result<(), String> {
+    crate::mcp::config::set_oauth_token(db, id, "")?;
+    crate::mcp::set_cached_token(id, None);
+    Ok(())
+}
+
+/// token 变化后重连，让 `HttpTransport` 用上新凭据。
+async fn mcp_reconnect(state: &State<'_, AppState>, cfg: &crate::mcp::McpServerConfig) {
+    crate::mcp::disconnect_server(cfg.id).await;
+    if cfg.enabled {
+        let cwd = mcp_cwd(state);
+        let _ = crate::mcp::connect_server(cfg, cwd).await;
+    }
+}
+
+fn mcp_oauth_event(name: &str, what: &str) {
+    crate::security::log_simple(
+        crate::security::Kind::McpOAuth,
+        "",
+        name,
+        what,
+        "mcp_oauth",
+    );
+    crate::mcp::diag(&format!("OAuth {what} server={name}"));
+}
+
+#[tauri::command]
+pub async fn mcp_oauth_begin(
+    state: State<'_, AppState>,
+    id: i64,
+) -> Result<McpOAuthBeginView, String> {
+    let cfg = {
+        let db = state.db.lock().map_err(lock_err)?;
+        crate::mcp::config::get(&db, id)?
+    }
+    .ok_or_else(|| "服务器不存在".to_string())?;
+    if !cfg.remote.needs_oauth() {
+        return Err("这台服务器未启用 OAuth 认证".to_string());
+    }
+    let pkce = crate::mcp::oauth::new_pkce()?;
+    let discovery = crate::mcp::oauth::discover(&cfg.remote.server_url).await;
+    let ep = crate::mcp::oauth::resolve_endpoints(
+        &cfg.remote.server_url,
+        discovery.as_deref(),
+    )?;
+    let authorize_url = crate::mcp::oauth::authorization_url(
+        &ep,
+        &cfg.remote.oauth_client_id,
+        &pkce,
+        "mcp:tools mcp:resources",
+    )?;
+    crate::mcp::oauth::remember(
+        pkce.state.clone(),
+        crate::mcp::oauth::Pending {
+            server_id: id,
+            verifier: pkce.verifier.clone(),
+            client_id: cfg.remote.oauth_client_id.clone(),
+            token_url: ep.token.clone(),
+            created_at: crate::mcp::oauth::now_secs(),
+        },
+    );
+    Ok(McpOAuthBeginView {
+        authorize_url,
+        state: pkce.state,
+        redirect_uri: crate::mcp::oauth::REDIRECT_URI.to_string(),
+    })
+}
+
+#[tauri::command]
+pub async fn mcp_oauth_complete(
+    state: State<'_, AppState>,
+    id: i64,
+    code: String,
+    auth_state: String,
+) -> Result<McpServerView, String> {
+    let p = crate::mcp::oauth::take(&auth_state, id)?;
+    let form = crate::mcp::oauth::token_form_code(&p.client_id, code.trim(), &p.verifier);
+    let ts = crate::mcp::oauth::exchange(&p.token_url, form).await?;
+    let cfg = {
+        let db = state.db.lock().map_err(lock_err)?;
+        store_token_set(&db, id, &ts)?;
+        crate::mcp::config::get(&db, id)?.ok_or_else(|| "服务器不存在".to_string())?
+    };
+    mcp_oauth_event(&cfg.name, "授权完成");
+    mcp_reconnect(&state, &cfg).await;
+    Ok(mcp_view(&cfg).await)
+}
+
+#[tauri::command]
+pub async fn mcp_oauth_refresh(
+    state: State<'_, AppState>,
+    id: i64,
+) -> Result<McpServerView, String> {
+    let (cfg, existing) = {
+        let db = state.db.lock().map_err(lock_err)?;
+        let cfg = crate::mcp::config::get(&db, id)?
+            .ok_or_else(|| "服务器不存在".to_string())?;
+        (cfg, load_token_set(&db, id)?)
+    };
+    let Some(t) = existing else {
+        return Err("尚无凭据，请先完成授权".to_string());
+    };
+    if !crate::mcp::oauth::is_expired(&t, crate::mcp::oauth::now_secs()) {
+        return Ok(mcp_view(&cfg).await);
+    }
+    let Some(refresh) = t.refresh_token.clone() else {
+        {
+            let db = state.db.lock().map_err(lock_err)?;
+            clear_token_set(&db, id)?;
+        }
+        return Err("凭据已过期且没有刷新令牌，请重新授权".to_string());
+    };
+    let discovery = crate::mcp::oauth::discover(&cfg.remote.server_url).await;
+    let ep = crate::mcp::oauth::resolve_endpoints(
+        &cfg.remote.server_url,
+        discovery.as_deref(),
+    )?;
+    let form = crate::mcp::oauth::token_form_refresh(&cfg.remote.oauth_client_id, &refresh);
+    match crate::mcp::oauth::exchange(&ep.token, form).await {
+        Ok(next) => {
+            // 显式块：MutexGuard 必须在任何 await 之前离开词法作用域，
+            // 否则 Tauri 命令的 future 不是 Send（drop() 不缩短词法作用域）。
+            {
+                let db = state.db.lock().map_err(lock_err)?;
+                store_token_set(&db, id, &next)?;
+            }
+            mcp_oauth_event(&cfg.name, "凭据已刷新");
+            mcp_reconnect(&state, &cfg).await;
+            Ok(mcp_view(&cfg).await)
+        }
+        Err(e) => {
+            // 失败降级为「需重新授权」：清掉失效 token，不静默重试、不无限循环
+            {
+                let db = state.db.lock().map_err(lock_err)?;
+                clear_token_set(&db, id)?;
+            }
+            Err(format!("刷新失败，需重新授权：{e}"))
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn mcp_oauth_clear(
+    state: State<'_, AppState>,
+    id: i64,
+) -> Result<McpServerView, String> {
+    let cfg = {
+        let db = state.db.lock().map_err(lock_err)?;
+        clear_token_set(&db, id)?;
+        crate::mcp::config::get(&db, id)?.ok_or_else(|| "服务器不存在".to_string())?
+    };
+    mcp_oauth_event(&cfg.name, "授权已撤销");
+    mcp_reconnect(&state, &cfg).await;
+    Ok(mcp_view(&cfg).await)
+}
+
 /// 列出全部服务器（含实时状态与工具数）。
 #[tauri::command]
 pub async fn mcp_list_servers(
@@ -2727,7 +2964,16 @@ pub async fn mcp_list_servers(
 ) -> Result<Vec<McpServerView>, String> {
     let list = {
         let db = state.db.lock().map_err(lock_err)?;
-        crate::mcp::config::list(&db)?
+        let list = crate::mcp::config::list(&db)?;
+        // 预热进程内 token 缓存：列表页打开后连接远程服务器就能带上凭据
+        for cfg in &list {
+            if cfg.has_token {
+                if let Some(t) = load_token_set(&db, cfg.id).ok().flatten() {
+                    crate::mcp::set_cached_token(cfg.id, Some(t.access_token));
+                }
+            }
+        }
+        list
     };
     let mut out = Vec::with_capacity(list.len());
     for cfg in &list {
@@ -2746,6 +2992,7 @@ pub async fn mcp_add_server(
     env: std::collections::BTreeMap<String, String>,
     workspaces: Vec<String>,
     policy: crate::mcp::config::ServerPolicy,
+    remote: crate::mcp::config::RemoteConfig,
 ) -> Result<McpServerView, String> {
     if let Some(warning) = crate::mcp::config::audit_server(&command, &args)? {
         crate::security::log_simple(
@@ -2758,7 +3005,9 @@ pub async fn mcp_add_server(
     }
     let cfg = {
         let db = state.db.lock().map_err(lock_err)?;
-        crate::mcp::config::insert(&db, &name, &command, args, env, workspaces, true, policy)?
+        crate::mcp::config::insert(
+            &db, &name, &command, args, env, workspaces, true, policy, remote,
+        )?
     };
     let cwd = mcp_cwd(&state);
     if let Err(e) = crate::mcp::connect_server(&cfg, cwd).await {
@@ -2781,6 +3030,7 @@ pub async fn mcp_update_server(
     env: std::collections::BTreeMap<String, String>,
     workspaces: Vec<String>,
     policy: crate::mcp::config::ServerPolicy,
+    remote: crate::mcp::config::RemoteConfig,
 ) -> Result<McpServerView, String> {
     if let Some(warning) = crate::mcp::config::audit_server(&command, &args)? {
         crate::security::log_simple(
@@ -2802,7 +3052,9 @@ pub async fn mcp_update_server(
         } else {
             env
         };
-        crate::mcp::config::update(&db, id, &name, &command, args, env, workspaces, policy)?
+        crate::mcp::config::update(
+            &db, id, &name, &command, args, env, workspaces, policy, remote,
+        )?
     };
     crate::mcp::disconnect_server(id).await;
     if cfg.enabled {
@@ -3097,6 +3349,7 @@ pub async fn mcp_test_connect(
         Vec::new(),
         cwd,
         crate::mcp::config::ServerPolicy::default(),
+        None,
     )
     .await
     {

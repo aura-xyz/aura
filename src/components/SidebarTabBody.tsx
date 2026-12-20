@@ -1,13 +1,12 @@
 /**
- * 右栏标签页的正文（v0.8.0）。
+ * 右栏标签页的正文（v0.9.0）。
  *
  * 只做一件事：按标签种类挑出对应的 body 组件。
- * 外壳（标签栏、宽度、折叠、全屏）由 App.tsx 统一管理，
- * 这里不碰任何布局，避免「老组件塞进新容器」那类重复外壳的问题
- * （见 v0.8.0 踩坑 #93）。
+ * 外壳由 RightSidebar 统一管理，这里不碰布局。
  */
 import { PANEL_BODIES } from "./PanelBodies";
 import type { SidebarTab, SidebarTabKind } from "../lib/sidebarTabs";
+import type { AppMode } from "../lib/appMode";
 import type { View } from "./Sidebar";
 
 interface Props {
@@ -17,8 +16,16 @@ interface Props {
   model?: string;
   /** 该标签是不是当前激活的 */
   active: boolean;
+  appMode?: AppMode;
   /** 开始页用它打开别的标签 */
   onOpen: (kind: SidebarTabKind, params?: Record<string, string>) => void;
+  onRenameTab?: (tabId: string, title: string) => void;
+  onNavigateView?: (view: View) => void;
+  workspace?: string;
+  onInsertInput?: (text: string) => void;
+  onWorkspaceChange?: (path: string) => void | Promise<void>;
+  treeExpanded?: string[];
+  onTreeExpandedChange?: (paths: string[]) => void;
 }
 
 export function SidebarTabBody({
@@ -27,12 +34,20 @@ export function SidebarTabBody({
   view,
   model,
   active,
+  appMode = "code",
   onOpen,
+  onRenameTab,
+  onNavigateView,
+  workspace,
+  onInsertInput,
+  onWorkspaceChange,
+  treeExpanded,
+  onTreeExpandedChange,
 }: Props) {
   const Body = PANEL_BODIES[tab.kind];
   if (!Body) {
     return (
-      <p className="px-3 py-4 text-[11px] text-subtle">
+      <p className="px-3 py-4 text-xs text-secondary">
         未注册的标签类型：{tab.kind}
       </p>
     );
@@ -44,7 +59,15 @@ export function SidebarTabBody({
       model={model}
       tab={tab}
       active={active}
+      appMode={appMode}
       onOpen={onOpen}
+      onRenameTab={onRenameTab}
+      onNavigateView={onNavigateView}
+      workspace={workspace}
+      onInsertInput={onInsertInput}
+      onWorkspaceChange={onWorkspaceChange}
+      treeExpanded={treeExpanded}
+      onTreeExpandedChange={onTreeExpandedChange}
     />
   );
 }

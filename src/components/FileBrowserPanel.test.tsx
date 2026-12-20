@@ -9,9 +9,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../lib/api", () => ({
   listDirectory: vi.fn(),
   readFileStream: vi.fn(),
+  searchWorkspaceFiles: vi.fn(),
+  createWorkspaceFile: vi.fn(),
+  writeWorkspaceFile: vi.fn(),
+  renameWorkspaceEntry: vi.fn(),
+  deleteWorkspaceEntry: vi.fn(),
 }));
 
-import { listDirectory, readFileStream } from "../lib/api";
+import {
+  createWorkspaceFile,
+  deleteWorkspaceEntry,
+  listDirectory,
+  readFileStream,
+  renameWorkspaceEntry,
+  searchWorkspaceFiles,
+} from "../lib/api";
 import { FileBrowserPanel } from "./FileBrowserPanel";
 
 const ONE_FILE = [
@@ -59,9 +71,76 @@ describe("FileBrowserPanel 截断提示", () => {
     });
     render(<FileBrowserPanel sessionId="s1" />);
     await waitFor(() => expect(listDirectory).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: /a\.txt/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^a\.txt/ }));
     const notice = await screen.findByText(/文件较大，仅预览前/);
     expect(notice).toHaveTextContent("2.00 MB");
     expect(notice).toHaveTextContent("5.00 MB");
+  });
+});
+
+describe("FileBrowserPanel 工作台交互", () => {
+  it("全文搜索命中高亮并可预览", async () => {
+    vi.mocked(searchWorkspaceFiles).mockResolvedValue([
+      { path: "/src/a.ts", line: 3, snippet: "const foo = 1;" },
+    ]);
+    render(<FileBrowserPanel sessionId="s1" />);
+    await waitFor(() => expect(listDirectory).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "全文搜索" }));
+    await userEvent.type(screen.getByLabelText("搜索工作区内容"), "foo");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(searchWorkspaceFiles).toHaveBeenCalledWith("s1", "foo", 40),
+    );
+    const hit = await screen.findByRole("button", { name: /\/src\/a\.ts/ });
+    expect(hit.querySelector("mark")).toHaveTextContent("foo");
+    await userEvent.click(hit);
+    await waitFor(() =>
+      expect(readFileStream).toHaveBeenCalledWith("s1", "/src/a.ts"),
+    );
+    expect(await screen.findByRole("button", { name: "关闭预览" })).toBeTruthy();
+  });
+
+  it("预览后附加到对话会回传 @ 路径", async () => {
+    const onInsert = vi.fn();
+    render(<FileBrowserPanel sessionId="s1" onInsertInput={onInsert} />);
+    await waitFor(() => expect(listDirectory).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole("button", { name: /^a\.txt/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "附加到对话" }));
+    expect(onInsert).toHaveBeenCalledWith("@/a.txt");
+  });
+
+  it("新建文件调用后端创建并刷新目录", async () => {
+    vi.mocked(createWorkspaceFile).mockResolvedValue("/notes.md");
+    render(<FileBrowserPanel sessionId="s1" />);
+    await waitFor(() => expect(listDirectory).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "新建文件" }));
+    await userEvent.type(screen.getByLabelText("新文件名"), "notes.md");
+    await userEvent.click(screen.getByRole("button", { name: "创建" }));
+    await waitFor(() =>
+      expect(createWorkspaceFile).toHaveBeenCalledWith("s1", "/notes.md", ""),
+    );
+  });
+
+  it("右键菜单可触发重命名与删除的后端命令", async () => {
+    vi.mocked(renameWorkspaceEntry).mockResolvedValue("/b.txt");
+    vi.mocked(deleteWorkspaceEntry).mockResolvedValue(undefined);
+    render(<FileBrowserPanel sessionId="s1" />);
+    await waitFor(() => expect(listDirectory).toHaveBeenCalled());
+
+    await userEvent.click(screen.getByRole("button", { name: "更多操作 a.txt" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "重命名" }));
+    const input = await screen.findByLabelText("新名称");
+    await userEvent.clear(input);
+    await userEvent.type(input, "b.txt");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(renameWorkspaceEntry).toHaveBeenCalledWith("s1", "/a.txt", "b.txt"),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "更多操作 a.txt" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
+    await waitFor(() =>
+      expect(deleteWorkspaceEntry).toHaveBeenCalledWith("s1", "/a.txt"),
+    );
   });
 });

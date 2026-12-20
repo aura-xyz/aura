@@ -15,12 +15,26 @@ pub struct TokenUsage {
     pub total: u64,
 }
 
+/// 一次原生 `tool_calls` 调用的累积结果（OpenAI 协议按 index 分帧下发）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NativeToolCall {
+    /// 函数名（约定在首帧整体下发，先到先得）
+    pub name: String,
+    /// 参数 JSON 文本，跨帧拼接
+    pub args: String,
+}
+
+/// 原生 tool_calls 的 index 上限：异常上游（或畸形帧）给出离谱 index 时
+/// 不至于把内存撑开。
+const MAX_NATIVE_TOOLS: usize = 32;
+
 /// 增量解析 SSE 行，提取 delta.content 文本
 pub struct SseParser {
     buf: Vec<u8>,
     out: VecDeque<String>,
     reasoning: String,
     usage: Option<TokenUsage>,
+    native_tools: Vec<NativeToolCall>,
     event_count: usize,
     raw_tail: String,
     finished: bool,
@@ -35,6 +49,7 @@ impl SseParser {
             out: VecDeque::new(),
             reasoning: String::new(),
             usage: None,
+            native_tools: Vec::new(),
             event_count: 0,
             raw_tail: String::new(),
             finished: false,
@@ -122,6 +137,33 @@ impl SseParser {
                 }
             }
         }
+        // 原生 tool_calls：按 index 分帧下发，name 一般只在首帧，
+        // arguments 被切成多段。逐帧累积，流结束后由调用方取走。
+        if let Some(arr) = delta.and_then(|d| d.get("tool_calls")).and_then(|a| a.as_array()) {
+            for tc in arr {
+                let idx = tc.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                if idx >= MAX_NATIVE_TOOLS {
+                    continue;
+                }
+                while self.native_tools.len() <= idx {
+                    self.native_tools.push(NativeToolCall::default());
+                }
+                let slot = &mut self.native_tools[idx];
+                if let Some(name) = tc.pointer("/function/name").and_then(|n| n.as_str()) {
+                    if slot.name.is_empty() && !name.is_empty() {
+                        slot.name.push_str(name);
+                    }
+                }
+                match tc.pointer("/function/arguments") {
+                    Some(Value::String(s)) => slot.args.push_str(s),
+                    // 少数实现首帧直接给对象而非字符串
+                    Some(v) if v.is_object() && slot.args.is_empty() => {
+                        slot.args = v.to_string();
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 
     pub fn next(&mut self) -> Option<String> {
@@ -130,6 +172,14 @@ impl SseParser {
 
     pub fn take_reasoning(&mut self) -> String {
         std::mem::take(&mut self.reasoning)
+    }
+
+    /// 取走累积的原生 tool_calls（空名条目一并丢弃：没有名字无法执行）。
+    pub fn take_tool_calls(&mut self) -> Vec<NativeToolCall> {
+        std::mem::take(&mut self.native_tools)
+            .into_iter()
+            .filter(|t| !t.name.is_empty())
+            .collect()
     }
 
     /// 取走本帧的用量；调用方负责跨多个 LLM 请求累加。
@@ -170,6 +220,11 @@ impl ChatStream {
 
     pub fn take_usage(&mut self) -> Option<TokenUsage> {
         self.parser.take_usage()
+    }
+
+    /// 取走本轮累积的原生 tool_calls（流结束后调用）。
+    pub fn take_tool_calls(&mut self) -> Vec<NativeToolCall> {
+        self.parser.take_tool_calls()
     }
 
     pub fn diag(&self) -> (usize, String) {
@@ -288,5 +343,71 @@ mod tests {
         parser.feed(b": OPENROUTER PROCESSING\nevent: message\n{\"x\":1}\n");
         assert_eq!(parser.next(), None);
         assert!(!parser.is_finished());
+    }
+
+    // ---- 原生 tool_calls ----
+
+    /// llama.cpp（harmony 模型）把工具调用按 index 分帧下发：name 在首帧，
+    /// arguments 被切成多段。拼不起来就会被当成「空输出」重试到超限。
+    #[test]
+    fn sse_accumulates_native_tool_call_fragments() {
+        let mut parser = SseParser::new();
+        let input = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\
+                     \"function\":{\"name\":\"list_files\",\"arguments\":\"\"}}]}}]}\n\
+                     data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\
+                     \"function\":{\"arguments\":\"{\\\"path\\\"\"}}]}}]}\n\
+                     data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\
+                     \"function\":{\"arguments\":\":\\\"/\\\"}\"}}]}}]}\n\
+                     data: [DONE]\n";
+        parser.feed(input.as_bytes());
+        let tools = parser.take_tool_calls();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0].name, "list_files");
+        assert_eq!(tools[0].args, "{\"path\":\"/\"}");
+        assert!(parser.take_tool_calls().is_empty(), "取走后不能重复计入");
+        assert!(parser.next().is_none(), "tool_calls 帧不应混进正文流");
+    }
+
+    /// 并行多调用靠 index 归位，不能互相覆盖或串位。
+    #[test]
+    fn sse_indexes_parallel_tool_calls() {
+        let mut parser = SseParser::new();
+        let input = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[\
+                     {\"index\":0,\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"path\\\":\\\"a\\\"}\"}},\
+                     {\"index\":1,\"function\":{\"name\":\"write_file\",\"arguments\":\"\"}}]}}]}\n\
+                     data: {\"choices\":[{\"delta\":{\"tool_calls\":[\
+                     {\"index\":1,\"function\":{\"arguments\":\"{\\\"content\\\":\\\"x\\\"}\"}}]}}]}\n";
+        parser.feed(input.as_bytes());
+        let tools = parser.take_tool_calls();
+        assert_eq!(tools.len(), 2);
+        assert_eq!(tools[0].name, "read_file");
+        assert_eq!(tools[0].args, "{\"path\":\"a\"}");
+        assert_eq!(tools[1].name, "write_file");
+        assert_eq!(tools[1].args, "{\"content\":\"x\"}");
+    }
+
+    /// 少数实现首帧直接给对象而不是字符串，也要能收下。
+    #[test]
+    fn sse_accepts_object_arguments() {
+        let mut parser = SseParser::new();
+        let input = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\
+                     \"function\":{\"name\":\"ping\",\"arguments\":{\"a\":1}}}]}}]}\n";
+        parser.feed(input.as_bytes());
+        let tools = parser.take_tool_calls();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0].args, "{\"a\":1}");
+    }
+
+    /// 普通正文流不产生 tool_calls；空名残帧（index 跳空）不得变成可执行调用。
+    #[test]
+    fn sse_tool_calls_absent_or_nameless_are_dropped() {
+        let mut parser = SseParser::new();
+        parser.feed(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"正文\"}}]}\n".as_bytes(),
+        );
+        assert!(parser.take_tool_calls().is_empty());
+        let mut parser = SseParser::new();
+        parser.feed(b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{}\"}}]}}]}\n");
+        assert!(parser.take_tool_calls().is_empty(), "无名调用不可执行，应丢弃");
     }
 }

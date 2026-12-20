@@ -53,7 +53,7 @@ function AppGlyph({ id }: { id: string }) {
   if (url) {
     return <img src={url} alt="" className="h-4 w-4 shrink-0" draggable={false} />;
   }
-  return <AppWindow size={16} className="shrink-0 text-subtle" aria-hidden />;
+  return <AppWindow size={16} className="shrink-0 text-secondary" aria-hidden />;
 }
 
 function loadChoice(): string {
@@ -146,7 +146,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
 
   return (
     <div ref={anchorRef} className="relative shrink-0">
-      <div className="inline-flex items-center rounded-tag border border-line bg-bubble text-subtle">
+      <div className="inline-flex h-7 items-center text-secondary">
         <button
           type="button"
           disabled={disabled}
@@ -159,7 +159,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
                 : "在…中打开当前工作区"
               : "请先选择工作区"
           }
-          className="flex items-center px-1.5 py-1 transition-colors enabled:hover:bg-surface enabled:hover:text-foreground disabled:opacity-40"
+          className="flex h-7 w-7 items-center justify-center rounded-md transition-colors enabled:hover:bg-subtle enabled:hover:text-primary disabled:opacity-40"
         >
           <AppGlyph id={preferred?.id ?? ""} />
         </button>
@@ -172,7 +172,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
           title="选择打开方式"
           aria-haspopup="menu"
           aria-expanded={open}
-          className="flex items-center px-1 py-1 transition-colors enabled:hover:bg-surface enabled:hover:text-foreground disabled:opacity-40"
+          className="flex h-7 w-5 items-center justify-center rounded-md transition-colors enabled:hover:bg-subtle enabled:hover:text-primary disabled:opacity-40"
         >
           <ChevronDown size={12} aria-hidden />
         </button>
@@ -193,13 +193,13 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
                 type="button"
                 role="menuitem"
                 onClick={() => choose(app)}
-                className="flex w-full items-center gap-2 rounded-tag px-2 py-1.5 text-left text-[13px] text-foreground transition-colors hover:bg-bubble"
+                className="flex w-full items-center gap-2 rounded-tag px-2 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
               >
                 <AppGlyph id={app.id} />
                 <span className="min-w-0 flex-1 truncate">
                   {app.name}
                   {app.id === preferred?.id && (
-                    <span className="ml-1 text-[11px] text-subtle">（默认）</span>
+                    <span className="ml-1 text-xs text-secondary">（默认）</span>
                   )}
                 </span>
               </button>
@@ -210,7 +210,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
       {error && (
         <p
           role="alert"
-          className="absolute right-0 top-full z-50 mt-1 w-56 rounded-tag border border-danger bg-surface px-2 py-1 text-[11px] text-danger"
+          className="absolute right-0 top-full z-50 mt-1 w-56 rounded-tag border border-danger bg-surface px-2 py-1 text-xs text-danger"
         >
           {error}
         </p>

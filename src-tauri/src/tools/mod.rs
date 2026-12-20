@@ -1,3 +1,4 @@
+pub mod doc_ops;
 pub mod exec;
 pub mod fs_ops;
 pub mod async_tool;

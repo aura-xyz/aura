@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // WorkspaceSelect 走 Tauri dialog；用 hoisted 保证工厂里能引用桩本体。
 // open 返回一个固定目录，模拟「用户选了 E:/dev/picked」。
 const { openMock, saveMock } = vi.hoisted(() => ({
-  openMock: vi.fn(async () => "E:/dev/picked"),
+  openMock: vi.fn(async (): Promise<string | string[] | null> => "E:/dev/picked"),
   saveMock: vi.fn(async () => null as string | null),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: openMock, save: saveMock }));
@@ -68,11 +68,9 @@ describe("InputArea", () => {
     expect(props.onWorkspaceChange).toHaveBeenCalledWith("E:/dev/picked");
   });
 
-  /// v0.6.2：工作区按钮移到模型 Tab 旁边。
-  ///
-  /// 两者都是「这次任务在哪儿、用什么」，分散在两行要来回扫。
-  /// 用「同一个父容器」断言，比断言坐标稳。
-  it("工作区选择与模型选择在同一行", async () => {
+  /// v0.9.0：底座条只放上下文（工作区），模型胶囊在主卡操作栏右侧。
+  /// 两者语义分离、不再拼在同一段；工作区仍在输入容器内可点选。
+  it("工作区位于底座条、模型位于主卡右侧，两者分层独立", async () => {
     mount({
       models: [
         {
@@ -89,14 +87,13 @@ describe("InputArea", () => {
     });
     const ws = screen.getByRole("button", { name: /工作区/ });
     const model = screen.getByRole("button", { name: "选择模型" });
-    // 两者必须在**同一个直接父容器**里（即同一个右侧组）。
-    // WorkspaceSelect 直接返回 button，ModelSelect 外包一层 div，
-    // 所以要比「button 的父元素」而不是固定层数。
-    const wsGroup = ws.parentElement;
+    const wsBar = ws.parentElement;
     const modelGroup = model.parentElement?.parentElement;
-    expect(wsGroup).toBe(modelGroup);
+    // 底座条是 bg-subtle；模型组在主卡工具栏右侧，不是同一个容器
+    expect(wsBar?.className).toContain("bg-subtle");
+    expect(wsBar).not.toBe(modelGroup);
     // 工作区已绑定时显示的是目录名（aura），不是「选择工作区」
-    expect(wsGroup?.textContent).toContain("aura");
+    expect(wsBar?.textContent).toContain("aura");
   });
 
   /// v0.6.0：首条消息发出后工作区锁定，按钮整体隐藏（不是置灰）——
@@ -134,6 +131,17 @@ describe("InputArea", () => {
     expect(props.onSend).not.toHaveBeenCalled();
     await userEvent.type(box, "{Enter}");
     expect(props.onSend).toHaveBeenCalledWith("第一行\n第二行");
+  });
+
+  /// 发送按钮状态：空输入中性灰且禁用，有输入变实心主色
+  it("发送按钮空输入为中性灰，有输入后变实心主色", async () => {
+    mount();
+    const btn = screen.getByRole("button", { name: "发送" });
+    expect(btn).toBeDisabled();
+    expect(btn.className).toContain("bg-muted");
+    await userEvent.type(screen.getByRole("textbox"), "你好");
+    expect(btn).toBeEnabled();
+    expect(btn.className).toContain("bg-primary-500");
   });
 
   /// 生成中点停止：停止按钮替换发送按钮，且带停止语义
@@ -196,7 +204,14 @@ describe("InputArea", () => {
     await userEvent.type(screen.getByRole("textbox"), "hello 你好世界");
     expect(screen.queryByText(/tokens/)).toBeNull();
     // 统计行结构固定：右侧提示始终在，不会因为输入被挤走
-    expect(screen.getByText(/Ctrl\+Shift\+M 切模式/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter 发送/)).toBeInTheDocument();
+  });
+
+  /// 空状态首页隐藏统计行与快捷键提示（进对话后再显示）
+  it("showStatus=false 时隐藏统计行与快捷键提示", () => {
+    mount({ sessionId: "s1", showStatus: false });
+    expect(screen.queryByText(/Enter 发送/)).toBeNull();
+    expect(screen.queryByText(/轮/)).toBeNull();
   });
 });
 
@@ -313,9 +328,11 @@ describe("InputArea 的 @ / 触发", () => {
     expect(box).toHaveValue("hello");
   });
 
-  it("底部提示写明组合键，不再宣传 Tab 切模式", () => {
+  it("底部提示精简为发送/换行，切模式组合键收进 title", () => {
     mount({ sessionId: "s1" });
-    expect(screen.getByText(/Ctrl\+Shift\+M 切模式/)).toBeInTheDocument();
+    const hint = screen.getByText(/Enter 发送/);
+    expect(hint.textContent).toContain("Shift+Enter 换行");
+    expect(hint).toHaveAttribute("title", expect.stringContaining("Ctrl+Shift+M"));
     expect(screen.queryByText(/Tab 切模式/)).toBeNull();
   });
 
@@ -453,6 +470,54 @@ describe("InputArea 的 @ / 触发", () => {
   });
 });
 
+describe("InputArea 命令面板交互（v0.9.0）", () => {
+  it("加号打开后焦点在输入框，输入过滤命令，点击执行后收起并清空过滤词", async () => {
+    const onModeChange = vi.fn();
+    mount({ sessionId: "s1", onModeChange, mode: "chat" });
+    await userEvent.click(screen.getByRole("button", { name: "插入命令" }));
+    const box = screen.getByRole("textbox");
+    expect(box).toHaveFocus();
+    expect(await screen.findByText("/skill")).toBeInTheDocument();
+
+    const listbox = screen.getByRole("listbox", { name: "命令" });
+    expect(listbox.className).toContain("rounded-lg");
+    expect(listbox.className).toContain("border-subtle");
+    expect(listbox.className).toContain("shadow-md");
+    expect(listbox.className).not.toContain("shadow-lg");
+
+    await userEvent.type(box, "mode");
+    expect(screen.queryByText("/skill")).toBeNull();
+    expect(await screen.findByText("/mode")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("/mode"));
+
+    expect(await screen.findByRole("option", { name: /Build/ })).toBeInTheDocument();
+    // 过滤词不能留在输入框里
+    expect(box).toHaveValue("");
+    await userEvent.click(screen.getByRole("option", { name: /Build/ }));
+    expect(onModeChange).toHaveBeenCalledWith("build");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(box).toHaveValue("");
+  });
+
+  it("点击面板外部空白处立即收起", async () => {
+    mount({ sessionId: "s1" });
+    const box = screen.getByRole("textbox");
+    await userEvent.type(box, "/");
+    expect(await screen.findByText("/skill")).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByText("/skill")).toBeNull();
+  });
+
+  it("Esc 关闭面板", async () => {
+    mount({ sessionId: "s1" });
+    const box = screen.getByRole("textbox");
+    await userEvent.type(box, "/");
+    expect(await screen.findByText("/skill")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByText("/skill")).toBeNull();
+  });
+});
+
 describe("InputArea 的 MCP 提示词（M2-06）", () => {
   const noArgs = {
     server_id: 3,
@@ -487,5 +552,90 @@ describe("InputArea 的 MCP 提示词（M2-06）", () => {
 
     expect(screen.getByTestId("mcp-prompt-dialog")).toBeInTheDocument();
     expect(getPromptMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("InputArea（Aura Work 办公模式）", () => {
+  it("隐藏 Chat/Plan/Build 分段，placeholder 改为办公语义，+ 改为添加文档", async () => {
+    openMock.mockResolvedValueOnce(["E:/docs/plan.docx", "E:/docs/pic.png"]);
+    const onAdd = vi.fn();
+    mount({ appMode: "work", onAddDocuments: onAdd });
+
+    expect(screen.queryByRole("tablist", { name: "会话模式" })).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByRole("textbox")).toHaveAttribute(
+      "placeholder",
+      "拖入文档或输入办公任务...",
+    );
+    expect(screen.queryByRole("button", { name: "插入命令" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "添加文档" }));
+    expect(openMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        multiple: true,
+        filters: [
+          {
+            name: "文档",
+            extensions: expect.arrayContaining(["txt", "md", "docx", "xlsx", "pdf"]),
+          },
+        ],
+      }),
+    );
+    expect(onAdd).toHaveBeenCalledWith(["E:/docs/plan.docx"]);
+  });
+
+  it("文档附件条展示解析中/失败/已解析状态并支持移除，解析中禁止发送", async () => {
+    const onRemove = vi.fn();
+    mount({
+      appMode: "work",
+      onRemoveDocument: onRemove,
+      docAttachments: [
+        { id: "d1", path: "E:/a/plan.docx", name: "plan.docx", status: "ready", kind: "docx", size: 2048, text: "正文" },
+        { id: "d2", path: "E:/a/sheet.xlsx", name: "sheet.xlsx", status: "parsing" },
+        { id: "d3", path: "E:/a/broken.pdf", name: "broken.pdf", status: "error", error: "PDF 解析失败" },
+      ],
+    });
+    expect(screen.getByLabelText("文档附件")).toBeInTheDocument();
+    expect(screen.getByText("plan.docx")).toBeInTheDocument();
+    expect(screen.getByText("Word · 2.0 KB")).toBeInTheDocument();
+    expect(screen.getByText("解析中…")).toBeInTheDocument();
+    expect(screen.getByText("解析失败")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "移除文档 sheet.xlsx" }));
+    expect(onRemove).toHaveBeenCalledWith("d2");
+  });
+
+  it("发送时把已解析文档上下文拼进消息并清空附件", async () => {
+    const onSubmit = vi.fn();
+    const onSend = vi.fn();
+    const onClear = vi.fn();
+    mount({
+      appMode: "work",
+      docAttachments: [
+        { id: "d1", path: "E:/a/plan.docx", name: "plan.docx", status: "ready", kind: "docx", size: 2048, text: "文档正文内容" },
+      ],
+      onSubmit,
+      onSend,
+      onClearDocuments: onClear,
+    });
+    await userEvent.type(screen.getByRole("textbox"), "提炼要点");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    const sent = onSubmit.mock.calls[0][0] as string;
+    expect(sent).toContain("【文档附件 1/1：plan.docx（Word）】");
+    expect(sent).toContain("文档正文内容");
+    expect(sent).toContain("用户的问题：\n提炼要点");
+    expect(onClear).toHaveBeenCalled();
+  });
+
+  it("Work 的 / 根命令不列出 mode 与 skill", async () => {
+    mount({ appMode: "work" });
+    await userEvent.type(screen.getByRole("textbox"), "/");
+    expect(screen.queryByText("/mode")).toBeNull();
+    expect(screen.queryByText("/skill")).toBeNull();
+    expect(screen.getByText("/model")).toBeInTheDocument();
+    expect(screen.getByText("/export")).toBeInTheDocument();
   });
 });

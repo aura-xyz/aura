@@ -46,6 +46,7 @@
 }
 
 .titleValue {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -71,6 +72,7 @@
 
 .details dd {
   color: var(--dsw-alias-label-secondary);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }

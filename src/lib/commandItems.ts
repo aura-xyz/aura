@@ -5,18 +5,35 @@
  * CommandMenu。放在纯函数里是为了「过滤规则」能被单测钉住，不必开 jsdom。
  */
 import {
+  Briefcase,
+  Code2,
   Cpu,
   Download,
+  FileText,
+  Folder,
+  Gauge,
+  Globe,
   History,
+  LayoutGrid,
+  ListTodo,
   MessageSquarePlus,
+  NotebookPen,
   Palette,
+  PanelRight,
+  Paperclip,
   Plug,
   Settings,
   SlidersHorizontal,
   Sparkles,
   Target,
+  Terminal,
   type LucideIcon,
 } from "lucide-react";
+import {
+  APP_MODE_DESC,
+  APP_MODE_LABEL,
+  type AppMode,
+} from "./appMode";
 import type { ModelInfo, SkillView } from "./api";
 import { MODES, MODE_HINT, MODE_LABEL, type Mode } from "./mode";
 import {
@@ -80,6 +97,7 @@ export function filterCommandItems(
 export function actionCommandItems(ctx: {
   mode: Mode;
   theme: "light" | "dark" | "system";
+  appMode?: AppMode;
 }): CommandItem[] {
   const modes = MODES.map((m) => ({
     id: `action:mode:${m}`,
@@ -102,7 +120,21 @@ export function actionCommandItems(ctx: {
     group: "action" as const,
   }));
 
-  return [
+  const appModes = (
+    [
+      { id: "code", label: "Code", icon: Code2 },
+      { id: "work", label: "Work", icon: Briefcase },
+    ] as const
+  ).map((m) => ({
+    id: `action:appmode:${m.id}`,
+    label: `切换到 ${APP_MODE_LABEL[m.id]}`,
+    detail:
+      m.id === ctx.appMode ? "当前应用模式" : APP_MODE_DESC[m.id],
+    icon: m.icon,
+    group: "action" as const,
+  }));
+
+  const items: CommandItem[] = [
     {
       id: "action:new",
       label: "新建对话",
@@ -110,6 +142,7 @@ export function actionCommandItems(ctx: {
       icon: MessageSquarePlus,
       group: "action",
     },
+    ...appModes,
     ...modes,
     {
       id: "action:settings",
@@ -140,6 +173,77 @@ export function actionCommandItems(ctx: {
       group: "action",
     },
     ...themes,
+    // 右侧工作台统一入口（v0.9.0 P5）：打开/切换面板、附加当前上下文
+    {
+      id: "action:workbench:toggle",
+      label: "切换右侧工作台",
+      detail: "展开 / 收起右栏",
+      icon: PanelRight,
+      group: "action",
+    },
+    {
+      id: "action:workbench:start",
+      label: "打开工作台开始页",
+      detail: "右栏 · 开始页入口",
+      icon: LayoutGrid,
+      group: "action",
+    },
+    {
+      id: "action:workbench:files",
+      label: "打开文件面板",
+      detail: "工作区文件 · Ctrl + P",
+      icon: Folder,
+      group: "action",
+    },
+    {
+      id: "action:workbench:terminal",
+      label: "打开终端",
+      detail: "多实例终端 · Ctrl + `",
+      icon: Terminal,
+      group: "action",
+    },
+    {
+      id: "action:workbench:web",
+      label: "打开浏览器",
+      detail: "内置网页浏览 · Ctrl + T",
+      icon: Globe,
+      group: "action",
+    },
+    {
+      id: "action:workbench:docs",
+      label: "打开文档 / 产物",
+      detail: "Work · 文档与产物列表",
+      icon: FileText,
+      group: "action",
+    },
+    {
+      id: "action:workbench:research",
+      label: "打开网页研究",
+      detail: "Work · 摘录与研究笔记",
+      icon: NotebookPen,
+      group: "action",
+    },
+    {
+      id: "action:workbench:todo",
+      label: "打开任务清单",
+      detail: "计划步骤与执行进度",
+      icon: ListTodo,
+      group: "action",
+    },
+    {
+      id: "action:workbench:usage",
+      label: "打开用量统计",
+      detail: "Token 用量与费用",
+      icon: Gauge,
+      group: "action",
+    },
+    {
+      id: "action:workbench:attach",
+      label: "附加当前工作台上下文",
+      detail: "把当前文件 / 网页 / 文档附加到输入框",
+      icon: Paperclip,
+      group: "action",
+    },
     {
       id: "action:export",
       label: "导出会话日志",
@@ -148,6 +252,17 @@ export function actionCommandItems(ctx: {
       group: "action",
     },
   ];
+  // Aura Work（v0.9.0）：隐藏模式三段与终端/代码文件树入口，保留对话/文档/研究/任务/网页/用量/附加。
+  if (ctx.appMode === "work") {
+    return items.filter(
+      (it) =>
+        !it.id.startsWith("action:mode:") &&
+        it.id !== "action:mcp" &&
+        it.id !== "action:workbench:terminal" &&
+        it.id !== "action:workbench:files",
+    );
+  }
+  return items;
 }
 
 const ROOT_ICONS: Record<CommandId, LucideIcon> = {

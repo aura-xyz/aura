@@ -53,6 +53,8 @@ export function createTerminal(options: {
   id: string;
   sessionId: string;
   shellPath?: string;
+  /** 启动目录：默认取会话工作区；显式指定且存在时优先 */
+  cwd?: string;
   cols: number;
   rows: number;
 }): Promise<TerminalInfo> {
@@ -60,6 +62,7 @@ export function createTerminal(options: {
     id: options.id,
     sessionId: options.sessionId,
     shellPath: options.shellPath,
+    cwd: options.cwd,
     cols: options.cols,
     rows: options.rows,
   });

@@ -1,7 +1,8 @@
-import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
 import { useOverlay } from "../hooks/useOverlay";
+import Button from "./ui/Button";
+import Modal from "./ui/Modal";
 
 interface ConfirmDialogProps {
   /** 标题 */
@@ -47,61 +48,29 @@ export default function ConfirmDialog({
   }, [busy, onCancel]);
 
   return (
-    <div
-      data-testid="overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6"
-      onClick={() => {
-        if (!busy) onCancel();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="flex max-h-full w-full max-w-xl flex-col rounded-card border border-line bg-surface shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start gap-3 border-b border-line px-5 py-4">
-          <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold">{title}</h3>
-          </div>
-          <button
-            type="button"
-            aria-label="关闭"
-            disabled={busy}
-            onClick={onCancel}
-            className="shrink-0 rounded-md p-1 text-subtle transition-colors hover:text-foreground disabled:opacity-40"
-          >
-            <X size={15} />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {children}
-          {busy && <p className="mt-3 text-xs text-subtle">处理中…</p>}
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="rounded-full border border-line px-4 py-1.5 text-sm text-subtle transition-colors hover:text-foreground disabled:opacity-40"
-          >
+    <Modal
+      title={title}
+      onClose={onCancel}
+      closeDisabled={busy}
+      overlayTestId="overlay"
+      footer={
+        <>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={onCancel}>
             {cancelText}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant={danger ? "danger" : "primary"}
+            size="sm"
             disabled={busy}
             onClick={onConfirm}
-            className={`rounded-full px-4 py-1.5 text-sm text-white transition-colors hover:opacity-90 disabled:opacity-40 dark:text-surface ${
-              danger ? "bg-danger" : "bg-brand"
-            }`}
           >
             {confirmText}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </>
+      }
+    >
+      {children}
+      {busy && <p className="mt-3 text-xs text-secondary">处理中…</p>}
+    </Modal>
   );
 }

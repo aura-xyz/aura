@@ -36,13 +36,13 @@ export const ReasoningRow = memo(function ReasoningRow({ text, running }: Props)
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
         aria-label={expanded ? "折叠思考过程" : "展开思考过程"}
-        className="flex w-full items-center gap-2 rounded-md border border-line px-3 py-2 text-left text-sm transition-colors hover:bg-bubble hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        className="flex w-full items-center gap-2 rounded-md border border-line px-3 py-2 text-left text-sm transition-colors hover:bg-bubble hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
         <span className="shrink-0">
-          {expanded ? <ChevronDown size={13} className="text-subtle" /> : <ChevronRight size={13} className="text-subtle" />}
+          {expanded ? <ChevronDown size={13} className="text-secondary" /> : <ChevronRight size={13} className="text-secondary" />}
         </span>
-        <span className="font-medium text-[12px]">思考过程</span>
-        <span className="ml-auto text-[11px] text-subtle">
+        <span className="font-medium text-sm">思考过程</span>
+        <span className="ml-auto text-xs text-secondary">
           {running ? "生成中…" : `已就绪`}
         </span>
       </button>
@@ -56,7 +56,7 @@ export const ReasoningRow = memo(function ReasoningRow({ text, running }: Props)
       {!expanded && summary && (
         <div className="mt-2 pl-8">
           <span
-            className={`text-xs text-subtle italic ${running ? "animate-pulse" : ""}`}
+            className={`text-xs text-secondary italic ${running ? "animate-pulse" : ""}`}
             style={running ? { maskImage: "linear-gradient(to right, black 80%, transparent)" } : undefined}
           >
             {summary}{running ? "…" : ""}

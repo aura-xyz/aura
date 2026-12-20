@@ -52,6 +52,43 @@ describe("输入框模型选择器", () => {
     expect(screen.getByRole("button", { name: "选择模型" })).toHaveTextContent("模型乙");
   });
 
+  it("模型路径只显示文件名，量化等级拆成小标签，完整路径放 title", () => {
+    const model: ModelInfo = {
+      key: "p:g",
+      id: "E:\\Models\\gpt-oss-20b-Q4_K_M.gguf",
+      label: "gpt-oss-20b-Q4_K_M",
+      provider: "p",
+      provider_name: "厂商",
+      context_limit: 100,
+      pinned: true,
+    };
+    render(
+      <ModelSelect models={[model]} selectedModel="p:g" onChange={vi.fn()} />,
+    );
+    const trigger = screen.getByRole("button", { name: "选择模型" });
+    expect(trigger).toHaveTextContent("gpt-oss-20b");
+    expect(trigger).toHaveTextContent("Q4_K_M");
+    expect(trigger).not.toHaveTextContent("E:\\Models");
+    expect(trigger).toHaveAttribute("title", expect.stringContaining("gpt-oss-20b-Q4_K_M"));
+  });
+
+  it("下拉菜单通过 Portal 挂载到 body、fixed 定位并带阴影与圆角", () => {
+    render(<ModelSelect models={MODELS} selectedModel="p:a" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "选择模型" }));
+    const list = screen.getByRole("listbox", { name: "模型列表" });
+    expect(list.parentElement).toBe(document.body);
+    expect(list.style.position).toBe("fixed");
+    expect(list.className).toContain("shadow-md");
+    expect(list.className).toContain("rounded-lg");
+    expect(list.className).toContain("border-subtle");
+    expect(list.className).toContain("overflow-y-auto");
+    // 长路径只做次级单行说明，带 title
+    const option = screen.getByRole("option", { name: /模型甲/ });
+    const path = option.querySelector("[title]");
+    expect(path?.className).toContain("truncate");
+    expect(path?.className).toContain("text-xs");
+  });
+
   it("点选模型回传复合 key", () => {
     const onChange = vi.fn();
     render(<ModelSelect models={MODELS} selectedModel="p:a" onChange={onChange} />);

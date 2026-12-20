@@ -4,10 +4,12 @@ pub mod apps;
 pub mod audit;
 pub mod commands;
 pub mod db;
+pub mod docparse;
 pub mod history;
 pub mod market;
 pub mod mcp;
 pub mod mirrors;
+pub mod pagemeta;
 pub mod paths;
 pub mod proc_group;
 pub mod power;
@@ -20,6 +22,7 @@ pub mod timeline;
 pub mod tools;
 pub mod update_log;
 pub mod updater;
+pub mod workbench;
 
 use commands::{
     add_allowlist_path, add_skill_source, check_allowlist_path, compact_session, delete_skill,
@@ -40,14 +43,22 @@ use commands::{
     mcp_list_servers, mcp_add_server, mcp_update_server, mcp_remove_server,
     mcp_set_server_enabled, mcp_server_status, mcp_rescan_tools, mcp_test_connect,
     mcp_list_resources, mcp_read_resource, mcp_list_prompts, mcp_get_prompt,
-    mcp_set_server_policy,
+    mcp_set_server_policy, mcp_oauth_begin, mcp_oauth_complete, mcp_oauth_refresh,
+    mcp_oauth_clear, mcp_market_list, mcp_market_install,
     get_skill_mirror, set_skill_mirror,
     AppState,
 };
+use docparse::parse_document;
+use pagemeta::fetch_page_meta;
 use terminal::{
     list_shells, terminal_close, terminal_create, terminal_resize, terminal_write, TerminalManager,
 };
 use updater::{check_update, download_update};
+use workbench::{
+    create_workspace_file, delete_workspace_entry, list_workspace_documents,
+    record_workbench_action, rename_workspace_entry, search_workspace_files,
+    write_workspace_file,
+};
 use tauri::Manager;
 
 #[cfg(windows)]
@@ -533,6 +544,15 @@ pub fn run() {
             list_directory,
             read_file_text,
             read_file_stream,
+            search_workspace_files,
+            list_workspace_documents,
+            record_workbench_action,
+            parse_document,
+            fetch_page_meta,
+            create_workspace_file,
+            write_workspace_file,
+            rename_workspace_entry,
+            delete_workspace_entry,
             list_open_apps,
             open_in_app,
             get_session_goal,
@@ -557,6 +577,12 @@ pub fn run() {
             mcp_list_prompts,
             mcp_get_prompt,
             mcp_set_server_policy,
+            mcp_oauth_begin,
+            mcp_oauth_complete,
+            mcp_oauth_refresh,
+            mcp_oauth_clear,
+            mcp_market_list,
+            mcp_market_install,
             get_skill_mirror,
             set_skill_mirror,
             list_shells,

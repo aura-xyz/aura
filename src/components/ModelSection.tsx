@@ -7,12 +7,12 @@
 import { useEffect, useState } from "react";
 import {
   Check,
-  ChevronRight,
   Eye,
   EyeOff,
   Plus,
   RefreshCw,
   Trash2,
+  X,
   Zap,
 } from "lucide-react";
 import { useStore } from "../store";
@@ -24,6 +24,7 @@ import {
   getProviders,
   pullOllamaModel,
   saveProviderCatalog,
+  setPinnedModels,
   setProviders,
   type KeyStoreStatus,
   type ProviderConfig,
@@ -39,6 +40,16 @@ import {
 } from "../lib/providers";
 import Switch from "../components/Switch";
 import Select from "../components/Select";
+import Button from "./ui/Button";
+import Input from "./ui/Input";
+import SettingsCard from "./ui/SettingsCard";
+import { modelCaption, modelRowInfo } from "../lib/modelDisplay";
+import { notify } from "../lib/notices";
+
+const ICON_BTN_BASE =
+  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-secondary transition-colors hover:bg-subtle disabled:opacity-40";
+const ICON_BTN = `${ICON_BTN_BASE} hover:text-primary`;
+const ICON_BTN_DANGER = `${ICON_BTN_BASE} hover:text-danger`;
 
 export default function ModelSection() {
   const {
@@ -67,6 +78,7 @@ export default function ModelSection() {
   /** 密钥存储后端状态（v0.8.1 C47）：降级档要显式告知用户。 */
   const [keyStore, setKeyStore] = useState<KeyStoreStatus | null>(null);
   const [provSaved, setProvSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [provError, setProvError] = useState("");
   const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
   const [statuses, setStatuses] = useState<Record<string, ProviderStatus>>({});
@@ -167,6 +179,7 @@ export default function ModelSection() {
   }
 
   function updateProvider(index: number, patch: Partial<ProviderConfig>) {
+    setDirty(true);
     setProvidersState((list) =>
       list.map((p, i) => (i === index ? { ...p, ...patch } : p)),
     );
@@ -175,6 +188,7 @@ export default function ModelSection() {
   function addProvider() {
     const n = providers.length + 1;
     const id = `custom${Date.now() % 1000000}`;
+    setDirty(true);
     setProvidersState([
       ...providers,
       {
@@ -199,6 +213,7 @@ export default function ModelSection() {
       return;
     }
     setProvError("");
+    setDirty(true);
     setProvidersState(providers.filter((p) => p.id !== id));
   }
 
@@ -211,6 +226,7 @@ export default function ModelSection() {
     setProvError("");
     try {
       await setProviders(providers);
+      setDirty(false);
       setProvSaved(true);
       window.setTimeout(() => window.location.reload(), 600);
     } catch (e) {
@@ -390,6 +406,17 @@ export default function ModelSection() {
     });
   }
 
+  /** 移除一枚已收藏模型（写回其余已收藏 key 列表）。 */
+  async function unpinModel(providerId: string, key: string) {
+    const remaining = currentPinnedKeys(providerId).filter((k) => k !== key);
+    try {
+      await setPinnedModels(providerId, remaining);
+      await refreshModels();
+    } catch (e) {
+      notify("error", `移除收藏失败：${String(e)}`);
+    }
+  }
+
   async function saveCatalog(index: number) {
     const p = providers[index];
     if (!p) return;
@@ -450,38 +477,36 @@ export default function ModelSection() {
   }
 
   return (
-    <section className="rounded-card border border-line p-6">
-      <h2 className="eyebrow">模型服务</h2>
-      <div className="mt-4 flex items-center justify-between">
-        <span className="flex items-center gap-2 text-sm font-medium">
-          模型供应商
-          <button
-            type="button"
-            onClick={probeNow}
+    <SettingsCard>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-primary">模型服务</h2>
+          <p className="mt-1 text-sm text-secondary">
+            密钥仅保存在本地；模型列表顺序即降级顺序。切换厂商会移除该卡片下已收藏的模型，请先确认无需再用。
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void probeNow()}
             disabled={probeBusy}
-            className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-subtle transition-colors hover:text-foreground disabled:opacity-60"
           >
             <RefreshCw
-              size={12}
+              size={13}
               className={probeBusy ? "animate-spin" : ""}
+              aria-hidden
             />
             {probeBusy ? "检测中…" : "检测连通性"}
-          </button>
-        </span>
-        <button
-          type="button"
-          onClick={addProvider}
-          className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-subtle transition-colors hover:text-foreground"
-        >
-          <Plus size={12} />
-          添加供应商
-        </button>
+          </Button>
+          <Button variant="primary" size="sm" onClick={addProvider}>
+            <Plus size={14} aria-hidden />
+            添加供应商
+          </Button>
+        </div>
       </div>
-      <p className="mt-1 text-xs text-subtle">
-        密钥仅保存在本地数据库；模型列表顺序即降级顺序。切换厂商会移除该卡片下已收藏的模型，请先确认无需再用。
-      </p>
 
-      <div className="mt-3 space-y-3">
+      <div className="mt-4 space-y-3">
         {providers.map((p, i) => {
           const showKey = visibleKeys[p.id];
           const st = statuses[p.id];
@@ -489,13 +514,87 @@ export default function ModelSection() {
             ? "bg-success"
             : st
               ? "bg-danger"
-              : "bg-line";
+              : "bg-tertiary";
+          const presetLabel = presetById(inferPreset(p))?.label ?? "";
+          const nameIsPreset =
+            p.name.trim() !== "" && p.name.trim() === presetLabel.trim();
+          const local = isLocalKind(p.kind);
+          const localParts = splitLocal(p.base_url);
+          const pinnedCount = models.filter(
+            (m) => m.provider === p.id && m.pinned,
+          ).length;
+
+          const apiKeyField = (
+            <div>
+              <label className="mb-1 block text-xs text-secondary">API Key</label>
+              <div className="relative">
+                <Input
+                  mono
+                  type={showKey ? "text" : "password"}
+                  value={p.api_key}
+                  onChange={(e) =>
+                    updateProvider(i, { api_key: e.target.value })
+                  }
+                  placeholder={
+                    local ? "本地服务通常无需密钥" : "sk-…"
+                  }
+                  aria-label="API Key"
+                  className={p.api_key ? "pr-[54px]" : "pr-10"}
+                />
+                {p.api_key && (
+                  <button
+                    type="button"
+                    onClick={() => void clearKey(i, p.id)}
+                    aria-label="清除密钥"
+                    title="清除该供应商的 API Key"
+                    className="absolute right-7 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-secondary transition-colors hover:bg-subtle hover:text-danger"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleKeys((s) => ({
+                      ...s,
+                      [p.id]: !s[p.id],
+                    }))
+                  }
+                  aria-label={showKey ? "隐藏密钥" : "显示密钥"}
+                  className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                >
+                  {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+              <p
+                className="mt-1 text-xs leading-relaxed text-secondary"
+                title={keyStore?.strength}
+              >
+                由{" "}
+                <span className="font-mono">
+                  {keyStore?.name ?? "Windows DPAPI"}
+                </span>{" "}
+                本地加密存储
+                {keyStore?.degraded && (
+                  <span className="ml-1 text-warning">
+                    · 已降级为应用内加密
+                  </span>
+                )}
+              </p>
+              {keyStore?.degraded && (
+                <p className="mt-0.5 text-xs leading-relaxed text-warning">
+                  当前使用应用内文件加密：主密钥与密文同盘，保护弱于系统密钥环。
+                </p>
+              )}
+            </div>
+          );
+
           return (
             <div
               key={p.id}
-              className="rounded-lg border border-line bg-surface/60 p-4"
+              className="rounded-lg border border-subtle bg-canvas/50 p-4"
             >
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <span
                   title={
                     st
@@ -506,214 +605,215 @@ export default function ModelSection() {
                         }`
                       : "尚未检测"
                   }
-                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`}
+                  className={`h-2 w-2 shrink-0 rounded-full ${dot}`}
                 />
-                <div className="w-[150px] shrink-0">
-                  <Select
-                    value={inferPreset(p)}
-                    options={PRESET_OPTIONS}
-                    onChange={(v: string) => applyPreset(i, v)}
-                    aria-label="模型厂商"
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary">
+                  {p.name.trim() || presetLabel || "未命名供应商"}
+                </span>
+                <span className="flex h-7 w-9 shrink-0 items-center justify-center">
+                  <Switch
+                    checked={p.enabled}
+                    label={p.enabled ? "禁用供应商" : "启用供应商"}
+                    onChange={() =>
+                      updateProvider(i, { enabled: !p.enabled })
+                    }
                   />
-                </div>
-                <input
-                  value={p.name}
-                  onChange={(e) =>
-                    updateProvider(i, { name: e.target.value })
-                  }
-                  aria-label="供应商名称"
-                  className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-sm outline-none transition-colors focus:border-brand"
-                />
-                <Switch
-                  checked={p.enabled}
-                  label={p.enabled ? "禁用供应商" : "启用供应商"}
-                  onChange={() =>
-                    updateProvider(i, { enabled: !p.enabled })
-                  }
-                />
+                </span>
                 <button
                   type="button"
                   onClick={() => testConnection(p.id)}
                   disabled={testingConn[p.id]}
                   aria-label="测试连接"
-                  className="shrink-0 p-1 text-subtle transition-colors hover:text-foreground disabled:opacity-60"
+                  title="测试连接"
+                  className={ICON_BTN}
                 >
-                  <Zap size={14} className={testingConn[p.id] ? "animate-spin" : ""} />
+                  <Zap
+                    size={15}
+                    className={testingConn[p.id] ? "animate-spin" : ""}
+                  />
                 </button>
                 <button
                   type="button"
                   onClick={() => removeProvider(p.id)}
                   aria-label="删除供应商"
-                  className="shrink-0 p-1 text-subtle transition-colors hover:text-danger"
+                  title="删除供应商"
+                  className={ICON_BTN_DANGER}
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={15} />
                 </button>
               </div>
               {testResults[p.id] && (
-                <p className="mt-2 text-xs" style={{ color: testResults[p.id].ok ? "var(--color-success)" : "var(--color-danger)" }}>
+                <p
+                  className={`mt-2 text-xs ${
+                    testResults[p.id].ok ? "text-success" : "text-danger"
+                  }`}
+                >
                   {testResults[p.id].message}
                 </p>
               )}
 
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {local && (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  {LOCAL_PRESETS.map((preset) => {
+                    const active =
+                      localParts.host === preset.host &&
+                      localParts.port === preset.port &&
+                      (localParts.path || "") === preset.path;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          updateProvider(i, {
+                            base_url: joinLocal(
+                              preset.host,
+                              preset.port,
+                              preset.path,
+                            ),
+                          })
+                        }
+                        className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                          active
+                            ? "border-primary-500/45 bg-primary-50 text-primary"
+                            : "border-default bg-elevated text-secondary hover:border-primary-500/35 hover:text-primary"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs text-subtle">
-                    {isLocalKind(p.kind) ? "主机 / 端口 / 路径" : "接口地址"}
+                  <label className="mb-1 block text-xs text-secondary">
+                    供应商类型
                   </label>
-                  {isLocalKind(p.kind) ? (
-                    <>
-                      <div className="mt-1 grid grid-cols-2 gap-1.5">
-                        <input
-                          value={splitLocal(p.base_url).host}
-                          onChange={(e) =>
-                            updateProvider(i, {
-                              base_url: joinLocal(
-                                e.target.value,
-                                splitLocal(p.base_url).port,
-                                splitLocal(p.base_url).path,
-                              ),
-                            })
-                          }
-                          placeholder="127.0.0.1"
-                          aria-label="主机"
-                          className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
-                        />
-                        <input
-                          value={splitLocal(p.base_url).port}
-                          onChange={(e) =>
-                            updateProvider(i, {
-                              base_url: joinLocal(
-                                splitLocal(p.base_url).host,
-                                e.target.value,
-                                splitLocal(p.base_url).path,
-                              ),
-                            })
-                          }
-                          placeholder="11434"
-                          aria-label="端口"
-                          className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
-                        />
-                      </div>
-                      <input
-                        value={splitLocal(p.base_url).path}
+                  <Select
+                    value={inferPreset(p)}
+                    options={PRESET_OPTIONS}
+                    onChange={(v: string) => applyPreset(i, v)}
+                    aria-label="模型厂商"
+                    className="h-8"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-secondary">
+                    显示名称
+                  </label>
+                  <Input
+                    value={nameIsPreset ? "" : p.name}
+                    onChange={(e) =>
+                      updateProvider(i, { name: e.target.value })
+                    }
+                    onBlur={(e) => {
+                      if (!e.target.value.trim()) {
+                        updateProvider(i, {
+                          name: presetLabel || "自定义供应商",
+                        });
+                      }
+                    }}
+                    placeholder="显示名称（可选）"
+                    aria-label="供应商名称"
+                  />
+                </div>
+
+                {local ? (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-xs text-secondary">
+                        主机
+                      </label>
+                      <Input
+                        mono
+                        value={localParts.host}
                         onChange={(e) =>
                           updateProvider(i, {
                             base_url: joinLocal(
-                              splitLocal(p.base_url).host,
-                              splitLocal(p.base_url).port,
+                              e.target.value,
+                              localParts.port,
+                              localParts.path,
+                            ),
+                          })
+                        }
+                        placeholder="127.0.0.1"
+                        aria-label="主机"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-secondary">
+                        端口
+                      </label>
+                      <Input
+                        mono
+                        value={localParts.port}
+                        onChange={(e) =>
+                          updateProvider(i, {
+                            base_url: joinLocal(
+                              localParts.host,
+                              e.target.value,
+                              localParts.path,
+                            ),
+                          })
+                        }
+                        placeholder="11434"
+                        aria-label="端口"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-secondary">
+                        API 路径
+                      </label>
+                      <Input
+                        mono
+                        value={localParts.path}
+                        onChange={(e) =>
+                          updateProvider(i, {
+                            base_url: joinLocal(
+                              localParts.host,
+                              localParts.port,
                               e.target.value,
                             ),
                           })
                         }
-                        placeholder="路径（可空，如 /v1）"
+                        placeholder="/v1（可留空）"
                         aria-label="接口路径"
-                        className="mt-1.5 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
                       />
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {LOCAL_PRESETS.map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() =>
-                              updateProvider(i, {
-                                base_url: joinLocal(
-                                  preset.host,
-                                  preset.port,
-                                  preset.path,
-                                ),
-                              })
-                          }
-                          className="rounded-full border border-line px-2 py-0.5 text-[11px] text-subtle transition-colors hover:text-foreground"
-                        >
-                          {preset.label}
-                        </button>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <input
-                      value={p.base_url}
-                      onChange={(e) =>
-                        updateProvider(i, { base_url: e.target.value })
-                      }
-                      placeholder={
-                        presetById(inferPreset(p))?.baseUrl ||
-                        "https://your-endpoint/v1"
-                      }
-                      className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
-                    />
-                  )}
-                </div>
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs text-subtle">
-                      API Key
-                    </label>
-                    {keyStore && (
-                      <span
-                        className={`text-[10px] ${
-                          keyStore.degraded ? "text-warning" : "text-subtle"
-                        }`}
-                        title={keyStore.strength}
-                      >
-                        {keyStore.degraded ? "⚠ " : ""}
-                        {keyStore.name}
-                      </span>
-                    )}
-                  </div>
-                  {keyStore?.degraded && (
-                    <p className="mt-0.5 text-[10px] leading-relaxed text-warning">
-                      当前使用应用内文件加密：主密钥与密文同盘，
-                      保护弱于系统密钥环。建议安装并启用系统密钥服务。
-                    </p>
-                  )}
-                  <div className="relative mt-1">
-                    <input
-                      type={showKey ? "text" : "password"}
-                      value={p.api_key}
-                      onChange={(e) =>
-                        updateProvider(i, { api_key: e.target.value })
-                      }
-                      placeholder={
-                        p.kind === "ollama" || p.kind === "llama_cpp"
-                          ? "本地服务通常无需密钥"
-                          : "sk-…"
-                      }
-                      className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 pr-14 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
-                    />
-                    {p.api_key && (
-                      <button
-                        type="button"
-                        onClick={() => void clearKey(i, p.id)}
-                        aria-label="清除密钥"
-                        title="清除该供应商的 API Key"
-                        className="absolute right-7 top-1/2 -translate-y-1/2 text-subtle transition-colors hover:text-danger"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVisibleKeys((s) => ({
-                          ...s,
-                          [p.id]: !s[p.id],
-                        }))
-                      }
-                      aria-label={showKey ? "隐藏密钥" : "显示密钥"}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle transition-colors hover:text-foreground"
-                    >
-                      {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
-                    </button>
-                  </div>
-                </div>
+                    </div>
+                    {apiKeyField}
+                  </>
+                ) : (
+                  <>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs text-secondary">
+                        接口地址
+                      </label>
+                      <Input
+                        mono
+                        value={p.base_url}
+                        onChange={(e) =>
+                          updateProvider(i, { base_url: e.target.value })
+                        }
+                        placeholder={
+                          presetById(inferPreset(p))?.baseUrl ||
+                          "https://your-endpoint/v1"
+                        }
+                      />
+                    </div>
+                    <div className="sm:col-span-2">{apiKeyField}</div>
+                  </>
+                )}
+
                 {p.kind === "azure" && (
                   <>
                     <div>
-                      <label className="block text-xs text-subtle">
+                      <label className="mb-1 block text-xs text-secondary">
                         Deployment
                       </label>
-                      <input
+                      <Input
+                        mono
                         value={p.deployment ?? ""}
                         onChange={(e) =>
                           updateProvider(i, {
@@ -721,14 +821,14 @@ export default function ModelSection() {
                           })
                         }
                         placeholder="gpt-4o"
-                        className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-subtle">
+                      <label className="mb-1 block text-xs text-secondary">
                         API Version
                       </label>
-                      <input
+                      <Input
+                        mono
                         value={p.api_version ?? ""}
                         onChange={(e) =>
                           updateProvider(i, {
@@ -736,18 +836,20 @@ export default function ModelSection() {
                           })
                         }
                         placeholder="2024-06-01"
-                        className="mt-1 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
                       />
                     </div>
                   </>
                 )}
                 {p.kind === "custom" && (
                   <div className="sm:col-span-2">
-                    <label className="block text-xs text-subtle mb-1">自定义请求头</label>
+                    <label className="mb-1 block text-xs text-secondary">
+                      自定义请求头
+                    </label>
                     <div className="space-y-1.5">
                       {Object.entries(p.headers).map(([hk, hv]) => (
                         <div key={hk} className="flex items-center gap-1.5">
-                          <input
+                          <Input
+                            mono
                             value={hk}
                             onChange={(e) => {
                               const newHeaders = { ...p.headers };
@@ -756,9 +858,10 @@ export default function ModelSection() {
                               updateProvider(i, { headers: newHeaders });
                             }}
                             placeholder="Header 名"
-                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="min-w-0 flex-1"
                           />
-                          <input
+                          <Input
+                            mono
                             value={String(hv)}
                             onChange={(e) => {
                               const newHeaders = { ...p.headers };
@@ -766,7 +869,7 @@ export default function ModelSection() {
                               updateProvider(i, { headers: newHeaders });
                             }}
                             placeholder="Header 值"
-                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="min-w-0 flex-1"
                           />
                           <button
                             type="button"
@@ -775,85 +878,93 @@ export default function ModelSection() {
                               delete newHeaders[hk];
                               updateProvider(i, { headers: newHeaders });
                             }}
-                            className="p-1 text-subtle hover:text-danger"
+                            aria-label="删除请求头"
+                            className={ICON_BTN_DANGER}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={15} />
                           </button>
                         </div>
                       ))}
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={() => {
                           const newHeaders = { ...p.headers, "X-Custom": "" };
                           updateProvider(i, { headers: newHeaders });
                         }}
-                        className="flex items-center gap-1.5 rounded-full border border-dashed border-line px-3 py-1 text-xs text-subtle transition-colors hover:text-foreground"
                       >
-                        <Plus size={12} />
+                        <Plus size={13} aria-hidden />
                         添加 Header
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
                 {p.kind === "custom" && (
                   <div className="sm:col-span-2">
-                    <label className="block text-xs text-subtle mb-1">模型映射（{p.id} 专用）</label>
+                    <label className="mb-1 block text-xs text-secondary">
+                      模型映射（{p.id} 专用）
+                    </label>
                     <div className="space-y-1.5">
                       {customModels[p.id]?.map((m, mi) => (
                         <div key={m.id} className="flex items-center gap-1.5">
-                          <input
+                          <Input
+                            mono
                             value={m.id}
                             onChange={(e) =>
                               updateCustomModel(i, mi, { id: e.target.value })
                             }
                             placeholder="模型 ID（如 gpt-4o）"
-                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="min-w-0 flex-1"
                           />
-                          <input
+                          <Input
                             value={m.label}
                             onChange={(e) =>
                               updateCustomModel(i, mi, { label: e.target.value })
                             }
                             placeholder="显示名称"
-                            className="flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                            className="min-w-0 flex-1"
                           />
-                          <input
-                            value={m.context_limit}
-                            onChange={(e) =>
-                              updateCustomModel(
-                                i,
-                                mi,
-                                { context_limit: parseInt(e.target.value) || 4096 },
-                              )
-                            }
-                            type="number"
-                            placeholder="上下文长度"
-                            className="w-24 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
-                          />
+                          <div className="w-24 shrink-0">
+                            <Input
+                              mono
+                              value={m.context_limit}
+                              onChange={(e) =>
+                                updateCustomModel(
+                                  i,
+                                  mi,
+                                  { context_limit: parseInt(e.target.value) || 4096 },
+                                )
+                              }
+                              type="number"
+                              placeholder="上下文长度"
+                            />
+                          </div>
                           <button
                             type="button"
                             onClick={() => removeCustomModel(i, mi)}
-                            className="p-1 text-subtle hover:text-danger"
+                            aria-label="删除模型"
+                            className={ICON_BTN_DANGER}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={15} />
                           </button>
                         </div>
                       ))}
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={() => addCustomModel(i)}
-                        className="flex items-center gap-1.5 rounded-full border border-dashed border-line px-3 py-1 text-xs text-subtle transition-colors hover:text-foreground"
                       >
-                        <Plus size={12} />
+                        <Plus size={13} aria-hidden />
                         添加模型
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
                 {p.kind === "ollama" && (
-                  <div className="sm:col-span-2 rounded-lg border border-dashed border-line p-3">
+                  <div className="rounded-lg border border-dashed border-subtle p-3 sm:col-span-2">
                     <div className="flex items-center gap-2">
-                      <input
+                      <Input
+                        mono
                         value={pullInputs[p.id] ?? ""}
                         onChange={(e) =>
                           setPullInputs((m) => ({
@@ -866,25 +977,25 @@ export default function ModelSection() {
                         }}
                         placeholder="qwen3:0.6b"
                         aria-label="要拉取的模型名"
-                        className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                        className="min-w-0 flex-1"
                       />
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="sm"
                         onClick={() => startPull(p.id)}
                         disabled={pulling[p.id]}
-                        className="shrink-0 rounded-full bg-brand px-3 py-1.5 text-xs text-white transition-colors enabled:hover:bg-brand-strong disabled:opacity-60"
                       >
                         {pulling[p.id] ? "拉取中…" : "拉取模型"}
-                      </button>
+                      </Button>
                     </div>
                     {pulls[p.id] && (
                       <div className="mt-2">
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                           <div
                             className={`h-full rounded-full transition-all ${
                               pulls[p.id].failed
                                 ? "bg-danger"
-                                : "bg-brand"
+                                : "bg-primary-500"
                             } ${
                               pulls[p.id].percent == null
                                 ? "w-1/3 animate-pulse"
@@ -899,7 +1010,7 @@ export default function ModelSection() {
                             }
                           />
                         </div>
-                        <p className="mt-1 text-xs text-subtle">
+                        <p className="mt-1 text-xs text-secondary">
                           {pulls[p.id].status}
                           {pulls[p.id].percent != null &&
                             pulls[p.id].status !== "done" &&
@@ -909,146 +1020,144 @@ export default function ModelSection() {
                     )}
                   </div>
                 )}
-                {/* 模型目录：获取远端列表 → 搜索勾选收藏 */}
-                <div className="sm:col-span-2 mt-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleCatalog(i)}
-                    disabled={catalogBusy[p.id]}
-                    className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-xs text-subtle transition-colors hover:bg-bubble hover:text-foreground disabled:opacity-60"
-                  >
-                    <span className="flex items-center gap-2">
-                      {catalogBusy[p.id] ? (
-                        <RefreshCw size={13} className="animate-spin" />
-                      ) : (
-                        <ChevronRight
-                          size={13}
-                          className={`transition-transform ${catalogOpen[p.id] ? "rotate-90" : ""}`}
-                        />
-                      )}
-                      获取模型列表
-                    </span>
-                    <span>
-                      {models.filter(
-                        (m) => m.provider === p.id && m.pinned,
-                      ).length > 0 && (
-                        <span className="text-subtle">
-                          已收藏{" "}
-                          {
-                            models.filter(
-                              (m) =>
-                                m.provider === p.id && m.pinned,
-                            ).length
-                          } 个
-                        </span>
-                      )}
-                    </span>
-                  </button>
+              </div>
 
-                  {catalogOpen[p.id] && (
-                    <div className="mt-2 rounded-lg border border-line p-3">
-                      {catalogError[p.id] ? (
-                        <p className="text-xs text-danger">
-                          {catalogError[p.id]}
-                        </p>
-                      ) : (
-                        <>
-                          <input
-                            value={catalogQuery[p.id] ?? ""}
-                            onChange={(e) =>
-                              setCatalogQuery((q) => ({
-                                ...q,
-                                [p.id]: e.target.value,
-                              }))
-                            }
-                            placeholder="搜索模型…"
-                            aria-label="搜索模型"
-                            className="mb-2 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs outline-none transition-colors placeholder:text-subtle focus:border-brand"
-                          />
-                          {(() => {
-                            const q = (
-                              catalogQuery[p.id] ?? ""
-                            )
-                              .trim()
-                              .toLowerCase();
-                            const all = catalogList[p.id] ?? [];
-                            const list = all.filter(
-                              (m) =>
-                                !q ||
-                                m.id.toLowerCase().includes(q) ||
-                                m.label
-                                  .toLowerCase()
-                                  .includes(q),
-                            );
-                            const draft = draftFor(p.id);
-                            const keyOf = (m: RemoteModel) =>
-                              `${p.id}:${m.id}`;
-                            return (
-                              <>
-                                <div className="max-h-[240px] overflow-y-auto overscroll-contain space-y-0.5">
-                                  {all.length === 0 ? (
-                                    <p className="py-2 text-center text-xs text-subtle">
-                                      该厂商未返回可用模型
-                                    </p>
-                                  ) : list.length === 0 ? (
-                                    <p className="py-2 text-center text-xs text-subtle">
-                                      无匹配模型
-                                    </p>
-                                  ) : (
-                                    list.map((m) => {
-                                      const checked =
-                                        draft.includes(
-                                          keyOf(m),
-                                        );
-                                      return (
-                                        <label
-                                          key={keyOf(m)}
-                                          className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-bubble"
-                                        >
-                                          <input
-                                            type="checkbox"
-                                            checked={checked}
-                                            onChange={() =>
-                                              togglePin(p.id, keyOf(m))
-                                            }
-                                            className="accent-[var(--color-brand)]"
-                                          />
-                                          <span className="min-w-0 flex-1 truncate">
-                                            {m.label}
-                                            <span className="ml-1.5 font-mono text-[10px] text-subtle">
-                                              {m.id}
-                                            </span>
+              {/* 模型目录：获取远端列表 → 搜索勾选收藏 */}
+              {catalogOpen[p.id] && (
+                <div className="mt-3 rounded-lg border border-subtle p-3">
+                  {catalogError[p.id] ? (
+                    <p className="text-xs text-danger">
+                      {catalogError[p.id]}
+                    </p>
+                  ) : (
+                    <>
+                      <Input
+                        value={catalogQuery[p.id] ?? ""}
+                        onChange={(e) =>
+                          setCatalogQuery((q) => ({
+                            ...q,
+                            [p.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="搜索模型…"
+                        aria-label="搜索模型"
+                        className="mb-2"
+                      />
+                      {(() => {
+                        const q = (catalogQuery[p.id] ?? "")
+                          .trim()
+                          .toLowerCase();
+                        const all = catalogList[p.id] ?? [];
+                        const list = all.filter(
+                          (m) =>
+                            !q ||
+                            m.id.toLowerCase().includes(q) ||
+                            m.label.toLowerCase().includes(q),
+                        );
+                        const draft = draftFor(p.id);
+                        const keyOf = (m: RemoteModel) => `${p.id}:${m.id}`;
+                        return (
+                          <>
+                            <div className="max-h-[240px] space-y-0.5 overflow-y-auto overscroll-contain">
+                              {all.length === 0 ? (
+                                <p className="py-2 text-center text-xs text-secondary">
+                                  该厂商未返回可用模型
+                                </p>
+                              ) : list.length === 0 ? (
+                                <p className="py-2 text-center text-xs text-secondary">
+                                  无匹配模型
+                                </p>
+                              ) : (
+                                list.map((m) => {
+                                  const checked = draft.includes(keyOf(m));
+                                  const cap = modelCaption(m.label, m.id);
+                                  return (
+                                    <label
+                                      key={keyOf(m)}
+                                      className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-subtle"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() =>
+                                          togglePin(p.id, keyOf(m))
+                                        }
+                                        className="accent-[var(--color-primary-500)]"
+                                      />
+                                      <span
+                                        className="min-w-0 flex-1 truncate text-primary"
+                                        title={
+                                          cap.secondary
+                                            ? `${cap.primary} · ${cap.secondary}`
+                                            : cap.primary
+                                        }
+                                      >
+                                        {cap.primary}
+                                        {cap.secondary && (
+                                          <span className="ml-1.5 font-mono text-xs text-secondary">
+                                            {cap.secondary}
                                           </span>
-                                        </label>
-                                      );
-                                    })
-                                  )}
-                                </div>
-                                <div className="mt-2 flex items-center justify-between">
-                                  <span className="text-[11px] text-subtle">
-                                    已选 {draft.length} 个
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => saveCatalog(i)}
-                                    disabled={catalogBusy[p.id]}
-                                    className="rounded-full bg-brand px-3 py-1 text-xs text-white transition-colors enabled:hover:bg-brand-strong disabled:opacity-60"
-                                  >
-                                    {catalogSaved[p.id]
-                                      ? "已保存"
-                                      : catalogBusy[p.id]
-                                        ? "保存中…"
-                                        : "保存收藏"}
-                                  </button>
-                                </div>
-                              </>
-                            );
-                          })()}
-                        </>
-                      )}
-                    </div>
+                                        )}
+                                      </span>
+                                    </label>
+                                  );
+                                })
+                              )}
+                            </div>
+                            <div className="mt-2 flex items-center justify-between">
+                              <span className="font-mono text-xs text-secondary">
+                                已选 {draft.length} 个
+                              </span>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => void saveCatalog(i)}
+                                disabled={catalogBusy[p.id]}
+                              >
+                                {catalogSaved[p.id]
+                                  ? "已保存"
+                                  : catalogBusy[p.id]
+                                    ? "保存中…"
+                                    : "保存收藏"}
+                              </Button>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </>
                   )}
                 </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3">
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void toggleCatalog(i)}
+                    disabled={catalogBusy[p.id]}
+                  >
+                    <RefreshCw
+                      size={13}
+                      className={catalogBusy[p.id] ? "animate-spin" : ""}
+                      aria-hidden
+                    />
+                    获取模型列表
+                  </Button>
+                  {pinnedCount > 0 && (
+                    <span className="font-mono text-xs text-secondary">
+                      已收藏 {pinnedCount} 个
+                    </span>
+                  )}
+                </div>
+                <Button
+                  variant={dirty ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={() => void saveProviders()}
+                  disabled={!dirty || provSaved}
+                >
+                  {provSaved ? "已保存" : "保存"}
+                </Button>
               </div>
             </div>
           );
@@ -1059,64 +1168,86 @@ export default function ModelSection() {
         <p className="mt-3 text-xs text-danger">{provError}</p>
       )}
 
-      <div className="mt-4 flex justify-end">
-        <button
-          type="button"
-          onClick={saveProviders}
-          className="rounded-full bg-brand px-4 py-1.5 text-sm text-white transition-colors enabled:hover:bg-brand-strong"
-        >
-          {provSaved ? "已保存" : "保存"}
-        </button>
-      </div>
-
-      <div className="mt-6 border-t border-line pt-5">
-        <span className="text-sm font-medium">已收藏模型</span>
-        <p className="mt-1 text-xs text-subtle">
+      <div className="mt-6 border-t border-subtle pt-5">
+        <h3 className="text-sm font-semibold text-primary">已收藏模型</h3>
+        <p className="mt-1 text-xs leading-relaxed text-secondary">
           在上方供应商卡片中点击「获取模型列表」勾选收藏。已收藏模型按厂商分组，
           点击即可设为当前模型；降级链按厂商分组内顺序排列
         </p>
         {pinnedGroups.length === 0 ? (
-          <p className="mt-3 rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-subtle">
+          <p className="mt-3 rounded-lg border border-dashed border-subtle px-3 py-4 text-center text-xs text-secondary">
             尚未收藏任何模型
           </p>
         ) : (
-          <div className="mt-3 space-y-4">
+          <div className="mt-4 space-y-4">
             {pinnedGroups.map((g) => (
               <div key={g.provider}>
-                <div className="px-3 pb-1 text-[11px] text-subtle">
+                <div className="px-1 pb-1.5 text-sm font-medium text-secondary">
                   {g.provider}
                 </div>
-                <ul role="listbox" aria-label={`${g.provider} 模型`} className="space-y-1">
+                <ul
+                  role="listbox"
+                  aria-label={`${g.provider} 模型`}
+                  className="space-y-1"
+                >
                   {g.models.map((m) => {
                     const isActive = m.key === selectedModel;
+                    const info = modelRowInfo(m.label, m.id);
                     return (
                       <li key={m.key}>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={isActive}
-                          onClick={() => {
-                            if (!isActive) setModel(m.key);
-                          }}
-                          className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
-                            isActive ? "bg-bubble" : "hover:bg-bubble"
+                        <div
+                          className={`flex items-center gap-2 rounded-lg pr-1 transition-colors ${
+                            isActive ? "bg-primary-50" : "hover:bg-subtle/60"
                           }`}
                         >
-                          <span className="min-w-0 flex-1 truncate">
-                            {m.label}
-                            <span className="ml-2 font-mono text-[11px] text-subtle">
-                              {m.id}
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onClick={() => {
+                              if (!isActive) setModel(m.key);
+                            }}
+                            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-1.5">
+                                <span className="truncate font-mono text-sm font-medium text-primary">
+                                  {info.name}
+                                </span>
+                                {info.quant && (
+                                  <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-px font-mono text-xs text-secondary">
+                                    {info.quant}
+                                  </span>
+                                )}
+                              </span>
+                              {info.secondary && (
+                                <span
+                                  className="mt-0.5 block truncate font-mono text-xs text-secondary"
+                                  title={info.secondary}
+                                >
+                                  {info.secondary}
+                                </span>
+                              )}
                             </span>
-                          </span>
-                          <span className="shrink-0 rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] text-subtle">
-                            {Math.round(m.context_limit / 1024)}K
-                          </span>
-                          <span className="flex w-4 shrink-0 justify-end">
-                            {isActive && (
-                              <Check size={13} className="text-brand" />
-                            )}
-                          </span>
-                        </button>
+                            <span className="inline-flex h-5 min-w-8 shrink-0 items-center justify-center rounded-full border border-subtle bg-elevated px-1.5 font-mono text-xs text-secondary">
+                              {Math.round(m.context_limit / 1024)}K
+                            </span>
+                            <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+                              {isActive && (
+                                <Check size={14} className="text-primary-500" />
+                              )}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void unpinModel(m.provider, m.key)}
+                            aria-label={`移除 ${info.name}`}
+                            title="移除收藏"
+                            className={ICON_BTN_DANGER}
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
                       </li>
                     );
                   })}
@@ -1126,6 +1257,6 @@ export default function ModelSection() {
           </div>
         )}
       </div>
-    </section>
+    </SettingsCard>
   );
 }

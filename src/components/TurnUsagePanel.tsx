@@ -66,9 +66,10 @@ export const TurnUsagePanel = memo(function TurnUsagePanel() {
     <span ref={rootRef} className={css.root}>
       <button
         type="button"
-        className={css.trigger}
+        className={`${css.trigger} ${usage ? "" : "opacity-60"}`}
         aria-haspopup="dialog"
         aria-expanded={open}
+        title={usage ? `本轮 ${formatTokens(usage.total)} Token` : undefined}
         onClick={() => setOpen((v) => !v)}
       >
         <Database size={14} aria-hidden />
@@ -107,12 +108,12 @@ export const TurnUsagePanel = memo(function TurnUsagePanel() {
                   <dt>模型耗时</dt>
                   <dd>{(usage.llmMs / 1000).toFixed(1)}s</dd>
                 </dl>
-                <p className="mt-3 text-xs text-subtle">
+                <p className="mt-3 text-xs text-secondary">
                   数值来自模型服务的 usage 上报，包含本轮所有工具往返。
                 </p>
               </>
             ) : (
-              <p className="mt-3 text-xs leading-relaxed text-subtle">
+              <p className="mt-3 text-xs leading-relaxed text-secondary">
                 上游尚未返回本轮用量（部分本地模型不提供），此处不再按字符数推测。
               </p>
             )}

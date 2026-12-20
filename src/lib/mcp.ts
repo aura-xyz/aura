@@ -19,6 +19,18 @@ export interface McpServerPolicy {
   concurrent: boolean;
 }
 
+/** 远程服务器配置（v0.8.2 M3-02）；全空表示一期/二期的 stdio 本地进程。 */
+export interface McpRemoteConfig {
+  server_url: string;
+  /** "none" | "oauth" */
+  auth_mode: string;
+  oauth_client_id: string;
+}
+
+export function defaultRemote(): McpRemoteConfig {
+  return { server_url: "", auth_mode: "none", oauth_client_id: "" };
+}
+
 /** 默认策略刻意保持一期行为：严格审批 / 不自动重连 / 串行 / 50 上限。 */
 export function defaultPolicy(): McpServerPolicy {
   return {
@@ -45,6 +57,10 @@ export interface McpServerView {
   tool_count: number;
   workspaces: string[];
   policy: McpServerPolicy;
+  /** 远程连接配置（M3-02） */
+  remote: McpRemoteConfig;
+  /** 是否已保存 OAuth token（明文永不回传前端） */
+  has_token: boolean;
 }
 
 /** 单个工具（详情展示：原始名与对外改写名对照）。 */
@@ -68,6 +84,8 @@ export interface McpCapabilities {
   resources_subscribe: boolean;
   prompts: boolean;
   prompts_list_changed: boolean;
+  /** 服务器是否声明 sampling（M3-05） */
+  sampling: boolean;
 }
 
 /** 单服务器状态详情。 */
@@ -89,6 +107,7 @@ export function capabilityDomains(c: McpCapabilities | null | undefined): {
     { label: "tools", on: !!c?.tools },
     { label: "resources", on: !!c?.resources },
     { label: "prompts", on: !!c?.prompts },
+    { label: "sampling", on: !!c?.sampling },
   ];
 }
 
@@ -230,6 +249,7 @@ export interface McpServerInput {
   env: Record<string, string>;
   workspaces: string[];
   policy: McpServerPolicy;
+  remote: McpRemoteConfig;
 }
 
 /** 状态 → 展示元信息。 */
@@ -240,7 +260,7 @@ export const MCP_STATUS_META: Record<
   running: { label: "已连接", dot: "bg-success", text: "text-success" },
   connecting: { label: "连接中", dot: "bg-warning", text: "text-warning" },
   down: { label: "未连接", dot: "bg-danger", text: "text-danger" },
-  disabled: { label: "已停用", dot: "bg-line", text: "text-subtle" },
+  disabled: { label: "已停用", dot: "bg-line", text: "text-secondary" },
 };
 
 /** 命令 + 参数的一行摘要。 */
@@ -358,4 +378,58 @@ export function getPrompt(
   sessionId?: string,
 ): Promise<McpPromptMessageView[]> {
   return invoke("mcp_get_prompt", { id, name, arguments: args, sessionId });
+}
+
+// ── OAuth 2.1 + PKCE（v0.8.2 M3-04）────────────────────────────
+
+export interface McpOAuthBeginView {
+  authorize_url: string;
+  state: string;
+  redirect_uri: string;
+}
+
+/** 生成 PKCE 与 state，返回待打开的授权页地址。 */
+export function oauthBegin(id: number): Promise<McpOAuthBeginView> {
+  return invoke("mcp_oauth_begin", { id });
+}
+
+/** 用户从回环回调地址复制 code 后交回；state 一次性，后端校验并丢弃。 */
+export function oauthComplete(
+  id: number,
+  code: string,
+  authState: string,
+): Promise<McpServerView> {
+  return invoke("mcp_oauth_complete", { id, code, authState });
+}
+
+/** 过期时自动刷新并重连；失败会清除失效凭据并要求重新授权。 */
+export function oauthRefresh(id: number): Promise<McpServerView> {
+  return invoke("mcp_oauth_refresh", { id });
+}
+
+/** 撤销授权：清除密文 token 与进程内缓存并断开重连。 */
+export function oauthClear(id: number): Promise<McpServerView> {
+  return invoke("mcp_oauth_clear", { id });
+}
+
+// ── 服务器市场（M3-07）──────────────────────────────────────────
+
+export interface McpMarketEntry {
+  id: string;
+  name: string;
+  description: string;
+  command: string;
+  args: string[];
+  server_url: string;
+  /** "builtin" | "remote" */
+  source: string;
+}
+
+export function marketList(): Promise<McpMarketEntry[]> {
+  return invoke("mcp_market_list", {});
+}
+
+/** 只写入配置（默认禁用 + strict），不会自动连接或授权。 */
+export function marketInstall(entryId: string): Promise<McpServerView> {
+  return invoke("mcp_market_install", { entryId });
 }

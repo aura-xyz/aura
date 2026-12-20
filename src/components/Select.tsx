@@ -79,14 +79,14 @@ export default function Select({
         aria-label={ariaLabel}
         disabled={disabled}
         onClick={toggle}
-        className={`flex w-full items-center gap-1.5 rounded-full border border-line bg-surface py-1 pl-3 pr-2.5 text-xs text-foreground transition-colors hover:bg-bubble disabled:opacity-60 ${className}`}
+        className={`flex w-full items-center gap-1.5 rounded-full border border-line bg-surface py-1 pl-3 pr-2.5 text-xs text-primary transition-colors hover:bg-bubble disabled:opacity-60 ${className}`}
       >
         <span className="min-w-0 flex-1 truncate text-left">
           {current?.label ?? value ?? "—"}
         </span>
         <ChevronDown
           size={12}
-          className={`shrink-0 text-subtle transition-transform ${open ? "" : "rotate-180"}`}
+          className={`shrink-0 text-secondary transition-transform ${open ? "" : "rotate-180"}`}
         />
       </button>
 

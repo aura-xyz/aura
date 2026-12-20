@@ -22,7 +22,9 @@ export type SidebarTabKind =
   | "web"
   | "terminal"
   | "todo"
-  | "usage";
+  | "usage"
+  | "docs"
+  | "research";
 
 /** 一个标签页实例。 */
 export interface SidebarTab {
@@ -139,6 +141,22 @@ export function closeTab(
   return { ...state, tabs, activeId };
 }
 
+/** 重命名标签（空标题忽略）。 */
+export function renameTab(
+  state: SidebarTabsState,
+  tabId: string,
+  title: string,
+): SidebarTabsState {
+  const next = title.trim();
+  if (!next) return state;
+  const tab = state.tabs.find((t) => t.id === tabId);
+  if (!tab || tab.title === next) return state;
+  return {
+    ...state,
+    tabs: state.tabs.map((t) => (t.id === tabId ? { ...t, title: next } : t)),
+  };
+}
+
 /** 取当前激活的标签。 */
 export function activeTab(state: SidebarTabsState): SidebarTab | undefined {
   return state.tabs.find((tab) => tab.id === state.activeId);
@@ -164,6 +182,8 @@ const KINDS: readonly SidebarTabKind[] = [
   "terminal",
   "todo",
   "usage",
+  "docs",
+  "research",
 ];
 
 function isKind(value: unknown): value is SidebarTabKind {

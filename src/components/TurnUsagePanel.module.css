@@ -10,13 +10,14 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  padding: 4px 8px;
+  padding: 2px 4px;
   border: none;
-  border-radius: var(--dsw-alias-radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
@@ -36,5 +37,5 @@
 
 .trigger:hover,
 .trigger[aria-expanded="true"] {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--bg-muted);
 }

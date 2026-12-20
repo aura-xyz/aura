@@ -7,7 +7,7 @@ interface Props {
 }
 
 /**
- * 模式切换胶囊。
+ * 模式切换分段控件（v0.9.0：bg-muted 轨道 + 主色实心激活项）。
  *
  * 语义是「下一次发送采用哪个模式」，而非锁定当前会话——
  * 用户可以在同一个会话里先规划、再执行，中途改主意是合法的。
@@ -17,7 +17,7 @@ export default function ModeTabs({ mode, onChange, disabled }: Props) {
     <div
       role="tablist"
       aria-label="会话模式"
-      className="flex items-center gap-0.5 rounded-full border border-line bg-surface p-0.5"
+      className="flex shrink-0 items-center gap-0.5 rounded-full bg-muted p-0.5"
     >
       {MODES.map((m) => {
         const active = m === mode;
@@ -31,10 +31,10 @@ export default function ModeTabs({ mode, onChange, disabled }: Props) {
             disabled={disabled}
             onClick={() => onChange(m)}
             className={[
-              "rounded-full px-2.5 py-1 text-xs transition-colors",
+              "h-6 rounded-full px-2.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30",
               active
-                ? "bg-brand text-white ring-2 ring-brand/30"
-                : "text-subtle hover:bg-bubble hover:text-foreground",
+                ? "bg-primary-500 text-inverse shadow-xs"
+                : "text-secondary hover:text-primary",
               disabled ? "cursor-not-allowed opacity-50" : "",
             ].join(" ")}
           >

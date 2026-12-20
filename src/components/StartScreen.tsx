@@ -1,108 +1,110 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { History } from "lucide-react";
-import { buildExampleCards, type ExampleCard } from "../lib/exampleCards";
-import { skillInitial } from "../lib/skill";
+import type { AppMode } from "../lib/appMode";
+import {
+  WORK_EXAMPLE_CARDS,
+  buildExampleCards,
+  type ExampleCard,
+} from "../lib/exampleCards";
 import { listSkills } from "../lib/api";
+import { CONTENT_WIDTH } from "../lib/layout";
+import SkillCard from "./ui/SkillCard";
 
 /**
- * 开始界面（v0.7.0 重排）。
+ * 空状态首页（v0.9.0 改造，见《Aura Code 空状态主页改造设计文档》）。
  *
- * 布局顺序：**图标 + 标题 → 输入框 → 示例内容**，整体居中成一块。
+ * 内容列 760px 居中，纵向节奏固定：
+ *   Logo →12→ 标题 →6→ 副标题 →28→ 复合输入体 →10→ 状态行 →16→ 继续上次 →20→ 技能网格
  *
- * 此前是「标题在消息区居中、输入框钉在窗口最底」，两块离得很远，
- * 视觉上像两个不相干的区域（用户实测反馈：「把对话框移到图标和标题下方，
- * 然后在输入框下方显示示例内容」）。
- *
- * 示例内容从内置技能**动态生成**（`buildExampleCards`），不是写死的文案——
- * 加了新技能，示例卡片自动跟着变。
+ * 示例卡来自内置技能（`buildExampleCards`），3 列等宽网格，点一下把引导语交给上层。
  */
 export default function StartScreen({
   children,
   onPick,
   recentSession,
+  appMode = "code",
 }: {
-  /** 输入框（由外层传入，组件本身不管输入逻辑） */
+  /** 复合输入体（由外层传入，组件本身不管输入逻辑） */
   children: ReactNode;
   /** 点示例卡片：把引导语填进输入框 */
   onPick: (prompt: string) => void;
   /** 最近一条会话：给了就显示「继续上次」直达胶囊 */
   recentSession?: { title: string; onOpen: () => void };
+  /** 应用模式（v0.9.0）：Work 用办公副标题与固定办公技能卡 */
+  appMode?: AppMode;
 }) {
-  const [cards, setCards] = useState<ExampleCard[]>([]);
+  const isWork = appMode === "work";
+  const [cards, setCards] = useState<ExampleCard[]>(() =>
+    isWork ? WORK_EXAMPLE_CARDS : [],
+  );
 
   useEffect(() => {
+    if (isWork) {
+      setCards(WORK_EXAMPLE_CARDS);
+      return;
+    }
     let cancelled = false;
     listSkills()
       .then((skills) => {
         if (!cancelled) setCards(buildExampleCards(skills));
       })
       .catch(() => {
-        // 拿不到技能就只显示标题，不报错——开始界面不该有失败态
+        // 拿不到技能就只显示头部与输入区，不报错——开始界面不该有失败态
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isWork]);
 
   return (
-    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 py-8">
-      {/* 输入框后方的极淡品牌色光晕：给首屏一点纵深，不抢内容 */}
+    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 pb-0 pt-[6vh]">
+      {/* 极淡品牌光晕：方向保留，透明度再降一档，只给纵深不染灰 */}
       <div className="aura-start-glow" aria-hidden />
 
-      <div className="relative flex w-full max-w-2xl flex-col items-center">
+      <div className={`relative flex ${CONTENT_WIDTH} flex-col items-center`}>
         <img
           src="/logo.png"
           alt="Aura"
           draggable={false}
-          className={`h-14 w-14 select-none ${playLogoIntro() ? "aura-logo-in" : ""}`}
+          className={`h-10 w-10 select-none ${playLogoIntro() ? "aura-logo-in" : ""}`}
         />
-        <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em]">Aura</h2>
-        <p className="mt-1.5 text-sm text-subtle">
-          Minimal surface. Maximum logic.
+        <h2 className="mt-3 text-xl font-bold tracking-[-0.02em] text-primary">
+          Aura
+        </h2>
+        <p className="mt-1 text-sm tracking-[0.01em] text-tertiary">
+          {isWork
+            ? "本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"
+            : "Minimal surface. Maximum logic."}
         </p>
 
-        {/* 输入框：紧跟在标题下方 */}
-        <div className="mt-6 w-full">{children}</div>
+        {/* 复合输入体：紧跟在副标题下方 28px */}
+        <div className="mt-7 w-full">{children}</div>
 
         {recentSession && (
           <button
             type="button"
             onClick={recentSession.onOpen}
-            className="mt-4 flex max-w-full items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-subtle transition-colors hover:border-brand hover:text-foreground"
+            title={recentSession.title}
+            className="mt-4 flex h-8 max-w-full items-center gap-2 rounded-full border border-subtle bg-elevated px-3 text-sm shadow-xs transition-colors duration-150 hover:border-default hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
           >
-            <History size={12} aria-hidden className="shrink-0" />
-            <span className="shrink-0">继续上次</span>
-            <span className="min-w-0 truncate font-medium text-foreground">
+            <History size={14} aria-hidden className="shrink-0 text-secondary" />
+            <span className="shrink-0 font-medium text-secondary">继续上次</span>
+            <span className="max-w-70 truncate font-medium text-primary">
               {recentSession.title}
             </span>
           </button>
         )}
 
-        {/* 示例内容：在输入框下方，双列网格自然排成两行 */}
+        {/* 技能示例：3 列等宽网格，gap 12px */}
         {cards.length > 0 && (
-          <div className="mt-6 grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="mt-5 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {cards.map((c) => (
-              <button
+              <SkillCard
                 key={c.name}
-                type="button"
+                title={c.title}
+                subtitle={c.subtitle}
                 onClick={() => onPick(c.prompt)}
-                className="group flex flex-col items-start gap-1 rounded-card border border-line border-t-2 border-t-brand bg-surface px-3 py-2 text-left shadow-sm transition-colors hover:border-brand"
-              >
-                <span className="flex items-center gap-1.5">
-                  <span
-                    aria-hidden
-                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-brand/10 text-[9px] font-semibold text-brand"
-                  >
-                    {skillInitial(c.title)}
-                  </span>
-                  <span className="text-sm font-medium transition-colors group-hover:text-brand">
-                    {c.title}
-                  </span>
-                </span>
-                <span className="line-clamp-2 text-xs text-subtle">
-                  {c.subtitle}
-                </span>
-              </button>
+              />
             ))}
           </div>
         )}

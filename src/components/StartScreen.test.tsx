@@ -86,6 +86,15 @@ describe("StartScreen", () => {
     );
     const pill = screen.getByRole("button", { name: /继续上次/ });
     expect(pill).toHaveTextContent("修 bug 的那次");
+    expect(pill.className).toContain("rounded-full");
+    expect(pill.className).toContain("border-subtle");
+    // 只有标题那一段截断，标签「继续上次」不缩
+    const title = screen.getByText("修 bug 的那次");
+    expect(title.className).toContain("truncate");
+    expect(title.className).toContain("max-w-70");
+    // hover 展示完整标题（截断后仍可读全）
+    expect(pill).toHaveAttribute("title", "修 bug 的那次");
+    expect(pill.className).toContain("h-8");
     await userEvent.click(pill);
     expect(onOpen).toHaveBeenCalled();
   });
@@ -101,8 +110,9 @@ describe("StartScreen", () => {
     ).toBeInTheDocument();
   });
 
-  /// 示例卡从 3 张提到 6 张，并带来源色顶边 + 首字小方块。
-  it("示例卡最多 6 张且带顶边与首字块", async () => {
+  /// v0.9.0：示例卡最多 6 张，3 列等宽网格；线性图标替代单字母方块，
+  /// 卡片走 border-subtle + radius-lg，不再有旧版顶部品牌色弧线。
+  it("示例卡最多 6 张、3 列网格、线性图标且无顶部蓝弧线", async () => {
     const skills = Array.from({ length: 8 }, (_, i) => ({
       name: `skill-${i}`,
       description: "说明",
@@ -121,8 +131,40 @@ describe("StartScreen", () => {
     );
     const first = await screen.findByText("skill-0");
     const card = first.closest("button") as HTMLElement;
-    expect(card.className).toContain("border-t-brand");
-    expect(card.textContent).toContain("S");
+    expect(card.className).toContain("border-subtle");
+    expect(card.className).not.toContain("border-t-brand");
+    expect(card.className).toContain("rounded-lg");
+    expect(card.querySelector("svg")).not.toBeNull();
+    expect(card.textContent).not.toContain("S");
+    expect(card.textContent).toContain("skill-0");
+    const grid = card.parentElement as HTMLElement;
+    expect(grid.className).toContain("grid-cols-3");
+    expect(grid.className).toContain("gap-3");
     expect(screen.queryByText("skill-6")).toBeNull();
+  });
+
+  it("Work 模式使用办公副标题与六张办公技能卡，不加载内置技能", async () => {
+    const onPick = vi.fn();
+    render(
+      <StartScreen appMode="work" onPick={onPick}>
+        <textarea aria-label="输入" />
+      </StartScreen>,
+    );
+    expect(
+      screen.getByText("本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"),
+    ).toBeInTheDocument();
+    for (const title of [
+      "文档总结",
+      "表格提取",
+      "邮件润色",
+      "会议纪要",
+      "网页整理",
+      "模板生成",
+    ]) {
+      expect(screen.getByText(title)).toBeInTheDocument();
+    }
+    expect(skillsMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByText("文档总结").closest("button")!);
+    expect(onPick).toHaveBeenCalledWith("请总结我附上的文档，提炼核心要点与待办事项");
   });
 });

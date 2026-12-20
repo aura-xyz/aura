@@ -46,7 +46,7 @@ export const FILE_KIND_TINT: Record<FileKind, string> = {
   data: "text-warning",
   image: "text-success",
   style: "text-danger",
-  text: "text-subtle",
+  text: "text-secondary",
 };
 
 /**

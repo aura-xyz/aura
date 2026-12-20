@@ -8,4 +8,12 @@
  * 为什么用类串而不是 Tailwind `@utility`：调用处需要与其他类拼在同一串里，
  * 常量拼接没有额外抽象成本，也不会在 `tailwind-merge` 之外引入新语义。
  */
-export const CONTENT_WIDTH = "w-full max-w-4xl xl:max-w-5xl 2xl:max-w-6xl";
+export const CONTENT_WIDTH = "w-full max-w-[820px]";
+
+/** 设置页表单最大宽度（Design System §6.2：720px 居中）。 */
+export const SETTINGS_WIDTH = "w-full max-w-[760px]";
+
+/** 设置页整体两栏（v0.9.0 规范 §1）：页面 980~1040 居中，左导航 200~220，右栏 720~760。 */
+export const SETTINGS_PAGE_WIDTH = "mx-auto w-full max-w-[1160px] px-8 py-8";
+export const SETTINGS_NAV_WIDTH = "w-60 shrink-0";
+export const SETTINGS_CONTENT_WIDTH = "min-w-0 w-full max-w-[820px] flex-1";

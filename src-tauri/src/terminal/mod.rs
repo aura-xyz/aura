@@ -116,6 +116,7 @@ pub fn terminal_create(
     id: String,
     session_id: String,
     shell_path: Option<String>,
+    cwd: Option<String>,
     cols: u16,
     rows: u16,
 ) -> Result<TerminalInfo, String> {
@@ -126,7 +127,7 @@ pub fn terminal_create(
 
     let cols = cols.clamp(MIN_COLS, MAX_COLS);
     let rows = rows.clamp(MIN_ROWS, MAX_ROWS);
-    let cwd = session_workspace(&state, &session_id);
+    let cwd = resolve_cwd(session_workspace(&state, &session_id), cwd.as_deref());
 
     let pair = native_pty_system()
         .openpty(PtySize {
@@ -243,6 +244,17 @@ pub fn terminal_close(manager: State<'_, TerminalManager>, id: String) -> Result
         .ok_or_else(|| "终端已退出或不存在".to_string())?;
     kill_tree(&mut session.child);
     Ok(())
+}
+
+/// 终端启动目录：显式指定且存在的目录优先，否则落回会话工作区。
+fn resolve_cwd(session_ws: PathBuf, explicit: Option<&str>) -> PathBuf {
+    if let Some(raw) = explicit.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(raw);
+        if p.is_dir() {
+            return p;
+        }
+    }
+    session_ws
 }
 
 /// 终端的工作目录：会话自己的工作区，查不到才回落全局工作区。
@@ -409,6 +421,18 @@ mod tests {
         let mut s = Utf8Stream::default();
         assert_eq!(s.decode(&[0xE4, 0xB8]), "");
         assert_eq!(s.decode(&[0xAD]), "中");
+    }
+
+    #[test]
+    fn resolve_cwd_prefers_existing_explicit_dir() {
+        let missing = std::env::temp_dir().join("aura_wb_no_such_dir_for_cwd");
+        let _ = std::fs::remove_dir_all(&missing);
+        assert_eq!(resolve_cwd(missing.clone(), None), missing);
+        let existing = std::env::temp_dir();
+        assert_eq!(
+            resolve_cwd(missing.clone(), Some(&existing.to_string_lossy())),
+            existing
+        );
     }
 
     #[test]

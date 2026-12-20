@@ -92,10 +92,14 @@ pub trait ChatProvider: Send + Sync {
     /// 是否已具备发起请求的凭据（API Key 等；本地 Provider 恒为 true）
     fn ready(&self) -> bool;
 
+    /// `tools`：OpenAI 原生工具声明；`None` 时不附带该字段（云端默认行为）。
+    /// 本地模型（llama.cpp/Ollama）由调用方给出，harmony 类模型缺它会把
+    /// 工具调用写进 commentary 通道并被服务端整段丢弃。
     fn stream<'a>(
         &'a self,
         model: &'a str,
         messages: &'a [Value],
+        tools: Option<&'a [Value]>,
     ) -> impl Future<Output = Result<ChatStream, ModelError>> + Send + 'a;
 
     fn complete<'a>(
@@ -176,6 +180,7 @@ mod tests {
                 &'a self,
                 _model: &'a str,
                 _messages: &'a [Value],
+                _tools: Option<&'a [Value]>,
             ) -> impl std::future::Future<Output = Result<ChatStream, ModelError>> + Send + 'a
             {
                 async { unimplemented!("not used") }

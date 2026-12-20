@@ -14,7 +14,7 @@ use std::sync::{Mutex, OnceLock};
 use serde_json::Value;
 
 use crate::mcp::McpToolDef;
-use super::{display_path, exec, fs_ops, scope::AccessScope, search, write_ops, ToolOutput};
+use super::{display_path, doc_ops, exec, fs_ops, scope::AccessScope, search, write_ops, ToolOutput};
 
 /// 工具能力分类。决定该工具是否注入 prompt，以及未来的模式隔离
 /// （v0.4.x 的 Plan 模式只暴露 `Read`）。
@@ -137,12 +137,24 @@ pub const TOOLS: &[ToolSpec] = &[
         max_consecutive: READ_LIMIT,
     },
     ToolSpec {
+        name: "parse_document",
+        kind: ToolKind::Read,
+        source: ToolSource::Builtin,
+        input_schema: None,
+        desc: "解析办公文档并返回可读文本：支持 txt / md / docx（段落文本）/ xlsx（Markdown 表格）/ pdf（文本层）。\n\
+               需要阅读工作区或已授权目录里的办公文档时使用；内容过长会自动截断。",
+        example: "{\"path\": \"/reports/plan.docx\"}",
+        run: doc_ops::parse_document,
+        label: label_parse_document,
+        max_consecutive: READ_LIMIT,
+    },
+    ToolSpec {
         name: "write_file",
         kind: ToolKind::Write,
         source: ToolSource::Builtin,
         input_schema: None,
         desc: "创建新文件或**全量覆写**整个文件；父目录不存在会自动创建。\n\
-               仅在「新建文件」或「整体重写」时使用，小范围改动请用 string_replace。",
+               仅在「新建文件」或「整体重写」时使用。",
         example: "{\"path\": \"src/main.rs\", \"content\": \"完整文件内容\"}",
         run: write_ops::write_file,
         label: label_write,
@@ -514,6 +526,18 @@ fn all_specs() -> Vec<&'static ToolSpec> {
 /// **按来源分组**（v0.8.1 C50）：MCP 工具与内置工具分节列出，
 /// 模型能看出某个工具要连哪台服务器；rc.3 挂载 MCP 工具时不用再改这里。
 pub fn prompt_section(kinds: &[ToolKind]) -> String {
+    prompt_section_where(|t| kinds.contains(&t.kind))
+}
+
+/// 按工具名白名单生成「可用工具」段落（v0.9.0 Aura Work 用）。
+///
+/// 未在白名单里的工具（含 MCP 动态工具）不会出现在 prompt 中，与
+/// [`openai_tools_for`] 共用同一份名称集合。
+pub fn prompt_section_for(names: &[&str]) -> String {
+    prompt_section_where(|t| names.contains(&t.name))
+}
+
+fn prompt_section_where(filter: impl Fn(&ToolSpec) -> bool) -> String {
     let mut s = String::from(
         "\n# 可用工具\n\
          需要调用工具时，输出如下格式的 JSON（必须同时包含 name 与 args，JSON 必须合法）：\n\
@@ -521,7 +545,7 @@ pub fn prompt_section(kinds: &[ToolKind]) -> String {
     );
     let mut idx = 1usize;
     let mut current_group: Option<String> = None;
-    for t in all_specs().into_iter().filter(|t| kinds.contains(&t.kind)) {
+    for t in all_specs().into_iter().filter(|t| filter(t)) {
         let title = t.source.group_title();
         if current_group.as_deref() != Some(title.as_str()) {
             s.push_str(&format!("\n## {title}\n"));
@@ -534,6 +558,96 @@ pub fn prompt_section(kinds: &[ToolKind]) -> String {
         idx += 1;
     }
     s
+}
+
+/// 内置工具的 JSON Schema（原生 `tool_calls` 下发用）。
+///
+/// prompt 走文本示例即可，原生协议必须给真 schema：llama.cpp 的
+/// harmony 模板在 `parameters` 缺少 `properties` 时会把工具渲染成
+/// 无参函数，模型想传参数都没地方传（v0.8.2 修）。
+const BUILTIN_SCHEMAS: &[(&str, &str)] = &[
+    (
+        "list_files",
+        r#"{"type":"object","properties":{"path":{"type":"string","description":"以 / 开头表示工作区根目录，如 /src/main.rs"}},"required":["path"]}"#,
+    ),
+    (
+        "read_file",
+        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer","description":"默认 1"},"end_line":{"type":["integer","string"],"description":"整数行号或 \"end\"，默认 end"}},"required":["path"]}"#,
+    ),
+    (
+        "search_workspace",
+        r#"{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}"#,
+    ),
+    (
+        "load_skill",
+        r#"{"type":"object","properties":{"name":{"type":"string"},"file":{"type":"string","description":"技能目录内附属文件的相对路径"}},"required":["name"]}"#,
+    ),
+    (
+        "parse_document",
+        r#"{"type":"object","properties":{"path":{"type":"string","description":"文档路径：/ 开头表示工作区根目录，或已授权目录的绝对路径（正斜杠）"}},"required":["path"]}"#,
+    ),
+    (
+        "write_file",
+        r#"{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"#,
+    ),
+    (
+        "string_replace",
+        r#"{"type":"object","properties":{"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean"}},"required":["path","old_string","new_string"]}"#,
+    ),
+    (
+        "replace_lines",
+        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer"},"end_line":{"type":["integer","string"],"description":"整数行号或 \"end\""},"new_content":{"type":"string"}},"required":["path","start_line","end_line","new_content"]}"#,
+    ),
+    (
+        "run_script",
+        r#"{"type":"object","properties":{"command":{"type":"string"},"timeout_ms":{"type":"integer"}},"required":["command"]}"#,
+    ),
+];
+
+/// 组装 OpenAI 原生 `tools` 数组（`tool_calls` 协议），与 [`prompt_section`]
+/// 同源同过滤：prompt 里列出的工具这里一定有，prompt 里没有的
+/// （模式收窄掉的）这里也不能有，两处口径必须一致。
+///
+/// 本地模型（llama.cpp / Ollama）请求时携带——harmony 类模型会把
+/// 工具调用写进 commentary 通道，请求不带 `tools` 时服务端会把整段
+/// 输出丢弃，前端一个字都收不到。
+pub fn openai_tools(kinds: &[ToolKind]) -> Vec<Value> {
+    openai_tools_where(|t| kinds.contains(&t.kind))
+}
+
+/// 按工具名白名单组装 OpenAI 原生 `tools` 数组（v0.9.0 Aura Work 用），
+/// 与 [`prompt_section_for`] 同源同过滤。
+pub fn openai_tools_for(names: &[&str]) -> Vec<Value> {
+    openai_tools_where(|t| names.contains(&t.name))
+}
+
+fn openai_tools_where(filter: impl Fn(&ToolSpec) -> bool) -> Vec<Value> {
+    all_specs()
+        .into_iter()
+        .filter(|t| filter(t))
+        .map(|t| {
+            let schema = t
+                .input_schema
+                .as_deref()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok())
+                .or_else(|| {
+                    BUILTIN_SCHEMAS
+                        .iter()
+                        .find(|(name, _)| *name == t.name)
+                        .and_then(|(_, s)| serde_json::from_str::<Value>(s).ok())
+                })
+                .unwrap_or_else(|| serde_json::json!({ "type": "object", "properties": {} }));
+            let mut desc = t.desc.to_string();
+            if !t.example.is_empty() {
+                desc.push_str("\n示例：");
+                desc.push_str(t.example);
+            }
+            serde_json::json!({
+                "type": "function",
+                "function": { "name": t.name, "description": desc, "parameters": schema }
+            })
+        })
+        .collect()
 }
 
 fn label_list_files(args: &Value) -> String {
@@ -566,6 +680,12 @@ fn label_read_file(args: &Value) -> String {
 fn label_search(args: &Value) -> String {
     let q = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
     format!("Search '{}'", q)
+}
+
+/// `Parse reports/plan.docx`
+fn label_parse_document(args: &Value) -> String {
+    let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+    format!("Parse {}", display_path(path))
 }
 
 /// `Write src/main.rs`
@@ -708,6 +828,7 @@ mod tests {
                 "read_file",
                 "search_workspace",
                 "load_skill",
+                "parse_document",
                 "write_file",
                 "string_replace",
                 "replace_lines",
@@ -896,5 +1017,77 @@ mod tests {
 
         clear_mcp_dynamic_for_test();
         assert!(find("echo").is_none());
+    }
+
+    // ---- 原生 tool_calls 的 tools 数组 ----
+
+    /// 每个内置工具都必须带真正的 JSON Schema：缺 `properties` 时
+    /// llama.cpp 的 harmony 模板会把工具渲染成 `() => any`，模型
+    /// 想传参数都没地方传。新增工具漏配 schema 会在这里被钉住。
+    #[test]
+    fn openai_tools_covers_every_builtin_with_object_schema() {
+        for t in TOOLS {
+            let tools = openai_tools(&[t.kind]);
+            let entry = tools
+                .iter()
+                .find(|v| v["function"]["name"] == t.name)
+                .unwrap_or_else(|| panic!("{} 未出现在原生 tools 中", t.name));
+            assert_eq!(entry["type"], "function");
+            assert_eq!(
+                entry["function"]["parameters"]["type"], "object",
+                "{} 的 parameters 必须是 object schema",
+                t.name
+            );
+            assert!(
+                entry["function"]["parameters"]["properties"].is_object(),
+                "{} 缺少 properties，会被渲染成无参函数",
+                t.name
+            );
+            let desc = entry["function"]["description"].as_str().unwrap_or("");
+            assert!(!desc.is_empty(), "{} 的 description 不能为空", t.name);
+        }
+    }
+
+    /// 与 prompt 同过滤：Chat 模式只读，tools 里绝不能出现写入/执行类，
+    /// 否则模板与 prompt 口径打架，模型会去调一个注定被闸门拒绝的工具。
+    #[test]
+    fn openai_tools_follows_kind_filter() {
+        let readonly = openai_tools(&[ToolKind::Read]);
+        let names: Vec<&str> = readonly
+            .iter()
+            .filter_map(|v| v["function"]["name"].as_str())
+            .collect();
+        assert!(names.contains(&"list_files"));
+        assert!(
+            !names.iter().any(|n| *n == "write_file" || *n == "run_script"),
+            "只读过滤失效：{names:?}"
+        );
+    }
+
+    /// MCP 动态工具同样进 tools（带服务器 schema），且按 kind 过滤。
+    #[test]
+    fn openai_tools_includes_mcp_dynamic_tools() {
+        set_mcp_dynamic_for_test(vec![(
+            "mcp_echo".to_string(),
+            "demo".to_string(),
+            "echo".to_string(),
+            7,
+            false,
+        )]);
+        let exec_tools = openai_tools(&[ToolKind::Exec]);
+        assert!(
+            exec_tools
+                .iter()
+                .any(|v| v["function"]["name"] == "mcp_echo"),
+            "MCP 动态工具应出现在原生 tools 中"
+        );
+        let read_tools = openai_tools(&[ToolKind::Read]);
+        assert!(
+            !read_tools
+                .iter()
+                .any(|v| v["function"]["name"] == "mcp_echo"),
+            "kind 过滤对 MCP 工具同样生效"
+        );
+        clear_mcp_dynamic_for_test();
     }
 }
