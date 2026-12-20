@@ -36,6 +36,86 @@ pub enum Mode {
     Build,
 }
 
+/// 应用模式（Aura Code / Aura Work），与执行模式 [`Mode`] 正交。
+///
+/// - `Code`：完整开发能力，执行模式由用户选择；
+/// - `Work`：办公形态，仅允许受限办公工具白名单，执行模式固定为 Build
+///   （由 `commands::send_message` 强制），屏蔽终端/命令执行/代码改写工具。
+///
+/// 该枚举由前端 `appMode` 传入，未知值回落 `Code` 保持兼容。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AppMode {
+    #[default]
+    Code,
+    Work,
+}
+
+/// Aura Work 第一阶段允许调用的工具名（其余一律在模式闸门拒绝）。
+///
+/// 注意：这是**工具名白名单**而非 `ToolKind`——Work 放行 `write_file` 但
+/// 屏蔽同为 Write 类的 `string_replace` / `replace_lines`，也屏蔽
+/// `load_skill`、`run_script` 与所有 MCP 动态工具。
+pub const WORK_TOOLS: &[&str] = &[
+    "list_files",
+    "read_file",
+    "search_workspace",
+    "write_file",
+    "parse_document",
+];
+
+impl AppMode {
+    /// 解析前端传入的应用模式串，未知值回落 `Code`。
+    pub fn parse(raw: &str) -> AppMode {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "work" => AppMode::Work,
+            _ => AppMode::Code,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AppMode::Code => "code",
+            AppMode::Work => "work",
+        }
+    }
+
+    /// 该工具是否在应用模式允许范围内（Code 全量；Work 仅白名单）。
+    pub fn allows(self, tool: &str) -> bool {
+        match self {
+            AppMode::Code => true,
+            AppMode::Work => WORK_TOOLS.contains(&tool),
+        }
+    }
+
+    /// Work 模式拒绝某工具时的可操作文案。
+    pub fn work_reject_reason(tool: &str) -> String {
+        format!(
+            "Aura Work 为办公形态，不可调用 `{tool}`；可用工具为：{}。\
+             如需终端或命令执行能力，请切换到 Aura Code。",
+            WORK_TOOLS.join("、")
+        )
+    }
+}
+
+/// 当前「执行模式 ∩ 应用模式」下实际可用的内置工具名。
+///
+/// Work 模式下固定取 `WORK_TOOLS` 中同时被当前 [`Mode`] 放行的项；
+/// 用于生成工作提示词的工具清单与原生 `tools` 数组，保证提示与闸门同源。
+pub fn allowed_tool_names(mode: Mode, app_mode: AppMode) -> Vec<&'static str> {
+    match app_mode {
+        AppMode::Code => mode
+            .kinds()
+            .iter()
+            .flat_map(|k| registry::names_by_kind(*k))
+            .collect(),
+        AppMode::Work => WORK_TOOLS
+            .iter()
+            .copied()
+            .filter(|n| registry::find(n).is_some() && mode.allows(n))
+            .collect(),
+    }
+}
+
 impl Mode {
     /// 解析前端传入的模式串。无法识别时回落 [`Mode::Chat`]。
     ///
@@ -233,5 +313,71 @@ mod tests {
         for m in [Mode::Chat, Mode::Plan, Mode::Build] {
             assert_eq!(Mode::parse(m.as_str()), m);
         }
+    }
+
+    // ---- v0.9.0 Aura Work 应用模式 ----
+
+    #[test]
+    fn app_mode_parses_work_and_defaults_to_code() {
+        assert_eq!(AppMode::parse("work"), AppMode::Work);
+        assert_eq!(AppMode::parse(" WORK "), AppMode::Work);
+        assert_eq!(AppMode::parse("code"), AppMode::Code);
+        assert_eq!(AppMode::parse("bogus"), AppMode::Code);
+        assert_eq!(AppMode::default(), AppMode::Code);
+        assert_eq!(AppMode::Work.as_str(), "work");
+        assert_eq!(AppMode::Code.as_str(), "code");
+    }
+
+    #[test]
+    fn work_allows_exact_whitelist_only() {
+        for t in WORK_TOOLS {
+            assert!(AppMode::Work.allows(t), "Work 应放行白名单工具 {t}");
+            assert!(registry::is_known(t), "白名单工具必须是已注册工具 {t}");
+        }
+        for blocked in [
+            "run_script",
+            "string_replace",
+            "replace_lines",
+            "load_skill",
+            "some_mcp_tool",
+        ] {
+            assert!(!AppMode::Work.allows(blocked), "Work 应拒绝 {blocked}");
+        }
+        // Code 全量放行
+        for t in registry::names() {
+            assert!(AppMode::Code.allows(t));
+        }
+    }
+
+    #[test]
+    fn work_allowed_tool_names_intersect_mode() {
+        let build = allowed_tool_names(Mode::Build, AppMode::Work);
+        assert_eq!(
+            build,
+            vec![
+                "list_files",
+                "read_file",
+                "search_workspace",
+                "write_file",
+                "parse_document"
+            ]
+        );
+        let chat = allowed_tool_names(Mode::Chat, AppMode::Work);
+        assert!(!chat.contains(&"write_file"));
+        assert!(chat.contains(&"parse_document"));
+        // Code 保持按 kind 展开
+        let code_build = allowed_tool_names(Mode::Build, AppMode::Code);
+        assert!(code_build.contains(&"run_script"));
+        assert!(code_build.contains(&"string_replace"));
+    }
+
+    #[test]
+    fn work_reject_reason_lists_tools_and_points_to_code() {
+        let msg = AppMode::work_reject_reason("run_script");
+        assert!(msg.contains("run_script"));
+        assert!(msg.contains("write_file"));
+        assert!(msg.contains("parse_document"));
+        assert!(msg.contains("Aura Code"));
+        assert!(!msg.contains("replace_lines"));
     }
 }

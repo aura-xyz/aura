@@ -10,10 +10,11 @@ use crate::api::Router;
 use crate::tools;
 use super::context::{compress, estimate_tokens, local_trim, needs_compression};
 use super::keepawake::KeepAwake;
-use super::mode::Mode;
+use super::mode::{allowed_tool_names, AppMode, Mode};
 use super::parser::{Event, Finish, Parser};
 use super::prompt::{
-    build_compact_system_prompt, build_system_prompt, is_small_model, todo_update_brief,
+    build_compact_system_prompt, build_system_prompt, build_work_system_prompt,
+    is_small_model, todo_update_brief,
 };
 use super::skill::{self, SkillManifest};
 use super::todo;
@@ -197,6 +198,8 @@ pub struct TurnContext<'a> {
     pub cancelled: &'a AtomicBool,
     /// 本轮会话模式，决定可用工具与 prompt 形态。默认 Chat 以兼容既有调用方。
     pub mode: Mode,
+    /// 本轮应用模式（Aura Code / Aura Work，v0.9.0）。Work 进一步收窄到办公白名单。
+    pub app_mode: AppMode,
     /// `/goal` 设定的长期目标，每轮重建 system prompt 时注入。
     pub goal: &'a str,
     /// 当前任务清单的运行时副本。
@@ -386,57 +389,72 @@ async fn approval_gate(
 ) -> Option<String> {
     use crate::agent::approval::{decide, Gate, APPROVAL_TIMEOUT, EV_APPROVAL};
 
-    // 需要审批的两类工具：内置 `run_script`，以及 rc.3 起的 MCP 工具。
-    // MCP 工具默认走最高审批档（策略放行也仍需确认），用户可在本会话内
-    // 按服务器「记住」；M2-09 起若用户在配置里显式放宽信任，则不再逐次
-    // 询问，但上面的规则表硬拒与工作区限定依然完整执行。
+    // 需要审批的三类：
+    // 1. Work 模式下的 write_file（v0.9.0：办公形态写/改文件一律确认）；
+    // 2. 内置 `run_script`（按审批策略与命令规则）；
+    // 3. MCP 工具（默认询问，用户可在会话内按服务器「记住」或显式放宽信任）。
+    let work_write = ctx.app_mode == AppMode::Work && name == "write_file";
     let mcp = crate::tools::registry::mcp_entry(name);
-    let command = if mcp.is_some() {
+    let command = if work_write {
+        format!(
+            "write_file {}",
+            args.get("path").and_then(|v| v.as_str()).unwrap_or("").trim()
+        )
+    } else if mcp.is_some() {
         format!("{name} {}", summarize_args(args))
     } else if name == "run_script" {
         args.get("command").and_then(|v| v.as_str())?.trim().to_string()
     } else {
         return None;
     };
-    if command.is_empty() {
+    if command.trim().is_empty() {
         return None;
     }
     let mgr = ctx.approvals?;
 
-    // 规则硬拒对两类工具都生效（MCP 参数里出现危险特征同样拦）。
-    let decision = decide(ctx.approval_policy, &command);
-    if let Gate::Reject { reason } = &decision {
-        crate::security::log_simple(
-            crate::security::Kind::BlockedCommand,
-            ctx.session_id,
-            &command,
-            reason,
-            "",
-        );
-        return Some(format!(
-            "操作被安全策略拦截（{reason}）：{command}\n\
-             如确需执行，请调整参数以避开该模式。"
-        ));
-    }
-
-    // 是否需要询问：MCP 工具最高档（记住或显式信任即免问）；run_script 按策略。
-    // 注意「免问」不等于放行：规则表硬拒已在上面执行，工作区限定由
-    // tool_permitted / 注册表同步负责，这里只影响弹不弹确认框。
-    let ask = if let Some(entry) = &mcp {
-        let key = format!("mcp_server_{}", entry.server_name);
-        if should_ask_mcp(entry.trusted, mgr.is_remembered(ctx.session_id, &key)) {
-            Some((
-                key,
-                "mcp_tool_call".to_string(),
-                "MCP 工具调用需确认".to_string(),
-            ))
-        } else {
-            None
-        }
+    let ask = if work_write {
+        // Work 写入不套用 run_script 的硬拒规则，但每次都要用户确认，不提供「记住」。
+        Some((
+            "work_write".to_string(),
+            "work_write".to_string(),
+            "Aura Work 将写入工作区文件，请确认".to_string(),
+        ))
     } else {
-        match decision {
-            Gate::Ask { key, rule_id, reason } => Some((key, rule_id, reason)),
-            _ => None,
+        // 规则硬拒对 run_script 与 MCP 都生效（MCP 参数里出现危险特征同样拦）。
+        let decision = decide(ctx.approval_policy, &command);
+        if let Gate::Reject { reason } = &decision {
+            crate::security::log_simple(
+                crate::security::Kind::BlockedCommand,
+                ctx.session_id,
+                &command,
+                reason,
+                "",
+            );
+            return Some(format!(
+                "操作被安全策略拦截（{reason}）：{command}\n\
+                 如确需执行，请调整参数以避开该模式。"
+            ));
+        }
+
+        // 是否需要询问：MCP 工具最高档（记住或显式信任即免问）；run_script 按策略。
+        // 注意「免问」不等于放行：规则表硬拒已在上面执行，工作区限定由
+        // tool_permitted / 注册表同步负责，这里只影响弹不弹确认框。
+        if let Some(entry) = &mcp {
+            let key = format!("mcp_server_{}", entry.server_name);
+            if should_ask_mcp(entry.trusted, mgr.is_remembered(ctx.session_id, &key)) {
+                Some((
+                    key,
+                    "mcp_tool_call".to_string(),
+                    "MCP 工具调用需确认".to_string(),
+                ))
+            } else {
+                None
+            }
+        } else {
+            match decision {
+                Gate::Ask { key, rule_id, reason } => Some((key, rule_id, reason)),
+                _ => None,
+            }
         }
     };
     let Some((key, rule_id, reason)) = ask else {
@@ -467,7 +485,7 @@ async fn approval_gate(
                 crate::security::Kind::ApprovalAllowed
             };
             crate::security::log_simple(kind, ctx.session_id, &command, &reason, &rule_id);
-            if decision.remember {
+            if !work_write && decision.remember {
                 mgr.remember(ctx.session_id, &key);
             }
             None
@@ -866,12 +884,22 @@ fn use_compact_prompt(is_small: bool, mode: Mode) -> bool {
 ///
 /// 第 3 层是**收窄**而非放行：技能永远无法绕过模式闸门。Chat/Plan 下
 /// 即使加载了声明 `write_file` 的技能，写入调用仍死在第 2 层。
-fn tool_permitted(mode: Mode, name: &str, active: &[SkillManifest]) -> Result<(), String> {
+fn tool_permitted(
+    mode: Mode,
+    app_mode: AppMode,
+    name: &str,
+    active: &[SkillManifest],
+) -> Result<(), String> {
     if !is_known_tool(name) {
         return Err(format!(
             "unknown tool '{name}'，可用工具为 {}",
             crate::tools::registry::names().join("、")
         ));
+    }
+    // Work 应用模式白名单优先于执行模式：run_script / 代码改写 / 技能加载 / MCP
+    // 在这里就被拒绝，不会进入审批闸门。
+    if !app_mode.allows(name) {
+        return Err(AppMode::work_reject_reason(name));
     }
     if !mode.allows(name) {
         return Err(mode.reject_reason(name));
@@ -965,7 +993,18 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
             ctx.disabled_skills,
         );
         let skill_index = skill::render_index(&skills);
-        let system = if use_compact_prompt(is_small, ctx.mode) {
+        // 当前「执行模式 ∩ 应用模式」实际可用的工具名：Work 提示词与原生 tools 共用。
+        let allowed_names = allowed_tool_names(ctx.mode, ctx.app_mode);
+        let system = if ctx.app_mode == AppMode::Work {
+            // Work 固定使用办公提示词：不注入技能索引，小模型也不走只读精简版
+            // （精简版会漏掉 write_file / parse_document）。
+            build_work_system_prompt(
+                &ws_display,
+                ctx.global_rules,
+                ctx.mode,
+                ctx.extra_paths,
+            )
+        } else if use_compact_prompt(is_small, ctx.mode) {
             build_compact_system_prompt(
                 &ws_display,
                 ctx.global_rules,
@@ -1040,7 +1079,13 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
         // 在 commentary 通道，请求不带 tools 时 llama.cpp 会把整段输出
         // 丢弃（服务端日志有 token、前端却零输出，v0.8.2 修）。
         let is_local = ctx.router.is_local_model(*ctx.model_idx);
-        let native_tools = is_local.then(|| tools::registry::openai_tools(ctx.mode.kinds()));
+        let native_tools = is_local.then(|| {
+            if ctx.app_mode == AppMode::Work {
+                tools::registry::openai_tools_for(&allowed_names)
+            } else {
+                tools::registry::openai_tools(ctx.mode.kinds())
+            }
+        });
         if is_local {
             emit_text(
                 ctx.app,
@@ -1334,7 +1379,7 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
             let next = match parse_tool_call(raw_json) {
                 Ok((name, args)) => {
                     let norm = normalize_tool_name(&name);
-                    match tool_permitted(ctx.mode, &norm, &active_skills) {
+                    match tool_permitted(ctx.mode, ctx.app_mode, &norm, &active_skills) {
                         Ok(()) => Next::Tool(norm, args),
                         Err(msg) => {
                             // 模式闸门的拒绝要留痕：用户切到 Chat 模式后
@@ -1922,7 +1967,7 @@ mod tests {
         let (name, _) = parse_tool_call(raw).unwrap();
         let norm = normalize_tool_name(&name);
         for mode in [Mode::Chat, Mode::Plan] {
-            let err = tool_permitted(mode, &norm, &[]).unwrap_err();
+            let err = tool_permitted(mode, AppMode::Code, &norm, &[]).unwrap_err();
             assert!(
                 err.contains("write_file") && err.contains("执行模式"),
                 "{} 的拒绝回执应指明工具与出路：{err}",
@@ -1935,17 +1980,44 @@ mod tests {
     fn build_mode_permits_mutating_tools_end_to_end() {
         for name in ["write_file", "string_replace", "run_script"] {
             assert!(
-                tool_permitted(Mode::Build, name, &[]).is_ok(),
+                tool_permitted(Mode::Build, AppMode::Code, name, &[]).is_ok(),
                 "执行模式应放行 {name}"
             );
         }
     }
 
+    // ---- v0.9.0 Work 应用模式白名单 ----
+
+    #[test]
+    fn work_mode_allows_only_office_whitelist() {
+        for name in ["list_files", "read_file", "search_workspace", "write_file", "parse_document"] {
+            assert!(
+                tool_permitted(Mode::Build, AppMode::Work, name, &[]).is_ok(),
+                "Work + Build 应放行白名单工具 {name}"
+            );
+        }
+        for blocked in ["run_script", "string_replace", "replace_lines", "load_skill"] {
+            let err = tool_permitted(Mode::Build, AppMode::Work, blocked, &[]).unwrap_err();
+            assert!(err.contains("Aura Work"), "拒绝应说明 Work 模式：{err}");
+            assert!(err.contains("Aura Code"), "拒绝应指引切回 Code：{err}");
+        }
+    }
+
+    #[test]
+    fn work_mode_never_bypasses_readonly_ceiling() {
+        // Work + Chat/Plan 仍受执行模式只读上限约束
+        for mode in [Mode::Chat, Mode::Plan] {
+            let err = tool_permitted(mode, AppMode::Work, "write_file", &[]).unwrap_err();
+            assert!(err.contains("只读"), "{mode:?} 应拒绝 write_file：{err}");
+            assert!(tool_permitted(mode, AppMode::Work, "parse_document", &[]).is_ok());
+        }
+    }
+
     #[test]
     fn unknown_tool_is_rejected_in_every_mode() {
-        let err = tool_permitted(Mode::Build, "no_such_tool", &[]).unwrap_err();
+        let err = tool_permitted(Mode::Build, AppMode::Code, "no_such_tool", &[]).unwrap_err();
         assert!(err.contains("unknown tool"));
-        let err = tool_permitted(Mode::Chat, "no_such_tool", &[]).unwrap_err();
+        let err = tool_permitted(Mode::Chat, AppMode::Code, "no_such_tool", &[]).unwrap_err();
         assert!(err.contains("unknown tool"));
     }
 
@@ -1958,7 +2030,7 @@ mod tests {
             let norm = normalize_tool_name(&name);
             assert_eq!(norm, "write_file", "{raw} 归一化后应为 write_file");
             assert!(
-                tool_permitted(Mode::Chat, &norm, &[]).is_err(),
+                tool_permitted(Mode::Chat, AppMode::Code, &norm, &[]).is_err(),
                 "变体名不得绕过只读闸门"
             );
         }
@@ -1983,7 +2055,7 @@ mod tests {
     #[test]
     fn chat_mode_skill_with_write_tools_still_blocked() {
         let active = vec![skill("writer", &["write_file", "run_script"])];
-        let err = tool_permitted(Mode::Chat, "write_file", &active).unwrap_err();
+        let err = tool_permitted(Mode::Chat, AppMode::Code, "write_file", &active).unwrap_err();
         // 拒绝必须来自模式闸门（指引切到执行模式），而不是技能白名单
         assert!(
             err.contains("执行模式"),
@@ -1996,10 +2068,10 @@ mod tests {
     fn active_skill_narrows_build_mode() {
         let active = vec![skill("reader", &["read_file", "search_workspace"])];
         assert!(
-            tool_permitted(Mode::Build, "read_file", &active).is_ok(),
+            tool_permitted(Mode::Build, AppMode::Code, "read_file", &active).is_ok(),
             "声明内的工具应放行"
         );
-        let err = tool_permitted(Mode::Build, "write_file", &active).unwrap_err();
+        let err = tool_permitted(Mode::Build, AppMode::Code, "write_file", &active).unwrap_err();
         assert!(err.contains("reader"), "回执应点名激活的技能：{err}");
         assert!(err.contains("write_file"));
         assert!(err.contains("<answer>"), "应告知如何恢复：{err}");
@@ -2011,7 +2083,7 @@ mod tests {
         let active = vec![skill("reader", &["read_file"])];
         for mode in [Mode::Chat, Mode::Plan, Mode::Build] {
             assert!(
-                tool_permitted(mode, "load_skill", &active).is_ok(),
+                tool_permitted(mode, AppMode::Code, "load_skill", &active).is_ok(),
                 "{} 下激活技能后仍应放行 load_skill",
                 mode.as_str()
             );
@@ -2022,14 +2094,14 @@ mod tests {
     #[test]
     fn skill_without_declaration_does_not_narrow() {
         let active = vec![skill("loose", &[])];
-        assert!(tool_permitted(Mode::Build, "write_file", &active).is_ok());
+        assert!(tool_permitted(Mode::Build, AppMode::Code, "write_file", &active).is_ok());
     }
 
     #[test]
     fn load_skill_is_gated_like_any_read_tool() {
         // load_skill 是注册在册的只读工具：三档模式都放行
         for mode in [Mode::Chat, Mode::Plan, Mode::Build] {
-            assert!(tool_permitted(mode, "load_skill", &[]).is_ok());
+            assert!(tool_permitted(mode, AppMode::Code, "load_skill", &[]).is_ok());
         }
     }
 

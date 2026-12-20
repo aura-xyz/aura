@@ -4,6 +4,7 @@ pub mod apps;
 pub mod audit;
 pub mod commands;
 pub mod db;
+pub mod docparse;
 pub mod history;
 pub mod market;
 pub mod mcp;
@@ -47,6 +48,7 @@ use commands::{
     get_skill_mirror, set_skill_mirror,
     AppState,
 };
+use docparse::parse_document;
 use pagemeta::fetch_page_meta;
 use terminal::{
     list_shells, terminal_close, terminal_create, terminal_resize, terminal_write, TerminalManager,
@@ -545,6 +547,7 @@ pub fn run() {
             search_workspace_files,
             list_workspace_documents,
             record_workbench_action,
+            parse_document,
             fetch_page_meta,
             create_workspace_file,
             write_workspace_file,

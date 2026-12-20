@@ -8,7 +8,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex as AsyncMutex;
 
-use crate::agent::mode::Mode;
+use crate::agent::mode::{AppMode, Mode};
 use crate::agent::runner::{run_turn, TurnContext};
 use crate::agent::todo;
 use crate::agent::Todo;
@@ -154,6 +154,7 @@ pub async fn send_message(
     session_id: String,
     message: String,
     mode: Option<String>,
+    app_mode: Option<String>,
 ) -> Result<(), String> {
     let message = message.trim();
     if message.is_empty() {
@@ -162,8 +163,14 @@ pub async fn send_message(
     if !state.router.has_credentials() {
         return Err("未配置模型服务凭据，请在设置中填写 API Key".into());
     }
+    // 应用模式（v0.9.0）：Aura Work 为办公形态，固定受限 Build 形态运行
+    // （工具白名单由模式闸门收窄到 WORK_TOOLS），并忽略前端残留的 Chat/Plan 选择。
+    let app_mode = AppMode::parse(app_mode.as_deref().unwrap_or_default());
     // 每次发送时采用当前模式；缺省或无法识别时回落 Chat
-    let mode = Mode::parse(mode.as_deref().unwrap_or_default());
+    let mode = match app_mode {
+        AppMode::Work => Mode::Build,
+        AppMode::Code => Mode::parse(mode.as_deref().unwrap_or_default()),
+    };
     // 同时只允许一个流。与前端 `if (busy) return` 对齐的双保险：
     // 前端那层只挡 UI 误触，这里才是真正的约束——否则两次 send_message
     // 会互相把 `cancelled` 重置成 false，先跑的那个再也停不下来。
@@ -281,6 +288,7 @@ pub async fn send_message(
             session_id: &session_id,
             cancelled: &state.cancelled,
             mode,
+            app_mode,
             goal: &goal,
             todos: &mut todos,
             persist_todos: Some(&|next: Vec<Todo>| {

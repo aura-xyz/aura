@@ -14,7 +14,7 @@ use std::sync::{Mutex, OnceLock};
 use serde_json::Value;
 
 use crate::mcp::McpToolDef;
-use super::{display_path, exec, fs_ops, scope::AccessScope, search, write_ops, ToolOutput};
+use super::{display_path, doc_ops, exec, fs_ops, scope::AccessScope, search, write_ops, ToolOutput};
 
 /// 工具能力分类。决定该工具是否注入 prompt，以及未来的模式隔离
 /// （v0.4.x 的 Plan 模式只暴露 `Read`）。
@@ -137,12 +137,24 @@ pub const TOOLS: &[ToolSpec] = &[
         max_consecutive: READ_LIMIT,
     },
     ToolSpec {
+        name: "parse_document",
+        kind: ToolKind::Read,
+        source: ToolSource::Builtin,
+        input_schema: None,
+        desc: "解析办公文档并返回可读文本：支持 txt / md / docx（段落文本）/ xlsx（Markdown 表格）/ pdf（文本层）。\n\
+               需要阅读工作区或已授权目录里的办公文档时使用；内容过长会自动截断。",
+        example: "{\"path\": \"/reports/plan.docx\"}",
+        run: doc_ops::parse_document,
+        label: label_parse_document,
+        max_consecutive: READ_LIMIT,
+    },
+    ToolSpec {
         name: "write_file",
         kind: ToolKind::Write,
         source: ToolSource::Builtin,
         input_schema: None,
         desc: "创建新文件或**全量覆写**整个文件；父目录不存在会自动创建。\n\
-               仅在「新建文件」或「整体重写」时使用，小范围改动请用 string_replace。",
+               仅在「新建文件」或「整体重写」时使用。",
         example: "{\"path\": \"src/main.rs\", \"content\": \"完整文件内容\"}",
         run: write_ops::write_file,
         label: label_write,
@@ -514,6 +526,18 @@ fn all_specs() -> Vec<&'static ToolSpec> {
 /// **按来源分组**（v0.8.1 C50）：MCP 工具与内置工具分节列出，
 /// 模型能看出某个工具要连哪台服务器；rc.3 挂载 MCP 工具时不用再改这里。
 pub fn prompt_section(kinds: &[ToolKind]) -> String {
+    prompt_section_where(|t| kinds.contains(&t.kind))
+}
+
+/// 按工具名白名单生成「可用工具」段落（v0.9.0 Aura Work 用）。
+///
+/// 未在白名单里的工具（含 MCP 动态工具）不会出现在 prompt 中，与
+/// [`openai_tools_for`] 共用同一份名称集合。
+pub fn prompt_section_for(names: &[&str]) -> String {
+    prompt_section_where(|t| names.contains(&t.name))
+}
+
+fn prompt_section_where(filter: impl Fn(&ToolSpec) -> bool) -> String {
     let mut s = String::from(
         "\n# 可用工具\n\
          需要调用工具时，输出如下格式的 JSON（必须同时包含 name 与 args，JSON 必须合法）：\n\
@@ -521,7 +545,7 @@ pub fn prompt_section(kinds: &[ToolKind]) -> String {
     );
     let mut idx = 1usize;
     let mut current_group: Option<String> = None;
-    for t in all_specs().into_iter().filter(|t| kinds.contains(&t.kind)) {
+    for t in all_specs().into_iter().filter(|t| filter(t)) {
         let title = t.source.group_title();
         if current_group.as_deref() != Some(title.as_str()) {
             s.push_str(&format!("\n## {title}\n"));
@@ -559,6 +583,10 @@ const BUILTIN_SCHEMAS: &[(&str, &str)] = &[
         r#"{"type":"object","properties":{"name":{"type":"string"},"file":{"type":"string","description":"技能目录内附属文件的相对路径"}},"required":["name"]}"#,
     ),
     (
+        "parse_document",
+        r#"{"type":"object","properties":{"path":{"type":"string","description":"文档路径：/ 开头表示工作区根目录，或已授权目录的绝对路径（正斜杠）"}},"required":["path"]}"#,
+    ),
+    (
         "write_file",
         r#"{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"#,
     ),
@@ -584,9 +612,19 @@ const BUILTIN_SCHEMAS: &[(&str, &str)] = &[
 /// 工具调用写进 commentary 通道，请求不带 `tools` 时服务端会把整段
 /// 输出丢弃，前端一个字都收不到。
 pub fn openai_tools(kinds: &[ToolKind]) -> Vec<Value> {
+    openai_tools_where(|t| kinds.contains(&t.kind))
+}
+
+/// 按工具名白名单组装 OpenAI 原生 `tools` 数组（v0.9.0 Aura Work 用），
+/// 与 [`prompt_section_for`] 同源同过滤。
+pub fn openai_tools_for(names: &[&str]) -> Vec<Value> {
+    openai_tools_where(|t| names.contains(&t.name))
+}
+
+fn openai_tools_where(filter: impl Fn(&ToolSpec) -> bool) -> Vec<Value> {
     all_specs()
         .into_iter()
-        .filter(|t| kinds.contains(&t.kind))
+        .filter(|t| filter(t))
         .map(|t| {
             let schema = t
                 .input_schema
@@ -642,6 +680,12 @@ fn label_read_file(args: &Value) -> String {
 fn label_search(args: &Value) -> String {
     let q = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
     format!("Search '{}'", q)
+}
+
+/// `Parse reports/plan.docx`
+fn label_parse_document(args: &Value) -> String {
+    let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+    format!("Parse {}", display_path(path))
 }
 
 /// `Write src/main.rs`
@@ -784,6 +828,7 @@ mod tests {
                 "read_file",
                 "search_workspace",
                 "load_skill",
+                "parse_document",
                 "write_file",
                 "string_replace",
                 "replace_lines",
