@@ -29,6 +29,7 @@ import { fetchPageMeta, type PageMeta } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { notify } from "../lib/notices";
 import { formatWebReference } from "../lib/workbenchComposer";
+import { addResearchNote } from "../lib/researchNotes";
 import type { SidebarTab } from "../lib/sidebarTabs";
 
 /** iframe 的加载状态；`blocked` 是超时推断，不是浏览器给的明确信号。 */
@@ -50,11 +51,13 @@ function clampTitle(title: string): string {
 export function WebBrowserPanel({
   tab,
   active,
+  sessionId,
   onRenameTab,
   onInsertInput,
 }: {
   tab?: SidebarTab;
   active?: boolean;
+  sessionId?: string;
   onRenameTab?: (tabId: string, title: string) => void;
   onInsertInput?: (text: string) => void;
 } = {}) {
@@ -256,6 +259,20 @@ export function WebBrowserPanel({
         label: "附加选中文本到对话",
         disabled: !sel || !onInsertInput,
         onClick: () => attachPage(sel),
+      },
+      {
+        label: "摘录到网页研究",
+        disabled: !sessionId || !current,
+        onClick: () => {
+          if (!sessionId || !current) return;
+          const excerpt = sel || meta?.description?.trim() || meta?.excerpt?.trim() || "";
+          const note = addResearchNote(sessionId, {
+            title: pageTitle(),
+            url: current,
+            excerpt,
+          });
+          if (note) notify("ok", "已保存到网页研究");
+        },
       },
     ];
     setMenu({ x, y, items });

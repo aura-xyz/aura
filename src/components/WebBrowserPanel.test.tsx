@@ -16,6 +16,7 @@ vi.mock("../lib/api", () => ({
 }));
 
 import { fetchPageMeta } from "../lib/api";
+import { __resetResearchNotes, loadResearchNotes } from "../lib/researchNotes";
 import { WebBrowserPanel } from "./WebBrowserPanel";
 
 function go(raw: string, container?: HTMLElement) {
@@ -28,6 +29,8 @@ function go(raw: string, container?: HTMLElement) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
+  localStorage.clear();
+  __resetResearchNotes();
 });
 
 afterEach(() => {
@@ -162,5 +165,40 @@ describe("内置浏览器面板", () => {
     expect(screen.getByTitle("内置浏览器")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "主页" }));
     expect(screen.queryByTitle("内置浏览器")).toBeNull();
+  });
+
+  it("摘录当前页到网页研究（按会话保存）", async () => {
+    vi.mocked(fetchPageMeta).mockResolvedValueOnce({
+      url: "https://example.com",
+      final_url: "https://example.com",
+      status: 200,
+      title: "Example Title",
+      description: "Demo desc",
+      excerpt: "Body excerpt",
+      content_type: "text/html",
+    });
+    const rename = vi.fn();
+    render(
+      <WebBrowserPanel
+        sessionId="s1"
+        tab={{ id: "t1", kind: "web", contentId: "web:1", title: "新标签页" }}
+        onRenameTab={rename}
+      />,
+    );
+    go("example.com");
+    await waitFor(() =>
+      expect(rename).toHaveBeenCalledWith("t1", "Example Title"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "页面操作" }));
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "摘录到网页研究" }),
+    );
+    const notes = loadResearchNotes("s1");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({
+      title: "Example Title",
+      url: "https://example.com",
+      excerpt: "Demo desc",
+    });
   });
 });

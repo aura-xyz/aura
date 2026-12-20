@@ -1,5 +1,15 @@
 ﻿import { useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Loader2, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { displayOrder, doneCount, type Todo, type TodoStatus } from "../lib/todo";
 
 /** 折叠状态存 localStorage：跨会话共享一个偏好，符合侧边栏自身的既有做法。 */
@@ -12,6 +22,10 @@ interface Props {
   onToggleStep?: (id: string, next: TodoStatus) => void;
   /** 手动新增步骤 */
   onAddStep?: (title: string) => void;
+  /** 上移 / 下移步骤 */
+  onMoveStep?: (id: string, dir: "up" | "down") => void;
+  /** 重新执行：把步骤状态重置为待执行 */
+  onRestartStep?: (id: string) => void;
 }
 
 function StatusIcon({ status }: { status: TodoStatus }) {
@@ -55,6 +69,8 @@ export default function TodoPanel({
   onDeleteStep,
   onToggleStep,
   onAddStep,
+  onMoveStep,
+  onRestartStep,
 }: Props) {
   // 自管理折叠态：做成受控 prop 却没有任何父组件管理它，
   // 等于把状态管理责任推给每个调用方，得不到好处
@@ -124,7 +140,7 @@ export default function TodoPanel({
       {!collapsed && (
         <div className="px-3 pb-3">
           <ol className="flex flex-col gap-1.5">
-            {ordered.map((t) => (
+            {ordered.map((t, i) => (
               <li
                 key={t.id}
                 className={[
@@ -162,15 +178,51 @@ export default function TodoPanel({
                   </span>
                   <span className="sr-only">（{statusLabel(t.status)}）</span>
                 </span>
-                {onDeleteStep && (
-                  <button
-                    type="button"
-                    aria-label={`删除步骤：${t.title}`}
-                    onClick={() => onDeleteStep(t.id)}
-                    className="shrink-0 rounded p-0.5 text-secondary opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
-                  >
-                    <Trash2 size={11} aria-hidden />
-                  </button>
+                {(onMoveStep || onRestartStep || onDeleteStep) && (
+                  <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                    {onMoveStep && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={`上移步骤：${t.title}`}
+                          disabled={i === 0}
+                          onClick={() => onMoveStep(t.id, "up")}
+                          className="rounded p-0.5 text-secondary transition-colors hover:text-primary disabled:opacity-30"
+                        >
+                          <ArrowUp size={11} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`下移步骤：${t.title}`}
+                          disabled={i === ordered.length - 1}
+                          onClick={() => onMoveStep(t.id, "down")}
+                          className="rounded p-0.5 text-secondary transition-colors hover:text-primary disabled:opacity-30"
+                        >
+                          <ArrowDown size={11} aria-hidden />
+                        </button>
+                      </>
+                    )}
+                    {onRestartStep && t.status !== "pending" && (
+                      <button
+                        type="button"
+                        aria-label={`重新执行：${t.title}`}
+                        onClick={() => onRestartStep(t.id)}
+                        className="rounded p-0.5 text-secondary transition-colors hover:text-primary"
+                      >
+                        <RotateCcw size={11} aria-hidden />
+                      </button>
+                    )}
+                    {onDeleteStep && (
+                      <button
+                        type="button"
+                        aria-label={`删除步骤：${t.title}`}
+                        onClick={() => onDeleteStep(t.id)}
+                        className="rounded p-0.5 text-secondary transition-colors hover:text-danger"
+                      >
+                        <Trash2 size={11} aria-hidden />
+                      </button>
+                    )}
+                  </span>
                 )}
               </li>
             ))}

@@ -994,3 +994,23 @@ export interface PageMeta {
 export function fetchPageMeta(url: string, maxChars = 1200): Promise<PageMeta> {
   return invoke("fetch_page_meta", { url, maxChars });
 }
+
+// ── Work 文档 / 产物（v0.9.0 P4）──────────────────────────────
+
+export interface WorkspaceDocument {
+  path: string;
+  name: string;
+  ext: string;
+  size: number;
+  modified_ms: number;
+  absolute_path: string;
+  root: "workspace" | "allowlist";
+  status: "ready" | "empty";
+}
+
+export function listWorkspaceDocuments(
+  sessionId: string,
+  limit = 60,
+): Promise<WorkspaceDocument[]> {
+  return invoke("list_workspace_documents", { sessionId, limit });
+}

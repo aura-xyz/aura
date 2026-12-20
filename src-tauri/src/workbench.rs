@@ -281,6 +281,123 @@ pub fn delete_blocking(
     }
 }
 
+/// 文档 / 产物条目（v0.9.0 P4）。
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkspaceDocument {
+    /// 供 read_file_stream 使用的路径：工作区文件为 `/相对路径`，白名单目录为绝对路径
+    pub path: String,
+    pub name: String,
+    /// 小写扩展名（不含点）
+    pub ext: String,
+    pub size: u64,
+    pub modified_ms: u64,
+    pub absolute_path: String,
+    /// `workspace` 或 `allowlist`
+    pub root: String,
+    /// `ready` / `empty`
+    pub status: String,
+}
+
+const DOC_EXTS: &[&str] = &[
+    "md", "markdown", "txt", "doc", "docx", "pdf", "xls", "xlsx", "ppt", "pptx", "csv",
+    "html", "htm", "json",
+];
+const MAX_DOC_SCAN: usize = 400;
+const MAX_DOC_DEPTH: usize = 8;
+
+fn modified_ms(meta: &std::fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn collect_documents(
+    dir: &Path,
+    root: &Path,
+    workspace: &Path,
+    is_workspace: bool,
+    depth: usize,
+    out: &mut Vec<WorkspaceDocument>,
+) {
+    if depth > MAX_DOC_DEPTH || out.len() >= MAX_DOC_SCAN {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        if out.len() >= MAX_DOC_SCAN {
+            break;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_dir() {
+            if SKIP_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+            collect_documents(&path, root, workspace, is_workspace, depth + 1, out);
+        } else if ft.is_file() {
+            let ext = path
+                .extension()
+                .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            if !DOC_EXTS.contains(&ext.as_str()) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let size = meta.len();
+            let abs = strip_verbatim(&path).to_string_lossy().replace('\\', "/");
+            let display = if is_workspace {
+                format!("/{}", display_rel(workspace, &path).trim_start_matches('/'))
+            } else {
+                let _ = root;
+                abs.clone()
+            };
+            out.push(WorkspaceDocument {
+                path: display,
+                name,
+                ext,
+                size,
+                modified_ms: modified_ms(&meta),
+                absolute_path: abs,
+                root: if is_workspace {
+                    "workspace".into()
+                } else {
+                    "allowlist".into()
+                },
+                status: if size == 0 { "empty".into() } else { "ready".into() },
+            });
+        }
+    }
+}
+
+/// 纯函数：列出工作区与白名单目录内的文档 / 产物（按修改时间倒序）。
+pub fn list_documents_blocking(
+    workspace: PathBuf,
+    allowlist: Vec<PathBuf>,
+    limit: usize,
+) -> Result<Vec<WorkspaceDocument>, String> {
+    let scope = scope_for(workspace.clone(), allowlist)?;
+    let mut out = Vec::new();
+    for (i, root) in scope.roots().to_vec().iter().enumerate() {
+        let is_workspace = i == 0;
+        collect_documents(root, root, &workspace, is_workspace, 0, &mut out);
+    }
+    out.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms).then(a.name.cmp(&b.name)));
+    out.truncate(limit.clamp(1, 200));
+    Ok(out)
+}
+
 /// 通用 UI 审批：复用 `agent:approval` 与现有 `ApprovalCard`。
 pub async fn require_ui_approval(
     app: &tauri::AppHandle,
@@ -330,6 +447,20 @@ pub async fn require_ui_approval(
             Err("操作未获批准或审批超时".into())
         }
     }
+}
+
+/// 列出当前会话工作区（及授权目录）内的文档 / 产物。
+#[tauri::command]
+pub async fn list_workspace_documents(
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+    limit: Option<usize>,
+) -> Result<Vec<WorkspaceDocument>, String> {
+    let (workspace, allowlist) = crate::commands::panel_context(&state, &session_id)?;
+    let limit = limit.unwrap_or(60);
+    tokio::task::spawn_blocking(move || list_documents_blocking(workspace, allowlist, limit))
+        .await
+        .map_err(|e| format!("读取文档列表异常: {e}"))?
 }
 
 #[tauri::command]
@@ -496,6 +627,28 @@ mod tests {
         let ws = temp_dir("scope");
         assert!(create_blocking(ws.clone(), vec![], "C:/Windows/evil.txt", "x").is_err());
         assert!(delete_blocking(ws.clone(), vec![], "../outside.txt").is_err());
+        let _ = std::fs::remove_dir_all(ws);
+    }
+
+    #[test]
+    fn list_documents_filters_extensions_and_sorts_recent_first() {
+        let ws = temp_dir("docs");
+        std::fs::create_dir_all(ws.join("notes")).unwrap();
+        std::fs::write(ws.join("notes/old.md"), "old doc").unwrap();
+        std::fs::write(ws.join("data.xlsx"), "binary").unwrap();
+        std::fs::write(ws.join("ignore.rs"), "code").unwrap();
+        std::fs::write(ws.join(".hidden.md"), "hidden").unwrap();
+        let docs = list_documents_blocking(ws.clone(), vec![], 50).unwrap();
+        let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
+        assert!(names.contains(&"old.md"));
+        assert!(names.contains(&"data.xlsx"));
+        assert!(!names.contains(&"ignore.rs"));
+        assert!(!names.contains(&".hidden.md"));
+        assert!(docs.iter().all(|d| d.path.starts_with('/')));
+        assert_eq!(
+            docs.iter().find(|d| d.name == "old.md").unwrap().path,
+            "/notes/old.md"
+        );
         let _ = std::fs::remove_dir_all(ws);
     }
 

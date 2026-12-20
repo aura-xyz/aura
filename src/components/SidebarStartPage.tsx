@@ -26,7 +26,11 @@ import {
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import AnchoredMenu from "./AnchoredMenu";
-import { getWorkspace, listWorkspaceFiles } from "../lib/api";
+import {
+  getWorkspace,
+  listWorkspaceDocuments,
+  listWorkspaceFiles,
+} from "../lib/api";
 import { notify } from "../lib/notices";
 import {
   listShells,
@@ -134,6 +138,9 @@ export function SidebarStartPage({
   const [shells, setShells] = useState<ShellProfile[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [recent, setRecent] = useState<{ path: string; name: string }[]>([]);
+  const [recentDocs, setRecentDocs] = useState<
+    { path: string; name: string; ext: string }[]
+  >([]);
   const shellAnchor = useRef<HTMLButtonElement>(null);
   const moreAnchor = useRef<HTMLButtonElement>(null);
   const shortcuts = useShortcuts();
@@ -167,6 +174,33 @@ export function SidebarStartPage({
       })
       .catch(() => {
         if (live) setRecent([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [appMode, sessionId, workspace]);
+
+  // 最近产物：Work 模式列出工作区内的文档 / 表格 / PDF，失败静默
+  useEffect(() => {
+    if (appMode !== "work" || !sessionId || !workspace) {
+      setRecentDocs([]);
+      return;
+    }
+    let live = true;
+    listWorkspaceDocuments(sessionId, 4)
+      .then((rows) => {
+        if (!live) return;
+        const list = Array.isArray(rows) ? rows : [];
+        setRecentDocs(
+          list.slice(0, 4).map((d) => ({
+            path: d.path,
+            name: d.name,
+            ext: d.ext,
+          })),
+        );
+      })
+      .catch(() => {
+        if (live) setRecentDocs([]);
       });
     return () => {
       live = false;
@@ -354,6 +388,34 @@ export function SidebarStartPage({
                 >
                   用量统计
                 </button>
+              </div>
+            )}
+            {recentDocs.length > 0 && (
+              <div className="mt-2">
+                <div className="mb-1 px-1 text-xs font-semibold text-secondary">
+                  最近产物
+                </div>
+                <div className="space-y-0.5">
+                  {recentDocs.map((d) => (
+                    <button
+                      key={d.path}
+                      type="button"
+                      onClick={() => onOpenMore("docs")}
+                      title={d.path}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                    >
+                      <FileText
+                        size={13}
+                        className="shrink-0 text-primary-500"
+                        aria-hidden
+                      />
+                      <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                      <span className="shrink-0 font-mono text-[10px] uppercase text-tertiary">
+                        {d.ext}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </>

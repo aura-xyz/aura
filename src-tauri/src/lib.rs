@@ -53,8 +53,8 @@ use terminal::{
 };
 use updater::{check_update, download_update};
 use workbench::{
-    create_workspace_file, delete_workspace_entry, rename_workspace_entry,
-    search_workspace_files, write_workspace_file,
+    create_workspace_file, delete_workspace_entry, list_workspace_documents,
+    rename_workspace_entry, search_workspace_files, write_workspace_file,
 };
 use tauri::Manager;
 
@@ -542,6 +542,7 @@ pub fn run() {
             read_file_text,
             read_file_stream,
             search_workspace_files,
+            list_workspace_documents,
             fetch_page_meta,
             create_workspace_file,
             write_workspace_file,

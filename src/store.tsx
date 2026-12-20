@@ -252,6 +252,8 @@ interface StoreValue extends State {
   deleteTodoStep: (id: string) => void;
   addTodoStep: (title: string) => void;
   setTodoStatus: (id: string, status: TodoStatus) => void;
+  /** 上移 / 下移任务步骤（持久化到会话 todos） */
+  moveTodoStep: (id: string, dir: "up" | "down") => void;
   refreshModels: () => Promise<void>;
   /** 侧作用确认弹窗状态（v0.7.1） */
   sideEffectPrompt: {
@@ -964,6 +966,23 @@ let sessions = restored;
     [commitTodos],
   );
 
+  const moveTodoStep = useCallback(
+    (id: string, dir: "up" | "down") => {
+      const sess = stateRef.current.sessions.find(
+        (x) => x.id === stateRef.current.activeId,
+      );
+      if (!sess) return;
+      const idx = sess.todos.findIndex((t) => t.id === id);
+      if (idx < 0) return;
+      const target = dir === "up" ? idx - 1 : idx + 1;
+      if (target < 0 || target >= sess.todos.length) return;
+      const next = [...sess.todos];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      void commitTodos(sess.id, next);
+    },
+    [commitTodos],
+  );
+
   const refreshModels = useCallback(async () => {
     try {
       const [models, selectedModel] = await Promise.all([
@@ -1431,6 +1450,7 @@ setState((s) => {
       deleteTodoStep,
       addTodoStep,
       setTodoStatus,
+      moveTodoStep,
       refreshModels,
       sideEffectPrompt: state.sideEffectPrompt,
       setSideEffectPrompt,
@@ -1466,6 +1486,7 @@ setState((s) => {
       deleteTodoStep,
       addTodoStep,
       setTodoStatus,
+      moveTodoStep,
       refreshModels,
       setSideEffectPrompt,
     ],

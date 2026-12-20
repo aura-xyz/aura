@@ -120,10 +120,11 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
       onTreeExpandedChange={onTreeExpandedChange}
     />
   ),
-  web: ({ tab, active, onRenameTab, onInsertInput }: PanelContext) => (
+  web: ({ sessionId, tab, active, onRenameTab, onInsertInput }: PanelContext) => (
     <WebBrowserPanel
       tab={tab}
       active={active}
+      sessionId={sessionId}
       onRenameTab={onRenameTab}
       onInsertInput={onInsertInput}
     />
@@ -161,6 +162,20 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
     ) : (
       <p className="px-3 py-4 text-xs text-secondary">任务面板只在对话视图可用</p>
     ),
-  docs: ({ sessionId }: PanelContext) => <WorkDocsPanel sessionId={sessionId} />,
-  research: ({ sessionId }: PanelContext) => <ResearchPanel sessionId={sessionId} />,
+  docs: ({ sessionId, workspace, onInsertInput, onOpen }: PanelContext) => (
+    <WorkDocsPanel
+      sessionId={sessionId}
+      workspace={workspace}
+      onInsertInput={onInsertInput}
+      onOpenResearch={() => onOpen("research")}
+    />
+  ),
+  research: ({ sessionId, onInsertInput, onOpen }: PanelContext) => (
+    <ResearchPanel
+      sessionId={sessionId}
+      onInsertInput={onInsertInput}
+      onOpenBrowser={() => onOpen("web")}
+      onOpenDocs={() => onOpen("docs")}
+    />
+  ),
 };
