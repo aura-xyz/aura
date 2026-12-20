@@ -123,7 +123,14 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
   web: ({ tab, active }: PanelContext) => (
     <WebBrowserPanel tab={tab} active={active} />
   ),
-  terminal: ({ sessionId, tab, active }: PanelContext) => (
+  terminal: ({
+    sessionId,
+    tab,
+    active,
+    workspace,
+    onInsertInput,
+    onOpen,
+  }: PanelContext) => (
     <Suspense
       fallback={
         <p className="px-3 py-4 text-xs text-secondary">正在加载终端…</p>
@@ -133,7 +140,12 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
         sessionId={sessionId}
         terminalId={tab.contentId.replace(/^terminal:/, "")}
         shellPath={tab.params?.shell}
+        workspace={workspace}
+        terminalName={tab.title}
         active={active}
+        onInsertInput={onInsertInput}
+        onOpenFiles={() => onOpen("files")}
+        onNewTerminal={() => onOpen("terminal")}
       />
     </Suspense>
   ),

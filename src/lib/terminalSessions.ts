@@ -157,6 +157,7 @@ export async function ensureTerminalSession(options: {
   id: string;
   sessionId: string;
   shellPath?: string;
+  cwd?: string;
 }): Promise<TerminalSession> {
   let session = sessions.get(options.id);
   if (!session) {
@@ -172,6 +173,7 @@ export async function ensureTerminalSession(options: {
           id: options.id,
           sessionId: options.sessionId,
           shellPath: options.shellPath,
+          cwd: options.cwd,
           cols: 80,
           rows: 24,
         });

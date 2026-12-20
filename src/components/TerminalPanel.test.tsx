@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { __resetTerminalSessions } from "../lib/terminalSessions";
 
@@ -9,6 +10,7 @@ import { __resetTerminalSessions } from "../lib/terminalSessions";
  */
 const written: string[] = [];
 let dataHandler: ((data: string) => void) | null = null;
+let selectedText = "";
 
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
@@ -24,6 +26,21 @@ vi.mock("@xterm/xterm", () => ({
     write(data: string) {
       written.push(data);
     }
+    getSelection() {
+      return selectedText;
+    }
+    selectAll() {}
+    clear() {}
+    focus() {}
+    attachCustomKeyEventHandler() {}
+    buffer = {
+      active: {
+        length: 1,
+        getLine: () => ({
+          translateToString: () => "hello output",
+        }),
+      },
+    };
     dispose() {}
   },
 }));
@@ -68,6 +85,7 @@ async function mount() {
 beforeEach(() => {
   written.length = 0;
   dataHandler = null;
+  selectedText = "";
   writeTerminal.mockClear();
   resizeTerminal.mockClear();
   closeTerminal.mockClear();
@@ -126,5 +144,47 @@ describe("终端面板", () => {
     await waitFor(() => expect(createTerminal).toHaveBeenCalled());
     unmount();
     expect(closeTerminal).not.toHaveBeenCalled();
+  });
+
+  it("状态栏显示 shell 与工作目录，点击目录可重置 cwd", async () => {
+    const { TerminalPanel } = await import("./TerminalPanel");
+    render(
+      <TerminalPanel
+        sessionId="s1"
+        terminalId="term1"
+        workspace={"C:\\work"}
+      />,
+    );
+    await waitFor(() => expect(createTerminal).toHaveBeenCalled());
+    expect(createTerminal.mock.calls[0][0]).toMatchObject({
+      cwd: "C:\\work",
+    });
+    const cwdBtn = await screen.findByRole("button", { name: "C:\\work" });
+    await waitFor(() => expect(cwdBtn).not.toBeDisabled());
+    await userEvent.click(cwdBtn);
+    expect(writeTerminal).toHaveBeenCalledWith("term1", 'cd "C:\\work"\r');
+  });
+
+  it("右键菜单可把选中输出附加到对话", async () => {
+    selectedText = "npm run build\n✓ done";
+    const onInsert = vi.fn();
+    const { TerminalPanel } = await import("./TerminalPanel");
+    render(
+      <TerminalPanel
+        sessionId="s1"
+        terminalId="term1"
+        terminalName="终端 1"
+        onInsertInput={onInsert}
+      />,
+    );
+    await waitFor(() => expect(createTerminal).toHaveBeenCalled());
+    fireEvent.contextMenu((await screen.findAllByText("cmd.exe"))[0]);
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "附加选中输出到对话" }),
+    );
+    expect(onInsert).toHaveBeenCalledTimes(1);
+    const text = onInsert.mock.calls[0][0] as string;
+    expect(text).toContain("终端输出（终端 1）");
+    expect(text).toContain("npm run build");
   });
 });
