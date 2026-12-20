@@ -123,12 +123,12 @@ export interface ThemeSettings {
 export const DEFAULT_THEME: ThemeSettings = {
   preference: "system",
   accent: "blue",
-  fontSize: 15,
-  codeFontSize: 11,
+  fontSize: 16,
+  codeFontSize: 13,
   terminalFontSize: 13,
 };
 
-export const FONT_SIZE_MIN = 10;
+export const FONT_SIZE_MIN = 12;
 export const FONT_SIZE_MAX = 22;
 
 const STORAGE_KEY = "aura-theme";

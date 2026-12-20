@@ -90,7 +90,7 @@ export default function GeneralSection({
         onKeyDown={handleKeyDown}
         rows={6}
         placeholder="使用中文回复；代码及时提交…"
-        className="mt-2 h-36 w-full resize-none rounded-lg border border-default bg-elevated px-3 py-2.5 text-sm leading-relaxed text-primary outline-none transition-colors placeholder:text-tertiary focus:border-primary-500 focus:ring-2 focus:ring-primary-500/25"
+        className="mt-2 h-36 w-full resize-none rounded-lg border border-default bg-elevated px-3 py-2.5 text-sm leading-relaxed text-primary outline-none transition-colors placeholder:text-tertiary focus:border-primary-500/45 focus:ring-2 focus:ring-primary-500/[0.08]"
       />
       <div className="mt-4 flex justify-end">
         <Button

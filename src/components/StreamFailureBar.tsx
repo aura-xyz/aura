@@ -35,7 +35,7 @@ export default function StreamFailureBar() {
               {failure.message}
             </p>
             {showDetail && failure.detail && (
-              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-tag bg-bubble p-2 text-[11px] text-secondary">
+              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-tag bg-bubble p-2 text-xs text-secondary">
                 {failure.detail}
               </pre>
             )}
@@ -45,7 +45,7 @@ export default function StreamFailureBar() {
               <button
                 type="button"
                 onClick={() => void retryLast()}
-                className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-primary transition-colors hover:border-brand hover:text-brand"
+                className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-xs text-primary transition-colors hover:border-brand hover:text-brand"
               >
                 <RotateCcw size={11} />
                 重试

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { History } from "lucide-react";
 import { buildExampleCards, type ExampleCard } from "../lib/exampleCards";
 import { listSkills } from "../lib/api";
+import { CONTENT_WIDTH } from "../lib/layout";
 import SkillCard from "./ui/SkillCard";
 
 /**
@@ -45,7 +46,7 @@ export default function StartScreen({
       {/* 极淡品牌光晕：方向保留，透明度再降一档，只给纵深不染灰 */}
       <div className="aura-start-glow" aria-hidden />
 
-      <div className="relative flex w-full max-w-[760px] flex-col items-center">
+      <div className={`relative flex ${CONTENT_WIDTH} flex-col items-center`}>
         <img
           src="/logo.png"
           alt="Aura"

@@ -139,21 +139,21 @@ export default function AboutSection({
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[18px] font-bold leading-6 tracking-[-0.02em] text-primary">
+              <h2 className="text-xl font-bold leading-6 tracking-[-0.02em] text-primary">
                 Aura
               </h2>
-              <span className="inline-flex items-center rounded-full bg-subtle px-2 py-0.5 font-mono text-[11px] font-normal leading-none text-secondary">
+              <span className="inline-flex items-center rounded-full bg-subtle px-2 py-0.5 font-mono text-xs font-normal leading-none text-secondary">
                 v{version || "—"} · {channel}
               </span>
             </div>
-            <p className="mt-1.5 text-[13px] leading-[1.5] text-secondary">
+            <p className="mt-1.5 text-sm leading-[1.5] text-secondary">
               本地优先的桌面 AI Agent，会话与密钥仅存本机。
             </p>
-            <p className="mt-1 font-mono text-[11px] font-normal leading-4 text-tertiary">
+            <p className="mt-1 font-mono text-xs font-normal leading-4 text-tertiary">
               Apache-2.0 · © 2026 Aura contributors
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 self-center">
             {onOpenUpdate && (
               <Button variant="secondary" size="sm" onClick={onOpenUpdate}>
                 查看更新
@@ -162,7 +162,7 @@ export default function AboutSection({
             <button
               type="button"
               onClick={() => openUrl(SITE_URL)}
-              className="inline-flex h-7 items-center gap-1.5 text-sm text-secondary transition-colors duration-150 hover:text-primary-500"
+              className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-default bg-elevated px-2.5 text-xs text-secondary transition-colors duration-150 hover:border-primary-500/40 hover:text-primary-500"
             >
               官网
               <ExternalLink size={13} aria-hidden />
@@ -282,7 +282,7 @@ export default function AboutSection({
 
       {/* 3. 项目与支持列表（已删除与上方双卡重复的官网/反馈/仓库入口） */}
       <section>
-        <h3 className="mb-2.5 text-[13px] font-semibold text-secondary">
+        <h3 className="mb-2.5 text-sm font-semibold text-secondary">
           项目与支持
         </h3>
         <div className="space-y-2">
@@ -333,14 +333,19 @@ export default function AboutSection({
 
       {/* 4. 应用区 */}
       <section className="rounded-lg border border-subtle bg-elevated p-4 shadow-xs">
-        <h3 className="text-[13px] font-semibold text-secondary">应用</h3>
-        <p className="mt-2 text-[13px] leading-[1.5] text-secondary">
+        <h3 className="text-sm font-semibold text-secondary">应用</h3>
+        <p className="mt-2 text-sm leading-[1.5] text-secondary">
           关闭窗口只是最小化到系统托盘，Aura
           会在后台继续运行（长任务跑完仍能收到系统通知）。要完全退出请用下面的按钮，或在托盘图标上右键选择「退出
           Aura」。
         </p>
         <div className="mt-4 flex justify-end">
-          <Button variant="danger" size="md" onClick={() => void quitApp()}>
+          <Button
+            variant="danger"
+            size="md"
+            onClick={() => void quitApp()}
+            className="border-danger-border/80 bg-danger-bg/80 text-danger/85 hover:bg-danger-bg"
+          >
             <Power size={14} />
             退出 Aura
           </Button>

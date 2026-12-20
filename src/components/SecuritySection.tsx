@@ -246,7 +246,7 @@ export default function SecuritySection() {
               <li key={e.id} className="px-3 py-2.5">
                 <div className="flex items-baseline gap-2">
                   <span
-                    className={`shrink-0 text-[11px] font-medium ${
+                    className={`shrink-0 text-xs font-medium ${
                       KIND_META[e.kind]?.tone ?? "text-secondary"
                     }`}
                   >
@@ -264,7 +264,7 @@ export default function SecuritySection() {
                     {e.reason}
                   </span>
                   {e.rule_id && (
-                    <span className="shrink-0 text-[11px] text-secondary">
+                    <span className="shrink-0 text-xs text-secondary">
                       {e.rule_id}
                     </span>
                   )}

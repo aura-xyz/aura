@@ -31,7 +31,7 @@ export default function MessageActions({
           type="button"
           onClick={onRegenerate}
           aria-label="重新生成本条回复"
-          className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
+          className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
         >
           <RefreshCw size={12} className="shrink-0" />
           <span>重新生成</span>

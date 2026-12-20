@@ -103,14 +103,14 @@
     SFMono-Regular, Menlo, monospace;
 
   /* 2.3 字号阶梯（字号 / 行高） */
-  --text-xs: 11px;
-  --text-xs--line-height: 16px;
-  --text-sm: 12px;
-  --text-sm--line-height: 18px;
+  --text-xs: 12px;
+  --text-xs--line-height: 18px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
   --text-base: 14px;
   --text-base--line-height: 22px;
-  --text-md: 15px;
-  --text-md--line-height: 24px;
+  --text-md: 16px;
+  --text-md--line-height: 26px;
   --text-lg: 16px;
   --text-lg--line-height: 24px;
   --text-xl: 20px;
@@ -415,11 +415,40 @@
     background-color: var(--surface);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* 桌面应用默认不可选中文字；仅正文、输入框、代码块等文本区域放开。 */
+  input,
+  textarea,
+  select,
+  [contenteditable="true"],
+  .md,
+  .md *,
+  [data-ctx-message],
+  [data-ctx-message] *,
+  .xterm,
+  .xterm *,
+  pre,
+  code,
+  .selectable,
+  .selectable * {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  input,
+  textarea,
+  select {
+    outline: none;
+    resize: none;
   }
 
   ::selection {
@@ -427,21 +456,20 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
+    outline: none;
   }
 
   /* 三角色字号由 useTheme 写到 body，此前只有声明、没有任何消费者，
      设置页就算能调也看不出变化。终端字号待终端面板接入后自然生效。 */
   .md {
-    font-size: var(--dsw-alias-font-size-content, 15px);
+    font-size: var(--dsw-alias-font-size-content, 16px);
   }
   .bg-bubble-user {
-    font-size: var(--dsw-alias-font-size-content, 15px);
+    font-size: var(--dsw-alias-font-size-content, 16px);
   }
   .md pre,
   .md pre code {
-    font-size: var(--dsw-alias-font-size-code, 11px);
+    font-size: var(--dsw-alias-font-size-code, 13px);
   }
   /* 工具输出、命令行等宽文本用终端字号；显式带字号工具类的元素仍由 utilities 覆盖 */
   .font-mono,
@@ -526,7 +554,7 @@ html[data-platform="linux"] #root {
 
 @layer components {
   .eyebrow {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -563,7 +591,7 @@ html[data-platform="linux"] #root {
 
 @layer components {
   .md {
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.65;
     word-break: break-word;
   }
@@ -688,7 +716,7 @@ html[data-platform="linux"] #root {
 
   .md .md-code-lang {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -707,7 +735,7 @@ html[data-platform="linux"] #root {
     background-color: transparent;
     border-color: transparent;
     padding: 0.15rem 0.4rem;
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .md .md-code-fold {
@@ -720,7 +748,7 @@ html[data-platform="linux"] #root {
     background-color: transparent;
     color: var(--subtle);
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1;
     transition: color 0.15s ease, border-color 0.15s ease,
       background-color 0.15s ease;

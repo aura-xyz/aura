@@ -127,7 +127,7 @@ export default function AllowlistSection() {
                 </span>
               )}
               {!item.exists && (
-                <span className="shrink-0 text-[11px] text-danger">目录不存在</span>
+                <span className="shrink-0 text-xs text-danger">目录不存在</span>
               )}
               {!item.builtin && (
                 <button
@@ -195,7 +195,7 @@ export default function AllowlistSection() {
             <p className="mt-2 text-xs leading-relaxed text-secondary">
               {pending.reason}
             </p>
-            <p className="mt-2 break-all font-mono text-[11px] text-secondary">
+            <p className="mt-2 break-all font-mono text-xs text-secondary">
               {pending.path}
             </p>
             <div className="mt-4 flex justify-end gap-2">

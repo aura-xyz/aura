@@ -98,7 +98,7 @@ export default function ShortcutsSection() {
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={resetAll} className="shrink-0">
-          <RotateCcw size={12} aria-hidden />
+          <RotateCcw size={14} aria-hidden />
           恢复默认
         </Button>
       </div>
@@ -130,8 +130,8 @@ export default function ShortcutsSection() {
                 >
                   <span className="min-w-0 text-sm">{a.label}</span>
                   <div className="flex shrink-0 items-center gap-2">
-                    {/* 键帽列固定 112px 右对齐：所有「更改」按钮落在同一条竖线上 */}
-                    <span className="flex w-28 shrink-0 justify-end">
+                    {/* 键帽列固定 120px 右对齐：所有「更改」按钮落在同一条竖线上 */}
+                    <span className="flex w-[120px] shrink-0 justify-end">
                       {isRecording ? (
                         <span className="rounded-sm border border-primary-500 px-2 py-1 text-xs text-primary-500">
                           请按下组合键…
@@ -158,9 +158,9 @@ export default function ShortcutsSection() {
                       disabled={value === a.default}
                       aria-label={`恢复「${a.label}」的默认键位`}
                       title="恢复默认键位"
-                      className="w-7 px-0"
+                      className="w-7 px-0 text-secondary"
                     >
-                      <RotateCcw size={12} />
+                      <RotateCcw size={14} />
                     </Button>
                   </div>
                 </div>

@@ -73,17 +73,17 @@ function GuideCard({ icon, title, description, shortcut, onPick, aside }: CardPr
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1">
-          <span className="truncate text-[13px] font-medium text-primary">
+          <span className="truncate text-sm font-medium text-primary">
             {title}
           </span>
           {aside}
         </span>
-        <span className="mt-0.5 block truncate text-[11px] text-secondary">
+        <span className="mt-0.5 block truncate text-xs text-secondary">
           {description}
         </span>
       </span>
       {shortcut && (
-        <kbd className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[10px] text-secondary">
+        <kbd className="shrink-0 rounded border border-line px-1.5 py-0.5 text-xs text-secondary">
           {shortcut}
         </kbd>
       )}
@@ -145,7 +145,7 @@ export function SidebarStartPage({
       {workspace && (
         <div className="mx-auto mb-3 flex w-full max-w-[380px] items-center gap-1.5 rounded-card border border-line bg-surface px-3 py-2">
           <FolderOpen size={13} className="shrink-0 text-brand" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-[11px] text-secondary" title={workspace}>
+          <span className="min-w-0 flex-1 truncate text-xs text-secondary" title={workspace}>
             {workspace}
           </span>
         </div>
@@ -222,10 +222,10 @@ export function SidebarStartPage({
         onClose={() => setShellOpen(false)}
       >
         {shells === null && (
-          <p className="px-3 py-1.5 text-[11px] text-secondary">正在查找可用的 shell…</p>
+          <p className="px-3 py-1.5 text-xs text-secondary">正在查找可用的 shell…</p>
         )}
         {shells !== null && shells.length === 0 && (
-          <p className="px-3 py-1.5 text-[11px] text-secondary">
+          <p className="px-3 py-1.5 text-xs text-secondary">
             没有找到可用的 shell
           </p>
         )}
@@ -236,7 +236,7 @@ export function SidebarStartPage({
             role="menuitemradio"
             aria-checked={shell.path === selected}
             onClick={() => pickShell(shell)}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-primary transition-colors hover:bg-bubble"
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
           >
             <span className="min-w-0 flex-1 truncate">{shell.name}</span>
             {shell.path === selected && (
@@ -258,7 +258,7 @@ export function SidebarStartPage({
             setMoreOpen(false);
             onOpenMore("todo");
           }}
-          className="flex w-full items-center px-3 py-1.5 text-left text-[12px] text-primary transition-colors hover:bg-bubble"
+          className="flex w-full items-center px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
         >
           任务清单
         </button>
@@ -269,14 +269,14 @@ export function SidebarStartPage({
             setMoreOpen(false);
             onOpenMore("usage");
           }}
-          className="flex w-full items-center px-3 py-1.5 text-left text-[12px] text-primary transition-colors hover:bg-bubble"
+          className="flex w-full items-center px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
         >
           用量统计
         </button>
       </AnchoredMenu>
 
       {currentShell && (
-        <p className="mx-auto mt-3 w-full max-w-[380px] truncate text-center text-[10px] text-secondary">
+        <p className="mx-auto mt-3 w-full max-w-[380px] truncate text-center text-xs text-secondary">
           终端默认使用 {currentShell.name}
         </p>
       )}

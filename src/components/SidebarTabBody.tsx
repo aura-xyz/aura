@@ -32,7 +32,7 @@ export function SidebarTabBody({
   const Body = PANEL_BODIES[tab.kind];
   if (!Body) {
     return (
-      <p className="px-3 py-4 text-[11px] text-secondary">
+      <p className="px-3 py-4 text-xs text-secondary">
         未注册的标签类型：{tab.kind}
       </p>
     );

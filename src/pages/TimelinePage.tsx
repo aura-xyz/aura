@@ -210,7 +210,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={() => void copyMarkdown()}
             disabled={!activeId || entries.length === 0}
-            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
           >
             <Copy size={11} />
             复制 Markdown
@@ -219,7 +219,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={() => void downloadMarkdown()}
             disabled={!activeId || entries.length === 0}
-            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
           >
             <Download size={11} />
             导出
@@ -227,7 +227,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-line px-2.5 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
+            className="rounded-md border border-line px-2.5 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
           >
             返回对话
           </button>
@@ -236,7 +236,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
 
       {/* 统计概览：与输入框下方 StatsPills 同一套 pill 语言（图标 + 数字） */}
       {entries.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-line px-3 py-2 text-[11px] text-secondary">
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-line px-3 py-2 text-xs text-secondary">
           {[
             { icon: History, label: "轮", value: String(stats.turns), cls: "text-brand" },
             { icon: Terminal, label: "次工具", value: String(stats.tools), cls: "text-success" },
@@ -271,7 +271,7 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索工具名、参数或结果"
             aria-label="搜索时间线"
-            className="w-full rounded-card border border-line bg-surface py-2 pl-8 pr-3 text-sm outline-none transition-colors focus:border-brand"
+            className="w-full rounded-card border border-line bg-surface py-2 pl-8 pr-3 text-sm outline-none transition-colors focus:border-primary-500/45"
           />
         </div>
       )}
@@ -343,20 +343,20 @@ export default function TimelinePage({ onClose }: { onClose: () => void }) {
                           <span className="min-w-0 flex-1">
                             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                               <span className="font-medium">{e.title}</span>
-                              <span className="text-[10px] text-secondary">
+                              <span className="text-xs text-secondary">
                                 {KIND_LABEL[e.kind] ?? e.kind}
                               </span>
                               {e.duration_ms !== null && (
-                                <span className="text-[10px] text-secondary">
+                                <span className="text-xs text-secondary">
                                   {fmtDuration(e.duration_ms)}
                                 </span>
                               )}
-                              <span className="text-[10px] text-secondary">
+                              <span className="text-xs text-secondary">
                                 {fmtTime(e.ts_ms)}
                               </span>
                             </span>
                             {isOpen && e.detail && (
-                              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-card bg-bubble px-2 py-1.5 font-mono text-[11px] leading-relaxed text-secondary">
+                              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-card bg-bubble px-2 py-1.5 font-mono text-xs leading-relaxed text-secondary">
                                 {e.detail}
                               </pre>
                             )}

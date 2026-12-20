@@ -75,7 +75,7 @@ export default function SkillDetailDialog({
       onConfirm={onConfirm}
     >
       <div className="flex flex-col gap-3">
-        <p className="flex flex-wrap items-center gap-2 text-[11px] text-secondary">
+        <p className="flex flex-wrap items-center gap-2 text-xs text-secondary">
           <span className="font-mono">{inspection.id}</span>
           {inspection.version && <span className="font-mono">v{inspection.version}</span>}
           {inspection.registry && <span>来源：{inspection.registry}</span>}
@@ -121,7 +121,7 @@ export default function SkillDetailDialog({
           ))}
         </ul>
         {inspection.tools.length === 0 && (
-          <p className="mt-1 text-[11px] leading-relaxed text-secondary">
+          <p className="mt-1 text-xs leading-relaxed text-secondary">
             不限工具的技能会跟随当前会话模式：对话/规划只读，执行才可写文件与跑命令。
           </p>
         )}
@@ -133,7 +133,7 @@ export default function SkillDetailDialog({
             <FileWarning size={14} className="shrink-0 text-secondary" />
           )}
           <h4 className="text-xs font-medium">静态审查</h4>
-          <span className="text-[11px] text-secondary">{auditHeadline(counts)}</span>
+          <span className="text-xs text-secondary">{auditHeadline(counts)}</span>
         </div>
 
         {findings.length === 0 ? (
@@ -150,7 +150,7 @@ export default function SkillDetailDialog({
                   SEVERITY_ROW[f.severity] ?? "border-line"
                 }`}
               >
-                <p className="flex flex-wrap items-baseline gap-2 text-[11px]">
+                <p className="flex flex-wrap items-baseline gap-2 text-xs">
                   <span
                     className={`font-medium ${SEVERITY_CLASS[f.severity] ?? "text-secondary"}`}
                   >
@@ -163,7 +163,7 @@ export default function SkillDetailDialog({
                   </span>
                 </p>
                 {f.excerpt && (
-                  <p className="mt-1 break-all font-mono text-[11px] leading-relaxed text-secondary">
+                  <p className="mt-1 break-all font-mono text-xs leading-relaxed text-secondary">
                     {f.excerpt}
                   </p>
                 )}

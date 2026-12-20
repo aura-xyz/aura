@@ -25,7 +25,7 @@ export default function RightPanel() {
         className="flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center"
       >
         <p className="text-xs text-secondary">当前会话没有任务清单</p>
-        <p className="mt-1.5 max-w-[240px] text-[11px] leading-relaxed text-secondary">
+        <p className="mt-1.5 max-w-[240px] text-xs leading-relaxed text-secondary">
           切到 Plan / Build 模式，或让模型先产出计划，清单会出现在这里。
         </p>
       </div>

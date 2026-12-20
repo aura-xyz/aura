@@ -91,7 +91,7 @@ export default function ContextWaterAlert({
                   type="button"
                   onClick={() => void onCompact()}
                   disabled={busy || !contextLimit}
-                  className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-primary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+                  className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-xs text-primary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
                 >
                   <RotateCcw size={11} className={busy ? "animate-spin" : ""} />
                   压缩历史
@@ -99,12 +99,12 @@ export default function ContextWaterAlert({
                 <button
                   type="button"
                   onClick={() => void newSession()}
-                  className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
+                  className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
                 >
                   <MessageSquarePlus size={11} />
                   新开会话
                 </button>
-                <span className="text-[10px] text-secondary">
+                <span className="text-xs text-secondary">
                   压缩只折叠模型可见的早期上下文，对话记录不会删除
                 </span>
               </div>

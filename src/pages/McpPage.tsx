@@ -132,7 +132,7 @@ export default function McpPage({ onClose }: Props) {
           <button
             type="button"
             onClick={() => setMarketOpen(true)}
-            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
+            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
           >
             <Store size={11} />
             服务器市场
@@ -140,7 +140,7 @@ export default function McpPage({ onClose }: Props) {
           <button
             type="button"
             onClick={() => setEditing({ mode: "add" })}
-            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
+            className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
           >
             <Plus size={11} />
             添加服务器
@@ -148,7 +148,7 @@ export default function McpPage({ onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
+            className="flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
           >
             <ArrowLeft size={11} />
             返回对话
@@ -157,7 +157,7 @@ export default function McpPage({ onClose }: Props) {
       </div>
 
       {error && (
-        <div className="mt-4 flex items-start gap-2 rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] text-danger">
+        <div className="mt-4 flex items-start gap-2 rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger">
           <CircleAlert size={13} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
@@ -200,11 +200,11 @@ export default function McpPage({ onClose }: Props) {
                     <span className="truncate text-sm font-medium text-primary">
                       {s.name}
                     </span>
-                    <span className={`shrink-0 text-[10px] ${meta.text}`}>
+                    <span className={`shrink-0 text-xs ${meta.text}`}>
                       {meta.label}
                     </span>
                     <span
-                      className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] ${
+                      className={`shrink-0 rounded-full border px-1.5 py-0.5 text-xs ${
                         s.policy.trust_level === "trusted"
                           ? "border-warning/40 text-warning"
                           : "border-line text-secondary"
@@ -213,13 +213,13 @@ export default function McpPage({ onClose }: Props) {
                       {policyLabel(s.policy)}
                     </span>
                     {s.remote.server_url && (
-                      <span className="shrink-0 rounded-full border border-line px-1.5 py-0.5 text-[9px] text-secondary">
+                      <span className="shrink-0 rounded-full border border-line px-1.5 py-0.5 text-xs text-secondary">
                         远程
                       </span>
                     )}
                     {s.remote.auth_mode === "oauth" && (
                       <span
-                        className={`shrink-0 text-[9px] ${
+                        className={`shrink-0 text-xs ${
                           s.has_token ? "text-success" : "text-warning"
                         }`}
                       >
@@ -227,11 +227,11 @@ export default function McpPage({ onClose }: Props) {
                       </span>
                     )}
                   </span>
-                  <span className="mt-0.5 block truncate font-mono text-[11px] text-secondary">
+                  <span className="mt-0.5 block truncate font-mono text-xs text-secondary">
                     {commandSummary(s) || s.remote.server_url || "—"}
                   </span>
                 </button>
-                <span className="shrink-0 text-[10px] text-secondary">
+                <span className="shrink-0 text-xs text-secondary">
                   {s.tool_count} 工具
                 </span>
                 {s.remote.auth_mode === "oauth" && (
@@ -417,7 +417,7 @@ function DetailDrawer({
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
             {server?.name ?? "服务器"}
           </h2>
-          {meta && <span className={`shrink-0 text-[10px] ${meta.text}`}>{meta.label}</span>}
+          {meta && <span className={`shrink-0 text-xs ${meta.text}`}>{meta.label}</span>}
           <button
             type="button"
             onClick={onClose}
@@ -430,7 +430,7 @@ function DetailDrawer({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {err && (
-            <p className="mb-3 flex items-start gap-2 text-[11px] text-danger">
+            <p className="mb-3 flex items-start gap-2 text-xs text-danger">
               <CircleAlert size={12} className="mt-0.5 shrink-0" />
               <span className="min-w-0 break-words">{err}</span>
             </p>
@@ -438,7 +438,7 @@ function DetailDrawer({
 
           <section>
             <h3 className="eyebrow">启动命令</h3>
-            <p className="mt-1.5 break-all rounded-tag bg-surface-sunken px-2 py-1.5 font-mono text-[11px] text-primary">
+            <p className="mt-1.5 break-all rounded-tag bg-surface-sunken px-2 py-1.5 font-mono text-xs text-primary">
               {server ? commandSummary(server) || "—" : "—"}
             </p>
           </section>
@@ -446,7 +446,7 @@ function DetailDrawer({
           {detail && (
             <section className="mt-5">
               <h3 className="eyebrow">协议与能力</h3>
-              <p className="mt-1.5 break-all text-[11px] text-secondary">
+              <p className="mt-1.5 break-all text-xs text-secondary">
                 {detail.capabilities.protocol_version || "服务器未返回协议版本"}
                 {detail.capabilities.server_name &&
                   ` · ${detail.capabilities.server_name}`}
@@ -457,7 +457,7 @@ function DetailDrawer({
                 {capabilityDomains(detail.capabilities).map((d) => (
                   <span
                     key={d.label}
-                    className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                    className={`rounded-full border px-2 py-0.5 font-mono text-xs ${
                       d.on
                         ? "border-brand/40 text-brand"
                         : "border-line text-secondary opacity-60"
@@ -469,7 +469,7 @@ function DetailDrawer({
                 ))}
               </div>
               {detail.capabilities.resources_subscribe && (
-                <p className="mt-1.5 text-[10px] text-secondary">
+                <p className="mt-1.5 text-xs text-secondary">
                   服务器声明支持资源订阅更新
                 </p>
               )}
@@ -477,14 +477,14 @@ function DetailDrawer({
           )}
 
           {detail?.reason && (
-            <p className="mt-3 rounded-tag border border-danger/30 bg-danger/5 px-2 py-1.5 text-[11px] text-danger">
+            <p className="mt-3 rounded-tag border border-danger/30 bg-danger/5 px-2 py-1.5 text-xs text-danger">
               {detail.reason}
             </p>
           )}
           {reconnectAttempt !== null && (
             <p
               role="status"
-              className="mt-3 rounded-tag border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] text-warning"
+              className="mt-3 rounded-tag border border-warning/40 bg-warning/10 px-2 py-1.5 text-xs text-warning"
             >
               连接中断，正在自动重连（第 {reconnectAttempt} / 5 次）…
             </p>
@@ -493,12 +493,12 @@ function DetailDrawer({
           <section className="mt-5">
             <div className="flex items-baseline justify-between">
               <h3 className="eyebrow">工具清单</h3>
-              <span className="text-[10px] text-secondary">
+              <span className="text-xs text-secondary">
                 {detail ? `${detail.tool_count} 个` : "—"}
               </span>
             </div>
             {!detail || detail.tools.length === 0 ? (
-              <p className="mt-2 text-[11px] text-secondary">
+              <p className="mt-2 text-xs text-secondary">
                 暂无工具（未连接或服务器未提供）。
               </p>
             ) : (
@@ -510,24 +510,24 @@ function DetailDrawer({
                   >
                     <div className="flex items-center gap-1.5">
                       <Wrench size={12} className="shrink-0 text-secondary" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-primary">
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">
                         {t.external_name}
                       </span>
                       {t.external_name !== t.name && (
-                        <span className="shrink-0 rounded-full border border-warning/40 px-1.5 py-0.5 text-[9px] text-warning">
+                        <span className="shrink-0 rounded-full border border-warning/40 px-1.5 py-0.5 text-xs text-warning">
                           原名 {t.name}
                         </span>
                       )}
                       {t.annotations && (
                         <span
-                          className="shrink-0 rounded-full border border-line px-1.5 py-0.5 text-[9px] text-secondary"
+                          className="shrink-0 rounded-full border border-line px-1.5 py-0.5 text-xs text-secondary"
                           title={`${t.annotations}（服务器自报，不作为放行依据）`}
                         >
                           注解
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 truncate text-[10px] text-secondary">{t.description}</p>
+                    <p className="mt-0.5 truncate text-xs text-secondary">{t.description}</p>
                   </li>
                 ))}
               </ul>
@@ -548,7 +548,7 @@ function DetailDrawer({
           {detail && detail.stderr.length > 0 && (
             <section className="mt-5">
               <h3 className="eyebrow">stderr（最近）</h3>
-              <pre className="scrollbar-thin mt-2 max-h-48 overflow-auto rounded-tag bg-surface-sunken px-2 py-1.5 font-mono text-[10px] leading-relaxed text-secondary">
+              <pre className="scrollbar-thin mt-2 max-h-48 overflow-auto rounded-tag bg-surface-sunken px-2 py-1.5 font-mono text-xs leading-relaxed text-secondary">
                 {detail.stderr.join("\n")}
               </pre>
             </section>
@@ -560,12 +560,12 @@ function DetailDrawer({
             type="button"
             disabled={busy}
             onClick={() => void rescan()}
-            className="flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+            className="flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
           >
             <RefreshCw size={11} />
             重扫工具
           </button>
-          <span className="text-[10px] text-secondary">仅执行模式下对模型可见</span>
+          <span className="text-xs text-secondary">仅执行模式下对模型可见</span>
         </div>
       </div>
     </div>
@@ -721,38 +721,38 @@ function ServerForm({
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-secondary">名称</span>
+              <span className="text-xs text-secondary">名称</span>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="例如 filesystem"
                 spellCheck={false}
-                className="rounded-tag border border-line bg-surface px-2 py-1.5 text-sm outline-none placeholder:text-secondary focus:border-brand/40"
+                className="rounded-tag border border-line bg-surface px-2 py-1.5 text-sm outline-none placeholder:text-secondary focus:border-primary-500/45"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-secondary">命令</span>
+              <span className="text-xs text-secondary">命令</span>
               <input
                 value={command}
                 onChange={(e) => setCommand(e.target.value)}
                 placeholder="例如 npx"
                 spellCheck={false}
-                className="rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-[12px] outline-none placeholder:text-secondary focus:border-brand/40"
+                className="rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-sm outline-none placeholder:text-secondary focus:border-primary-500/45"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-secondary">参数（每行一个）</span>
+              <span className="text-xs text-secondary">参数（每行一个）</span>
               <textarea
                 value={argsText}
                 onChange={(e) => setArgsText(e.target.value)}
                 rows={3}
                 placeholder={"-y\n@modelcontextprotocol/server-filesystem\n/work"}
                 spellCheck={false}
-                className="resize-none rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-[12px] outline-none placeholder:text-secondary focus:border-brand/40"
+                className="resize-none rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-sm outline-none placeholder:text-secondary focus:border-primary-500/45"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-secondary">
+              <span className="text-xs text-secondary">
                 环境变量（每行 KEY=VALUE，加密存储{initial ? "；留空保留原值" : ""}）
               </span>
               <textarea
@@ -761,11 +761,11 @@ function ServerForm({
                 rows={2}
                 placeholder={"GITHUB_TOKEN=ghp_…"}
                 spellCheck={false}
-                className="resize-none rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-[12px] outline-none placeholder:text-secondary focus:border-brand/40"
+                className="resize-none rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-sm outline-none placeholder:text-secondary focus:border-primary-500/45"
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-secondary">
+              <span className="text-xs text-secondary">
                 可见工作区（每行一个路径；留空 = 全部工作区）
               </span>
               <textarea
@@ -774,20 +774,20 @@ function ServerForm({
                 rows={2}
                 placeholder={"E:/aura"}
                 spellCheck={false}
-                className="resize-none rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-[12px] outline-none placeholder:text-secondary focus:border-brand/40"
+                className="resize-none rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-sm outline-none placeholder:text-secondary focus:border-primary-500/45"
               />
             </label>
 
             <div className="rounded-tag border border-line p-2.5">
-              <span className="text-[11px] font-medium text-primary">
+              <span className="text-xs font-medium text-primary">
                 远程服务器（可选）
               </span>
-              <p className="mt-1 text-[10px] leading-relaxed text-secondary">
+              <p className="mt-1 text-xs leading-relaxed text-secondary">
                 留空则按本地进程（stdio）启动；填写地址后走 Streamable HTTP。
                 非回环地址必须使用 https，凭据加密存储。
               </p>
               <label className="mt-2 block">
-                <span className="text-[11px] text-secondary">服务器地址</span>
+                <span className="text-xs text-secondary">服务器地址</span>
                 <input
                   value={remote.server_url}
                   onChange={(e) =>
@@ -795,26 +795,26 @@ function ServerForm({
                   }
                   placeholder="https://mcp.example.com/mcp"
                   aria-label="服务器地址"
-                  className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-[11px] text-primary outline-none focus:border-brand"
+                  className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 font-mono text-xs text-primary outline-none focus:border-primary-500/45"
                 />
               </label>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="text-[11px] text-secondary">认证方式</span>
+                  <span className="text-xs text-secondary">认证方式</span>
                   <select
                     value={remote.auth_mode}
                     onChange={(e) =>
                       setRemote((r) => ({ ...r, auth_mode: e.target.value }))
                     }
                     aria-label="认证方式"
-                    className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 text-[11px] text-primary outline-none focus:border-brand"
+                    className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 text-xs text-primary outline-none focus:border-primary-500/45"
                   >
                     <option value="none">无</option>
                     <option value="oauth">OAuth 2.1 + PKCE</option>
                   </select>
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-secondary">OAuth Client ID</span>
+                  <span className="text-xs text-secondary">OAuth Client ID</span>
                   <input
                     value={remote.oauth_client_id}
                     onChange={(e) =>
@@ -824,36 +824,36 @@ function ServerForm({
                       }))
                     }
                     aria-label="OAuth Client ID"
-                    className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 text-[11px] text-primary outline-none focus:border-brand"
+                    className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 text-xs text-primary outline-none focus:border-primary-500/45"
                   />
                 </label>
               </div>
             </div>
 
             <div className="rounded-tag border border-line p-2.5">
-              <span className="text-[11px] font-medium text-primary">
+              <span className="text-xs font-medium text-primary">
                 信任与连接策略
               </span>
-              <p className="mt-1 text-[10px] leading-relaxed text-secondary">
+              <p className="mt-1 text-xs leading-relaxed text-secondary">
                 严格（默认）：工具按执行类处理、每次调用需确认。已信任：可在对话/计划模式使用且不再逐次审批，
                 但安全规则硬拒与工作区限定仍然生效。
               </p>
               <label className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-secondary">信任等级</span>
+                <span className="text-xs text-secondary">信任等级</span>
                 <select
                   value={policy.trust_level}
                   onChange={(e) =>
                     setPolicy((p) => ({ ...p, trust_level: e.target.value }))
                   }
                   aria-label="信任等级"
-                  className="rounded-tag border border-line bg-surface px-2 py-1 text-[11px] text-primary outline-none focus:border-brand"
+                  className="rounded-tag border border-line bg-surface px-2 py-1 text-xs text-primary outline-none focus:border-primary-500/45"
                 >
                   <option value="strict">严格（默认）</option>
                   <option value="trusted">已信任</option>
                 </select>
               </label>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-secondary">断线后自动重连</span>
+                <span className="text-xs text-secondary">断线后自动重连</span>
                 <Switch
                   checked={policy.auto_reconnect}
                   label="断线后自动重连"
@@ -863,7 +863,7 @@ function ServerForm({
                 />
               </div>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-secondary">允许并发调用</span>
+                <span className="text-xs text-secondary">允许并发调用</span>
                 <Switch
                   checked={policy.concurrent}
                   label="允许并发调用"
@@ -873,7 +873,7 @@ function ServerForm({
                 />
               </div>
               <label className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-secondary">工具数上限（1–500）</span>
+                <span className="text-xs text-secondary">工具数上限（1–500）</span>
                 <input
                   type="number"
                   min={1}
@@ -889,21 +889,21 @@ function ServerForm({
                     }))
                   }
                   aria-label="工具数上限"
-                  className="w-20 rounded-tag border border-line bg-surface px-2 py-1 text-[11px] text-primary outline-none focus:border-brand"
+                  className="w-20 rounded-tag border border-line bg-surface px-2 py-1 text-xs text-primary outline-none focus:border-primary-500/45"
                 />
               </label>
             </div>
 
             <div>
-              <span className="text-[11px] text-secondary">JSON 预览</span>
-              <pre className="scrollbar-thin mt-1 max-h-32 overflow-auto rounded-tag border border-line bg-surface-sunken px-2 py-1.5 font-mono text-[11px] leading-relaxed text-primary">
+              <span className="text-xs text-secondary">JSON 预览</span>
+              <pre className="scrollbar-thin mt-1 max-h-32 overflow-auto rounded-tag border border-line bg-surface-sunken px-2 py-1.5 font-mono text-xs leading-relaxed text-primary">
                 {JSON.stringify(build(), null, 2)}
               </pre>
             </div>
 
             {test && (
               <p
-                className={`flex items-start gap-2 text-[11px] ${
+                className={`flex items-start gap-2 text-xs ${
                   test.ok ? "text-success" : "text-danger"
                 }`}
               >
@@ -923,7 +923,7 @@ function ServerForm({
             type="button"
             disabled={!valid || testing}
             onClick={() => void runTest()}
-            className="flex items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+            className="flex items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-xs text-secondary transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
           >
             <Plug size={11} />
             {testing ? "测试中…" : "试连"}
@@ -963,7 +963,7 @@ function ServerForm({
               <h3 className="text-sm font-semibold text-primary">
                 放宽为「已信任」？
               </h3>
-              <p className="mt-2 text-[11px] leading-relaxed text-secondary">
+              <p className="mt-2 text-xs leading-relaxed text-secondary">
                 此后这台服务器的工具可在对话/计划模式使用，且不再逐次弹出审批。
                 安全规则硬拒与工作区限定仍然生效。此变更会记入安全事件，并需要重连后生效。
               </p>

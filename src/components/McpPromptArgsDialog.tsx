@@ -58,7 +58,7 @@ export default function McpPromptArgsDialog({
               {prompt.server_name} / {prompt.name}
             </h2>
             {prompt.description && (
-              <p className="mt-1 text-[11px] leading-relaxed text-secondary">
+              <p className="mt-1 text-xs leading-relaxed text-secondary">
                 {prompt.description}
               </p>
             )}
@@ -76,12 +76,12 @@ export default function McpPromptArgsDialog({
         <div className="mt-4 flex flex-col gap-3">
           {prompt.arguments.map((a) => (
             <label key={a.name} className="block">
-              <span className="text-[11px] font-medium text-primary">
+              <span className="text-xs font-medium text-primary">
                 {a.name}
                 {a.required && <span className="ml-0.5 text-danger">*</span>}
               </span>
               {a.description && (
-                <span className="ml-1.5 text-[10px] text-secondary">{a.description}</span>
+                <span className="ml-1.5 text-xs text-secondary">{a.description}</span>
               )}
               <input
                 value={values[a.name] ?? ""}
@@ -92,14 +92,14 @@ export default function McpPromptArgsDialog({
                   if (e.key === "Enter") submit();
                 }}
                 aria-label={a.name}
-                className="mt-1 w-full rounded-tag border border-line bg-surface-sunken px-2 py-1.5 text-xs text-primary outline-none focus:border-brand"
+                className="mt-1 w-full rounded-tag border border-line bg-surface-sunken px-2 py-1.5 text-xs text-primary outline-none focus:border-primary-500/45"
               />
             </label>
           ))}
         </div>
 
         {missing.length > 0 && (
-          <p className="mt-2 text-[10px] text-secondary">
+          <p className="mt-2 text-xs text-secondary">
             必填：{missing.join("、")}
           </p>
         )}

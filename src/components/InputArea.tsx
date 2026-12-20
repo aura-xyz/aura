@@ -865,7 +865,7 @@ export default function InputArea({
               <button
                 type="button"
                 onClick={onCancelEdit}
-                className="rounded-md border border-line px-2 py-0.5 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
+                className="rounded-md border border-line px-2 py-0.5 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
               >
                 取消
               </button>
@@ -949,7 +949,7 @@ export default function InputArea({
                 alt={a.name}
                 className="h-9 w-9 shrink-0 rounded object-cover"
               />
-              <span className="max-w-[10rem] truncate text-[11px] text-primary" title={a.name}>
+              <span className="max-w-[10rem] truncate text-xs text-primary" title={a.name}>
                 {a.name}
               </span>
               <button
@@ -969,7 +969,7 @@ export default function InputArea({
           灰底座 bg-subtle 高 44px（露出 38px），被主卡底部覆盖形成柔和叠层。 */}
       <div
         onPaste={handlePaste}
-        className={`relative mx-auto ${CONTENT_WIDTH} overflow-hidden rounded-card border border-default bg-subtle shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500 focus-within:ring-[3px] focus-within:ring-primary-500/20`}
+        className={`relative mx-auto ${CONTENT_WIDTH} overflow-hidden rounded-card border border-default bg-subtle shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500/45 focus-within:ring-2 focus-within:ring-primary-500/[0.08]`}
       >
         <div className={`relative z-10 w-full ${CONTENT_WIDTH} rounded-card border-b border-subtle bg-elevated`}>
         <div className="px-4 pb-2 pt-3.5">
@@ -996,7 +996,10 @@ export default function InputArea({
               aria-controls={activeListbox}
               aria-activedescendant={listboxA11y?.activeId}
               aria-autocomplete={activeListbox ? "list" : undefined}
-              className="max-h-[33vh] min-h-19 w-full resize-none overflow-y-auto bg-transparent text-md outline-none placeholder:text-tertiary"
+              spellCheck={false}
+              autoCorrect="off"
+              autoComplete="off"
+              className="max-h-[33vh] min-h-19 w-full resize-none overflow-y-auto bg-transparent text-md leading-[1.65] outline-none placeholder:text-tertiary"
             />
           )}
         </div>

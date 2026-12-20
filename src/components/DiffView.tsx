@@ -30,7 +30,7 @@ export default function DiffView({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand"
+        className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand"
       >
         {open ? (
           <ChevronDown size={12} className="shrink-0" />
@@ -38,11 +38,11 @@ export default function DiffView({
           <ChevronRight size={12} className="shrink-0" />
         )}
         <span className="font-mono">{path}</span>
-        <span className="text-[11px]">{summary}</span>
+        <span className="text-xs">{summary}</span>
       </button>
 
       {open && (
-        <div className="mt-1.5 overflow-x-auto rounded-tag border border-line bg-surface-sunken font-mono text-[12px] leading-relaxed">
+        <div className="mt-1.5 overflow-x-auto rounded-tag border border-line bg-surface-sunken font-mono text-sm leading-relaxed">
           {result.lines.map((l, idx) => (
             <DiffRow key={idx} line={l} />
           ))}

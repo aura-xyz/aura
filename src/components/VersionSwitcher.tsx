@@ -25,7 +25,7 @@ export default function VersionSwitcher({
   const isHistory = current < total;
 
   return (
-    <div className="flex items-center gap-1.5 text-[11px] text-secondary">
+    <div className="flex items-center gap-1.5 text-xs text-secondary">
       <button
         type="button"
         onClick={() => onSwitch(current - 1)}

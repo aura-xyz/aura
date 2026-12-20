@@ -325,11 +325,14 @@ export default function MarkdownEditor({
               aria-controls={listboxA11y?.id}
               aria-activedescendant={listboxA11y?.activeId}
               aria-autocomplete={listboxA11y ? "list" : undefined}
-              className="max-h-[33vh] min-h-12 w-full overflow-y-auto py-0.5 text-base leading-6 outline-none"
+              spellCheck={false}
+              autoCorrect="off"
+              autoComplete="off"
+              className="max-h-[33vh] min-h-12 w-full overflow-y-auto py-0.5 text-md leading-[1.65] outline-none"
             />
           }
           placeholder={
-            <div className="pointer-events-none absolute left-0 top-0 py-0.5 text-base leading-6 text-secondary">
+            <div className="pointer-events-none absolute left-0 top-0 py-0.5 text-md leading-[1.65] text-secondary">
               {placeholder}
             </div>
           }

@@ -135,7 +135,7 @@ describe("AboutSection 更新", () => {
     expect(screen.queryByText("源代码仓库")).toBeNull();
     const groupTitle = screen.getByText("项目与支持");
     expect(groupTitle.className).toContain("text-secondary");
-    expect(groupTitle.className).toContain("text-[13px]");
+    expect(groupTitle.className).toContain("text-sm");
 
     expect(screen.getByText("历史版本下载")).toBeInTheDocument();
     expect(screen.getByText("开源许可证")).toBeInTheDocument();

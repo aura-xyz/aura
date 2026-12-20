@@ -193,13 +193,13 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
                 type="button"
                 role="menuitem"
                 onClick={() => choose(app)}
-                className="flex w-full items-center gap-2 rounded-tag px-2 py-1.5 text-left text-[13px] text-primary transition-colors hover:bg-bubble"
+                className="flex w-full items-center gap-2 rounded-tag px-2 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
               >
                 <AppGlyph id={app.id} />
                 <span className="min-w-0 flex-1 truncate">
                   {app.name}
                   {app.id === preferred?.id && (
-                    <span className="ml-1 text-[11px] text-secondary">（默认）</span>
+                    <span className="ml-1 text-xs text-secondary">（默认）</span>
                   )}
                 </span>
               </button>
@@ -210,7 +210,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
       {error && (
         <p
           role="alert"
-          className="absolute right-0 top-full z-50 mt-1 w-56 rounded-tag border border-danger bg-surface px-2 py-1 text-[11px] text-danger"
+          className="absolute right-0 top-full z-50 mt-1 w-56 rounded-tag border border-danger bg-surface px-2 py-1 text-xs text-danger"
         >
           {error}
         </p>

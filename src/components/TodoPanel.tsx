@@ -115,7 +115,7 @@ export default function TodoPanel({
               style={{ width: `${percent}%` }}
             />
           </span>
-          <span className="text-[11px] text-secondary tabular-nums">
+          <span className="text-xs text-secondary tabular-nums">
             {done}/{todos.length}
           </span>
         </span>
@@ -128,7 +128,7 @@ export default function TodoPanel({
               <li
                 key={t.id}
                 className={[
-                  "group flex items-start gap-2 rounded-md px-1.5 py-1 text-[12px] leading-snug transition-colors",
+                  "group flex items-start gap-2 rounded-md px-1.5 py-1 text-sm leading-snug transition-colors",
                   t.status === "in_progress"
                     ? "bg-bubble text-primary"
                     : "text-secondary",
@@ -189,7 +189,7 @@ export default function TodoPanel({
                 }}
                 placeholder="添加步骤"
                 aria-label="添加步骤"
-                className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1 text-xs outline-none transition-colors placeholder:text-secondary focus:border-brand"
+                className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1 text-xs outline-none transition-colors placeholder:text-secondary focus:border-primary-500/45"
               />
               <button
                 type="button"

@@ -27,7 +27,7 @@ export function ActionRow({
   const inFlight = running === true && ok === undefined;
 
   return (
-    <div className="-mx-1.5 rounded-tag px-1.5 py-0.5 font-mono text-[13px] leading-relaxed transition-colors hover:bg-bubble">
+    <div className="-mx-1.5 rounded-tag px-1.5 py-0.5 font-mono text-sm leading-relaxed transition-colors hover:bg-bubble">
       <div className="flex items-start gap-2">
         {hasDetail ? (
           <button
@@ -65,13 +65,13 @@ export function ActionRow({
         </span>
         {durationMs !== undefined && (
           // 耗时：灰色小字，右对齐不抢正文。formatMs 从 lib/ 来以便单测
-          <span className="ml-auto shrink-0 pl-2 text-[12px] text-secondary">
+          <span className="ml-auto shrink-0 pl-2 text-sm text-secondary">
             {formatMs(durationMs)}
           </span>
         )}
       </div>
       {hasDetail && open && (
-        <pre className="scrollbar-hidden ml-5 mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-tag border border-line bg-surface-sunken px-2.5 py-2 text-[12px] leading-relaxed text-secondary">
+        <pre className="scrollbar-hidden ml-5 mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-tag border border-line bg-surface-sunken px-2.5 py-2 text-sm leading-relaxed text-secondary">
           {detail}
         </pre>
       )}
@@ -95,7 +95,7 @@ export function formatMs(ms: number): string {
 
 export function NoticeRow({ text }: { text: string }) {
   return (
-    <div className="flex items-start gap-2 font-mono text-[13px] leading-relaxed text-secondary">
+    <div className="flex items-start gap-2 font-mono text-sm leading-relaxed text-secondary">
       <Info size={13} className="mt-1 shrink-0" />
       <span className="min-w-0 break-all">{text}</span>
     </div>
@@ -104,7 +104,7 @@ export function NoticeRow({ text }: { text: string }) {
 
 export function ErrorRow({ text }: { text: string }) {
   return (
-    <div className="flex items-start gap-2 font-mono text-[13px] leading-relaxed text-danger">
+    <div className="flex items-start gap-2 font-mono text-sm leading-relaxed text-danger">
       <CircleAlert size={13} className="mt-1 shrink-0" />
       <span className="min-w-0 break-all">{text}</span>
     </div>

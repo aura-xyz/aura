@@ -6,7 +6,7 @@
  * 纯函数，不碰 DOM，便于单测钉住边界。
  */
 export const SIDEBAR_DEFAULT = 256;
-export const SIDEBAR_MIN = 220;
+export const SIDEBAR_MIN = 240;
 export const SIDEBAR_MAX = 420;
 export const SIDEBAR_COLLAPSED = 56;
 export const SIDEBAR_AUTO_COLLAPSE = 1024;

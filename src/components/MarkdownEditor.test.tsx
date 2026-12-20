@@ -58,7 +58,7 @@ describe("MarkdownEditor", () => {
     );
     const box = screen.getByRole("textbox", { name: "消息输入框" });
     const placeholder = screen.getByText("输入消息…");
-    for (const token of ["py-0.5", "leading-6"]) {
+    for (const token of ["py-0.5", "leading-[1.65]"]) {
       expect(box.className).toContain(token);
       expect(placeholder.className).toContain(token);
     }

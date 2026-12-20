@@ -119,7 +119,7 @@ export default function TurnNavigator({ items, activeTurn, onNavigate }: Props) 
                     onClick={() => navigate(item.turn)}
                     onPointerEnter={() => setPreviewTurn(item.turn)}
                     onFocus={() => setPreviewTurn(item.turn)}
-                    className={`absolute left-0 flex w-full items-center gap-2 px-3 text-left text-[13px] transition-colors hover:bg-bubble ${
+                    className={`absolute left-0 flex w-full items-center gap-2 px-3 text-left text-sm transition-colors hover:bg-bubble ${
                       highlighted
                         ? "font-semibold text-primary"
                         : "text-secondary"

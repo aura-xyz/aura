@@ -238,7 +238,7 @@ export function FileBrowserPanel({ sessionId }: Props) {
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 形态切换 + 刷新 */}
       <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1">
-        <div className="flex items-center rounded-tag bg-surface-sunken p-0.5 text-[11px]">
+        <div className="flex items-center rounded-tag bg-surface-sunken p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setMode("tree")}
@@ -275,7 +275,7 @@ export function FileBrowserPanel({ sessionId }: Props) {
 
       {/* 路径模式：面包屑导航 */}
       {mode === "breadcrumb" && (
-        <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1 text-[11px] text-secondary">
+        <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1 text-xs text-secondary">
           {stack.length > 1 && (
             <button
               type="button"
@@ -309,7 +309,7 @@ export function FileBrowserPanel({ sessionId }: Props) {
 
       {preview ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 items-center gap-1.5 border-b border-line bg-surface-sunken/60 px-2 py-1.5 text-[11px]">
+          <div className="flex shrink-0 items-center gap-1.5 border-b border-line bg-surface-sunken/60 px-2 py-1.5 text-xs">
             <KindIcon kind={previewKind} size={12} />
             <span className="min-w-0 flex-1 truncate font-medium text-primary" title={preview.name}>
               {preview.name}
@@ -352,14 +352,14 @@ export function FileBrowserPanel({ sessionId }: Props) {
           </div>
 
           {previewNotice && (
-            <div className="shrink-0 border-b border-line bg-surface-sunken/60 px-3 py-1.5 text-[11px] text-secondary">
+            <div className="shrink-0 border-b border-line bg-surface-sunken/60 px-3 py-1.5 text-xs text-secondary">
               {previewNotice}
             </div>
           )}
 
           {previewKind === "image" && preview.absolute_path ? (
             imgFailed ? (
-              <div className="scrollbar-thin min-h-0 flex-1 overflow-auto p-3 text-[11px] text-danger">
+              <div className="scrollbar-thin min-h-0 flex-1 overflow-auto p-3 text-xs text-danger">
                 图片加载失败：可能不在已授权目录内，或后端资产协议未启用。
               </div>
             ) : (
@@ -379,12 +379,12 @@ export function FileBrowserPanel({ sessionId }: Props) {
               <Markdown content={preview.content} />
             </div>
           ) : wrap ? (
-            <pre className="scrollbar-thin min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[12px] leading-[1.65] text-primary">
+            <pre className="scrollbar-thin min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-sm leading-[1.65] text-primary">
               {preview.content}
             </pre>
           ) : (
             // 不换行时给行号：读代码时「第几行」是最常被引用的坐标
-            <div className="scrollbar-thin flex min-h-0 flex-1 overflow-auto font-mono text-[12px] leading-[1.65]">
+            <div className="scrollbar-thin flex min-h-0 flex-1 overflow-auto font-mono text-sm leading-[1.65]">
               <div
                 aria-hidden
                 className="shrink-0 select-none border-r border-line bg-surface-sunken/50 px-2 py-2 text-right tabular-nums text-secondary"
@@ -402,7 +402,7 @@ export function FileBrowserPanel({ sessionId }: Props) {
       ) : mode === "tree" ? (
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-1 pb-2">
           {treeLoading.has("/") ? (
-            <p className="px-2 py-2 text-[11px] text-secondary">加载中…</p>
+            <p className="px-2 py-2 text-xs text-secondary">加载中…</p>
           ) : treeChildren["/"] ? (
             sortEntries(treeChildren["/"]).map((entry) => (
               <TreeNode
@@ -418,7 +418,7 @@ export function FileBrowserPanel({ sessionId }: Props) {
               />
             ))
           ) : (
-            <p className="px-2 py-2 text-[11px] text-secondary">空目录</p>
+            <p className="px-2 py-2 text-xs text-secondary">空目录</p>
           )}
         </div>
       ) : (
@@ -432,7 +432,7 @@ export function FileBrowserPanel({ sessionId }: Props) {
               placeholder="筛选当前目录…"
               aria-label="筛选当前目录"
               spellCheck={false}
-              className="min-w-0 flex-1 bg-transparent text-[11px] text-primary outline-none placeholder:text-secondary"
+              className="min-w-0 flex-1 bg-transparent text-xs text-primary outline-none placeholder:text-secondary"
             />
             {query && (
               <button
@@ -446,12 +446,12 @@ export function FileBrowserPanel({ sessionId }: Props) {
             )}
           </div>
           <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-            {error && <p className="px-2 py-2 text-[11px] text-danger">{error}</p>}
+            {error && <p className="px-2 py-2 text-xs text-danger">{error}</p>}
             {dirNotice && (
-              <p className="px-2 py-1.5 text-[11px] text-secondary">{dirNotice}</p>
+              <p className="px-2 py-1.5 text-xs text-secondary">{dirNotice}</p>
             )}
             {!error && !loading && visible.length === 0 && (
-              <p className="px-2 py-2 text-[11px] text-secondary">
+              <p className="px-2 py-2 text-xs text-secondary">
                 {query ? `没有匹配「${query}」的条目` : "空目录"}
               </p>
             )}
@@ -461,7 +461,7 @@ export function FileBrowserPanel({ sessionId }: Props) {
                 type="button"
                 onClick={() => (entry.is_dir ? enterDir(entry) : void openFile(entry))}
                 title={entry.path}
-                className="flex w-full items-center gap-2 rounded-tag px-2 py-1.5 text-left text-[12px] text-primary transition-colors hover:bg-bubble"
+                className="flex w-full items-center gap-2 rounded-tag px-2 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
               >
                 {entry.is_dir ? (
                   <Folder size={13} className="shrink-0 text-brand" />
@@ -470,7 +470,7 @@ export function FileBrowserPanel({ sessionId }: Props) {
                 )}
                 <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                 {!entry.is_dir && (
-                  <span className="shrink-0 text-[10px] tabular-nums text-secondary">
+                  <span className="shrink-0 text-xs tabular-nums text-secondary">
                     {formatSize(entry.size)}
                   </span>
                 )}
@@ -517,7 +517,7 @@ function TreeNode({
         type="button"
         onClick={() => (entry.is_dir ? onToggle(entry) : void onOpen(entry))}
         title={entry.path}
-        className="flex w-full items-center gap-1.5 rounded-tag py-1 pr-2 text-left text-[12px] text-primary transition-colors hover:bg-bubble"
+        className="flex w-full items-center gap-1.5 rounded-tag py-1 pr-2 text-left text-sm text-primary transition-colors hover:bg-bubble"
         style={{ paddingLeft: indent }}
       >
         {entry.is_dir ? (
@@ -543,7 +543,7 @@ function TreeNode({
       {entry.is_dir && isOpen && (
         <div>
           {loadingNode ? (
-            <div className="py-1 text-[11px] text-secondary" style={{ paddingLeft: indent + 16 }}>
+            <div className="py-1 text-xs text-secondary" style={{ paddingLeft: indent + 16 }}>
               加载中…
             </div>
           ) : children && children.length > 0 ? (
@@ -561,7 +561,7 @@ function TreeNode({
               />
             ))
           ) : (
-            <div className="py-1 text-[11px] text-secondary" style={{ paddingLeft: indent + 16 }}>
+            <div className="py-1 text-xs text-secondary" style={{ paddingLeft: indent + 16 }}>
               空目录
             </div>
           )}

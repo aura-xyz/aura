@@ -50,7 +50,7 @@ export default function CopyButton({
       disabled={!text}
       aria-label={text0}
       data-state={state}
-      className={`inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-brand disabled:pointer-events-none disabled:opacity-40 ${
+      className={`inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-brand disabled:pointer-events-none disabled:opacity-40 ${
         done ? "text-success" : ""
       } ${className}`}
     >

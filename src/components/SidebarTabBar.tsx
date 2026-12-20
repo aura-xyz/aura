@@ -179,7 +179,7 @@ export function SidebarTabBar({
                 e.preventDefault();
                 if (closable && e.buttons === 0) onClose(tab.id);
               }}
-              className={`group flex shrink-0 items-center gap-1 rounded-t-md border-b-2 px-2 py-1 text-[11px] transition-colors ${
+              className={`group flex shrink-0 items-center gap-1 rounded-t-md border-b-2 px-2 py-1 text-xs transition-colors ${
                 active
                   ? "border-brand text-primary"
                   : "border-transparent text-secondary hover:text-primary"
@@ -233,7 +233,7 @@ export function SidebarTabBar({
               setMenuOpen(false);
               onNew(item.kind);
             }}
-            className="flex w-full items-center px-3 py-1.5 text-left text-[12px] text-primary transition-colors hover:bg-bubble"
+            className="flex w-full items-center px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
           >
             {item.label}
           </button>

@@ -110,7 +110,7 @@ function Tabs({
             }`}
           >
             {it.label}
-            {n !== null && <span className="ml-1 text-[11px] text-secondary">{n}</span>}
+            {n !== null && <span className="ml-1 text-xs text-secondary">{n}</span>}
           </button>
         );
       })}
@@ -161,12 +161,12 @@ function SkillCard({
         {/* 第一行：名称 + 版本 + 来源 */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate text-sm font-medium">{skill.name}</span>
-          <span className="font-mono text-[11px] text-secondary">v{skill.version}</span>
-          <span className="rounded-full border border-line px-1.5 text-[10px] leading-4 text-secondary">
+          <span className="font-mono text-xs text-secondary">v{skill.version}</span>
+          <span className="rounded-full border border-line px-1.5 text-xs leading-4 text-secondary">
             {SOURCE_LABEL[skill.source]}
           </span>
           {!skill.enabled && (
-            <span className="text-[11px] text-secondary">已禁用</span>
+            <span className="text-xs text-secondary">已禁用</span>
           )}
         </div>
         {/* 第二行：描述最多两行 */}
@@ -209,7 +209,7 @@ function SkillCard({
             ) : (
               <span
                 title={deleteBlockedReason(skill.source)}
-                className="cursor-help text-[11px] text-secondary/70"
+                className="cursor-help text-xs text-secondary/70"
               >
                 不可删除
               </span>
@@ -256,15 +256,15 @@ function MarketCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate text-sm font-medium">{label}</span>
             {item.version && (
-              <span className="font-mono text-[11px] text-secondary">v{item.version}</span>
+              <span className="font-mono text-xs text-secondary">v{item.version}</span>
             )}
-            <span className="rounded-full border border-line px-1.5 text-[10px] leading-4 text-secondary">
+            <span className="rounded-full border border-line px-1.5 text-xs leading-4 text-secondary">
               {item.registry || "官方"}
             </span>
             {/* 上游不提供哈希时必须标出来——用户有权知道自己装的东西没被验证过 */}
             {!item.integrity_verified && (
               <span
-                className="cursor-help rounded-full border border-line px-1.5 text-[10px] leading-4 text-secondary"
+                className="cursor-help rounded-full border border-line px-1.5 text-xs leading-4 text-secondary"
                 title="该来源不提供包的完整性校验，安装前会做完整静态审查"
               >
                 无完整性校验
@@ -282,16 +282,16 @@ function MarketCard({
           {chips.shown.map((tag) => (
             <span
               key={tag}
-              className="max-w-[8rem] truncate rounded-full border border-line px-1.5 text-[10px] leading-4 text-secondary"
+              className="max-w-[8rem] truncate rounded-full border border-line px-1.5 text-xs leading-4 text-secondary"
             >
               {tag}
             </span>
           ))}
           {chips.rest > 0 && (
-            <span className="text-[10px] text-secondary">+{chips.rest}</span>
+            <span className="text-xs text-secondary">+{chips.rest}</span>
           )}
           {item.author && (
-            <span className="truncate text-[10px] text-secondary">{item.author}</span>
+            <span className="truncate text-xs text-secondary">{item.author}</span>
           )}
         </div>
 
@@ -300,13 +300,13 @@ function MarketCard({
             type="button"
             onClick={onOpen}
             disabled={busy}
-            className="flex shrink-0 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40 dark:text-surface"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40 dark:text-surface"
           >
             <Download size={11} />
             {inspecting === item.id ? "检查中…" : `更新到 v${item.version}`}
           </button>
         ) : item.installed ? (
-          <span className="flex shrink-0 items-center gap-1 text-[11px] text-secondary">
+          <span className="flex shrink-0 items-center gap-1 text-xs text-secondary">
             <Check size={12} className="text-success" />
             已安装
           </span>
@@ -315,7 +315,7 @@ function MarketCard({
             type="button"
             onClick={onOpen}
             disabled={busy}
-            className="flex shrink-0 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40 dark:text-surface"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40 dark:text-surface"
           >
             <Download size={11} />
             {inspecting === item.id ? "检查中…" : "安装"}
@@ -623,7 +623,7 @@ export default function SkillsPage({ onClose }: Props) {
         </p>
 
         {/* 概览条：三个数字一眼看清手里的家底，数据都是现成的 */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
           {[
             ["内置", groups ? groups.builtin.length : null],
             ["已安装", groups ? groups.installed.length : null],
@@ -668,7 +668,7 @@ export default function SkillsPage({ onClose }: Props) {
                 : "搜索名称或说明"
             }
             aria-label="搜索技能"
-            className="w-full rounded-card border border-line bg-surface py-2 pl-8 pr-3 text-sm outline-none transition-colors focus:border-brand"
+            className="w-full rounded-card border border-line bg-surface py-2 pl-8 pr-3 text-sm outline-none transition-colors focus:border-primary-500/45"
           />
         </div>
 
@@ -738,11 +738,11 @@ export default function SkillsPage({ onClose }: Props) {
           <div className="mt-4 flex flex-col gap-2">
             <div className="rounded-card border border-line px-3 py-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-secondary">来源</span>
+                <span className="text-xs text-secondary">来源</span>
                 {sources.map((s) => (
                   <span
                     key={s.url}
-                    className="flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px]"
+                    className="flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs"
                     title={s.url}
                   >
                     {s.name}
@@ -768,12 +768,12 @@ export default function SkillsPage({ onClose }: Props) {
                       placeholder="github.com/owner/repo"
                       aria-label="仓库地址"
                       autoFocus
-                      className="w-52 rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] outline-none transition-colors focus:border-brand"
+                      className="w-52 rounded-md border border-line bg-surface px-2 py-0.5 text-xs outline-none transition-colors focus:border-primary-500/45"
                     />
                     <button
                       type="submit"
                       disabled={sourceBusy || !sourceUrl.trim()}
-                      className="rounded-md border border-line px-2 py-0.5 text-[11px] transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
+                      className="rounded-md border border-line px-2 py-0.5 text-xs transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
                     >
                       添加
                     </button>
@@ -784,7 +784,7 @@ export default function SkillsPage({ onClose }: Props) {
                         setSourceUrl("");
                         setSourceError(null);
                       }}
-                      className="text-[11px] text-secondary hover:text-primary"
+                      className="text-xs text-secondary hover:text-primary"
                     >
                       取消
                     </button>
@@ -793,7 +793,7 @@ export default function SkillsPage({ onClose }: Props) {
                   <button
                     type="button"
                     onClick={() => setAddingSource(true)}
-                    className="flex items-center gap-0.5 text-[11px] text-brand hover:underline"
+                    className="flex items-center gap-0.5 text-xs text-brand hover:underline"
                   >
                     <Plus size={11} />
                     添加源
@@ -801,7 +801,7 @@ export default function SkillsPage({ onClose }: Props) {
                 )}
               </div>
               {sourceError && (
-                <p className="mt-1.5 break-words text-[11px] text-danger">{sourceError}</p>
+                <p className="mt-1.5 break-words text-xs text-danger">{sourceError}</p>
               )}
             </div>
 
@@ -845,7 +845,7 @@ export default function SkillsPage({ onClose }: Props) {
 
             {/* 有条目、但某个源失败：不打断浏览，只在下面提一句 */}
             {market.kind === "ready" && !marketDown && marketErrors.length > 0 && (
-              <p className="px-1 text-[11px] text-secondary">
+              <p className="px-1 text-xs text-secondary">
                 部分来源未拉取到：{marketErrors.join("；")}
               </p>
             )}
@@ -857,7 +857,7 @@ export default function SkillsPage({ onClose }: Props) {
                   type="button"
                   onClick={() => switchProvider("")}
                   aria-pressed={providerFilter === ""}
-                  className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                  className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
                     providerFilter === ""
                       ? "border-brand text-brand"
                       : "border-line text-secondary hover:border-brand"
@@ -871,7 +871,7 @@ export default function SkillsPage({ onClose }: Props) {
                     type="button"
                     onClick={() => switchProvider(p.id)}
                     aria-pressed={providerFilter === p.id}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                    className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
                       providerFilter === p.id
                         ? "border-brand text-brand"
                         : "border-line text-secondary hover:border-brand"
@@ -879,7 +879,7 @@ export default function SkillsPage({ onClose }: Props) {
                   >
                     {p.label}
                     {p.kind === "第三方" && (
-                      <span className="ml-1 text-[10px] opacity-70">第三方</span>
+                      <span className="ml-1 text-xs opacity-70">第三方</span>
                     )}
                   </button>
                 ))}

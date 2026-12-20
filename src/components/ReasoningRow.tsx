@@ -41,8 +41,8 @@ export const ReasoningRow = memo(function ReasoningRow({ text, running }: Props)
         <span className="shrink-0">
           {expanded ? <ChevronDown size={13} className="text-secondary" /> : <ChevronRight size={13} className="text-secondary" />}
         </span>
-        <span className="font-medium text-[12px]">思考过程</span>
-        <span className="ml-auto text-[11px] text-secondary">
+        <span className="font-medium text-sm">思考过程</span>
+        <span className="ml-auto text-xs text-secondary">
           {running ? "生成中…" : `已就绪`}
         </span>
       </button>

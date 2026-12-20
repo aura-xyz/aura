@@ -43,7 +43,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
       }}
     >
       <div data-tauri-drag-region className="flex items-baseline gap-2">
-        <span className="text-[13px] font-semibold tracking-[-0.02em]">
+        <span className="text-sm font-semibold tracking-[-0.02em]">
           Aura
         </span>
         <span
@@ -67,11 +67,11 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
           type="button"
           onClick={onSearch}
           title="搜索会话 · Ctrl + K"
-          className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-secondary transition-colors hover:border-brand hover:text-primary md:flex"
+          className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-primary md:flex"
         >
           <Search size={12} aria-hidden />
           <span>搜索会话、技能与命令</span>
-          <kbd className="rounded border border-line px-1 text-[10px] leading-[14px]">
+          <kbd className="rounded border border-line px-1 text-xs leading-[14px]">
             Ctrl K
           </kbd>
         </button>

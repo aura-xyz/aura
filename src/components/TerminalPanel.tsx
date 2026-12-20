@@ -209,13 +209,13 @@ export function TerminalPanel({ sessionId, terminalId, shellPath, active }: Prop
     <div className="relative flex min-h-0 flex-1 flex-col bg-surface">
       <div ref={hostRef} className="min-h-0 flex-1 px-2 py-1.5" />
       {busy && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface/80 text-[11px] text-secondary">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface/80 text-xs text-secondary">
           正在启动终端…
         </div>
       )}
       {dead && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface/90 px-4 text-center">
-          <p className="text-[11px] text-secondary">
+          <p className="text-xs text-secondary">
             {status === "failed"
               ? (error ?? "终端启动失败")
               : "终端进程已退出"}
@@ -229,7 +229,7 @@ export function TerminalPanel({ sessionId, terminalId, shellPath, active }: Prop
                 setAttempt((v) => v + 1),
               );
             }}
-            className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-[11px] text-primary transition-colors hover:bg-bubble"
+            className="flex items-center gap-1 rounded-tag border border-line px-2 py-1 text-xs text-primary transition-colors hover:bg-bubble"
           >
             <RotateCcw size={11} aria-hidden />
             重新启动

@@ -11,14 +11,25 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { mono = false, className = "", type = "text", ...rest },
+  {
+    mono = false,
+    className = "",
+    type = "text",
+    spellCheck = false,
+    autoCorrect = "off",
+    autoComplete = "off",
+    ...rest
+  },
   ref,
 ) {
   return (
     <input
       ref={ref}
       type={type}
-      className={`h-8 w-full rounded-md border border-default bg-elevated px-2.5 text-sm text-primary outline-none transition-colors duration-150 placeholder:text-tertiary focus:border-primary-500 focus:ring-2 focus:ring-primary-500/25 disabled:cursor-not-allowed disabled:opacity-50 ${
+      spellCheck={spellCheck}
+      autoCorrect={autoCorrect}
+      autoComplete={autoComplete}
+      className={`h-8 w-full rounded-md border border-default bg-elevated px-2.5 text-sm text-primary outline-none transition-colors duration-150 placeholder:text-tertiary focus:border-primary-500/45 focus:ring-2 focus:ring-primary-500/[0.08] disabled:cursor-not-allowed disabled:opacity-50 ${
         mono ? "font-mono" : ""
       } ${className}`}
       {...rest}

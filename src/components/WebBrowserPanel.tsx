@@ -128,7 +128,7 @@ export function WebBrowserPanel() {
             placeholder="输入网址或搜索…"
             aria-label="网址"
             spellCheck={false}
-            className="min-w-0 flex-1 rounded-tag border border-line bg-surface px-2 py-1 text-[11px] outline-none transition-colors placeholder:text-secondary focus:border-brand"
+            className="min-w-0 flex-1 rounded-tag border border-line bg-surface px-2 py-1 text-xs outline-none transition-colors placeholder:text-secondary focus:border-primary-500/45"
           />
         </form>
         <button
@@ -166,10 +166,10 @@ export function WebBrowserPanel() {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
           <Globe size={28} className="text-secondary" />
-          <p className="text-[12px] text-secondary">
+          <p className="text-sm text-secondary">
             输入网址开始浏览，或直接输入关键词搜索。
           </p>
-          <p className="text-[11px] leading-relaxed text-secondary">
+          <p className="text-xs leading-relaxed text-secondary">
             部分站点禁止被嵌入，会显示空白——可用右上角在系统浏览器打开。
           </p>
         </div>
@@ -211,14 +211,14 @@ function BlockedGuide({
       className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface px-6 text-center"
     >
       <ShieldOff size={26} className="text-secondary" aria-hidden />
-      <p className="text-[13px] font-medium">该站点拒绝嵌入</p>
-      <p className="max-w-[260px] text-[11px] leading-relaxed text-secondary">
+      <p className="text-sm font-medium">该站点拒绝嵌入</p>
+      <p className="max-w-[260px] text-xs leading-relaxed text-secondary">
         多数站点用 X-Frame-Options 或 CSP 禁止在第三方窗口打开，内置浏览器无法绕过。
       </p>
       <button
         type="button"
         onClick={() => onOpen(url)}
-        className="mt-1 flex items-center gap-1.5 rounded-tag bg-brand px-2.5 py-1.5 text-[11px] font-medium text-white transition-opacity hover:opacity-90 dark:text-surface"
+        className="mt-1 flex items-center gap-1.5 rounded-tag bg-brand px-2.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 dark:text-surface"
       >
         <ExternalLink size={12} aria-hidden />
         在系统浏览器打开
