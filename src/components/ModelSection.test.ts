@@ -37,8 +37,8 @@ describe("模型服务设置页规范（v0.9.0 §2.2）", () => {
     expect(src).not.toContain("bg-brand");
   });
 
-  it("密钥存储后端说明不再悬空在标签右上角", () => {
-    expect(src).toContain("存储于");
+  it("密钥存储后端说明位于 API Key 输入框下方", () => {
+    expect(src).toContain("本地加密存储");
     expect(src).toContain("font-mono");
   });
 });
