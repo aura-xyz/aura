@@ -13,6 +13,7 @@ import {
   openTab,
   sanitizeTabsState,
   type SidebarTab,
+  type SidebarTabKind,
   type SidebarTabsState,
 } from "./sidebarTabs";
 import { RIGHTBAR_DEFAULT, RIGHTBAR_MIN, RIGHTBAR_MAX, clampWidth } from "./columns";
@@ -47,15 +48,33 @@ export function defaultWorkbenchState(): WorkbenchState {
   };
 }
 
-function sanitizeModeState(raw: unknown): WorkbenchModeState {
+/** Work 模式隐藏的 Code 专属面板（v0.9.0 第一阶段）。 */
+const WORK_HIDDEN_KINDS: ReadonlySet<SidebarTabKind> = new Set([
+  "terminal",
+  "files",
+]);
+
+function sanitizeModeState(raw: unknown, mode: AppMode = "code"): WorkbenchModeState {
   const base = emptyModeState();
   if (typeof raw !== "object" || raw === null) return base;
   const obj = raw as Record<string, unknown>;
-  const tabs = sanitizeTabsState(obj) ?? {
+  let tabs = sanitizeTabsState(obj) ?? {
     tabs: base.tabs,
     activeId: base.activeId,
     seq: base.seq,
   };
+  if (mode === "work") {
+    // 旧存档可能存过文件树（终端已在 sanitizeTabsState 丢弃）：Work 下丢弃并修正激活项
+    const kept = tabs.tabs.filter((t) => !WORK_HIDDEN_KINDS.has(t.kind));
+    if (kept.length === 0) {
+      tabs = { ...base, seq: Math.max(tabs.seq, base.seq) };
+    } else if (kept.length !== tabs.tabs.length) {
+      const activeId = kept.some((t) => t.id === tabs.activeId)
+        ? tabs.activeId
+        : kept[0].id;
+      tabs = { ...tabs, tabs: kept, activeId };
+    }
+  }
   const width =
     typeof obj.width === "number" && Number.isFinite(obj.width)
       ? clampWidth(obj.width, RIGHTBAR_MIN, RIGHTBAR_MAX)
@@ -76,8 +95,8 @@ export function sanitizeWorkbenchState(raw: unknown): WorkbenchState {
   return {
     version: 2,
     modes: {
-      code: sanitizeModeState(m.code),
-      work: sanitizeModeState(m.work),
+      code: sanitizeModeState(m.code, "code"),
+      work: sanitizeModeState(m.work, "work"),
     },
   };
 }

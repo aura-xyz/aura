@@ -46,6 +46,7 @@ import {
   textMenuItems,
 } from "./lib/contextMenuItems";
 import { copyText, pasteTextInto } from "./lib/clipboard";
+import { isDocPath } from "./lib/docAttachments";
 import { downloadSessionZip } from "./lib/exportSession";
 import { bindApprovalEvents } from "./lib/approvals";
 import { notify } from "./lib/notices";
@@ -151,7 +152,12 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     cancelEdit,
     editingUserIndex,
     editPrefill,
+    inputInsert,
     insertIntoInput,
+    docAttachments,
+    addDocAttachments,
+    removeDocAttachment,
+    clearDocAttachments,
     stop,
     activeSession,
     activeId,
@@ -323,6 +329,8 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const terminalSeq = useRef(0);
   const openSidebarTab = useCallback(
     (kind: SidebarTabKind, params?: Record<string, string>) => {
+      // Aura Work：隐藏终端与代码文件树面板（入口与状态清洗同时兜底）
+      if (appMode === "work" && (kind === "terminal" || kind === "files")) return;
       setWorkbench((prev) => {
         const cur = prev.modes[appMode];
         const state: SidebarTabsState = {
@@ -422,6 +430,11 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     saveWorkbenchState(workbench);
   }, [workbench]);
 
+  // 切换会话时清空 Work 文档附件草稿，避免附件串到别的对话
+  useEffect(() => {
+    clearDocAttachments();
+  }, [activeId, clearDocAttachments]);
+
   const activateSidebarTab = useCallback(
     (tabId: string) => {
       setWorkbench((prev) => {
@@ -497,8 +510,21 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
    * - reject → 不附加（系统目录、密钥目录）
    */
   const onDropPaths = useCallback(
-    async (paths: string[]) => {
-      if (paths.length === 0) return;
+    async (rawPaths: string[]) => {
+      if (rawPaths.length === 0) return;
+      let paths = rawPaths;
+      // Aura Work：拖入的办公文档直接解析成附件（不要求路径在工作区/白名单内）
+      if (appMode === "work") {
+        const docs = rawPaths.filter((p) => isDocPath(p));
+        if (docs.length > 0) {
+          addDocAttachments(docs);
+          setDropNotice(
+            `已添加 ${docs.length} 个文档附件，解析完成后发送即可`,
+          );
+        }
+        paths = rawPaths.filter((p) => !isDocPath(p));
+        if (paths.length === 0) return;
+      }
 
       // 逐个判定。**自身与父目录都判，取更严的那档**：
       // 拖入的可能是文件也可能是目录，字符串上看不出来，
@@ -524,7 +550,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
       }
       setDropNotice(decision.notice);
     },
-    [insertIntoInput],
+    [insertIntoInput, appMode, addDocAttachments],
   );
 
   useDropZone({
@@ -614,7 +640,8 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           break;
         // 模式循环：Tab 已还给焦点移动（WCAG 无键盘陷阱），改用组合键。
         case "cycleMode":
-          changeMode(nextMode(modeRef.current));
+          // Aura Work 固定受限 Build 形态，无底部模式分段，不做切换
+          if (appMode === "code") changeMode(nextMode(modeRef.current));
           break;
         case "openSessionSearch":
           setSearchOpen(true);
@@ -636,6 +663,10 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
         // 三个面板入口：Ctrl+P 在 WebView 里默认是「打印」，Ctrl+T 默认是
         // 「恢复刚关闭的标签页」，都必须先 preventDefault 再打开。
         case "openFiles":
+          if (appMode === "work") {
+            notify("error", "Aura Work 不提供工作区文件树，请切换到 Aura Code");
+            break;
+          }
           openRightbar();
           openSidebarTab("files");
           break;
@@ -644,6 +675,10 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           openSidebarTab("web");
           break;
         case "openTerminal":
+          if (appMode === "work") {
+            notify("error", "Aura Work 不提供终端，请切换到 Aura Code");
+            break;
+          }
           openRightbar();
           openSidebarTab("terminal");
           break;
@@ -654,6 +689,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   }, [
     newSession,
     changeMode,
+    appMode,
     openRightbar,
     closeRightbar,
     rightbarShown,
@@ -882,11 +918,13 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   const paletteItems = useMemo<CommandItem[]>(() => {
     if (!paletteOpen) return [];
+    const work = appMode === "work";
     return [
       ...actionCommandItems({ mode, theme: theme.theme, appMode }),
       ...sessionPaletteItems(sessions, paletteQuery),
-      ...skillPaletteItems(paletteSkills, paletteQuery),
-      ...filePaletteItems(paletteFiles),
+      // Work 不加载技能/代码文件树：命令面板不出现对应候选（v0.9.0）
+      ...(work ? [] : skillPaletteItems(paletteSkills, paletteQuery)),
+      ...(work ? [] : filePaletteItems(paletteFiles)),
     ];
     // 只用到 theme.theme，其余主题字段变化不该重建列表
   }, [paletteOpen, mode, appMode, theme.theme, sessions, paletteQuery, paletteSkills, paletteFiles]);
@@ -966,6 +1004,9 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           "usage",
         ].includes(action)
       ) {
+        if (appMode === "work" && (action === "files" || action === "terminal")) {
+          return;
+        }
         openRightbar();
         openSidebarTab(action as SidebarTabKind);
       }
@@ -999,6 +1040,13 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     editing: editingUserIndex !== null,
     onCancelEdit: cancelEdit,
     onSubmit: submitMessage,
+    // v0.9.0：应用模式（Work 隐藏模式分段与终端入口）与外部插入/文档附件接线
+    appMode,
+    inputInsert,
+    docAttachments,
+    onAddDocuments: addDocAttachments,
+    onRemoveDocument: removeDocAttachment,
+    onClearDocuments: clearDocAttachments,
   };
 
   /** 没有消息（或没有会话）→ 走开始界面 */
@@ -1128,6 +1176,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <>
               {dropBanner}
               <StartScreen
+                appMode={appMode}
                 onPick={(prompt) => insertIntoInput(prompt)}
                 recentSession={
                   recentSession

@@ -52,7 +52,6 @@ const NEWABLE_BY_MODE: Record<
     { kind: "research", label: "网页研究" },
     { kind: "todo", label: "任务清单" },
     { kind: "web", label: "浏览器" },
-    { kind: "files", label: "工作区文件" },
   ],
 };
 

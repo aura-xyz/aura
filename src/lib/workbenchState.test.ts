@@ -97,4 +97,33 @@ describe("右侧工作台按模式持久化", () => {
     );
     expect(emptyModeState().width).toBe(340);
   });
+
+  it("Work 存档清洗丢弃文件树与终端标签并回退激活项", () => {
+    const files = openTab(emptyTabsState(), "files", "workspace", "文件");
+    const withFiles = openTab(files, "docs", "docs", "文档 / 产物");
+    const s = sanitizeWorkbenchState({
+      version: 2,
+      modes: {
+        code: { tabs: withFiles.tabs, activeId: withFiles.activeId, seq: withFiles.seq, width: 340, treeExpanded: [] },
+        work: { tabs: withFiles.tabs, activeId: withFiles.activeId, seq: withFiles.seq, width: 340, treeExpanded: [] },
+      },
+    });
+    expect(s.modes.work.tabs.map((t) => t.kind)).toEqual(["docs"]);
+    expect(s.modes.work.activeId).toBe(withFiles.tabs.find((t) => t.kind === "docs")!.id);
+    // Code 不受影响
+    expect(s.modes.code.tabs.map((t) => t.kind)).toEqual(["files", "docs"]);
+  });
+
+  it("Work 存档只剩被隐藏标签时回落到开始页", () => {
+    const files = openTab(emptyTabsState(), "files", "workspace", "文件");
+    const s = sanitizeWorkbenchState({
+      version: 2,
+      modes: {
+        code: { tabs: files.tabs, activeId: files.activeId, seq: files.seq, width: 340, treeExpanded: [] },
+        work: { tabs: files.tabs, activeId: files.activeId, seq: files.seq, width: 340, treeExpanded: [] },
+      },
+    });
+    expect(s.modes.work.tabs.map((t) => t.kind)).toEqual(["start"]);
+    expect(s.modes.work.activeId).toBe(s.modes.work.tabs[0]!.id);
+  });
 });

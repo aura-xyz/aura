@@ -322,7 +322,7 @@ export function SidebarStartPage({
             <GuideCard
               icon={FilePlus2}
               title="新建文档"
-              description="描述文档主题，由 Aura 生成 docx / pdf / md"
+              description="描述文档主题，由 Aura 生成 Markdown 文稿"
               onPick={() =>
                 onInsertInput?.("请帮我创建一份文档，主题：")
               }
@@ -366,20 +366,6 @@ export function SidebarStartPage({
                   className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
                 >
                   浏览器
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenFiles}
-                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
-                >
-                  工作区文件
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenTerminal()}
-                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
-                >
-                  终端
                 </button>
                 <button
                   type="button"

@@ -152,4 +152,34 @@ describe("全局面板的分组与动作", () => {
       items.find((i) => i.id === "action:theme:dark")?.detail,
     ).toBe("当前");
   });
+
+  it("Work 模式过滤模式分段与终端/文件树入口，保留文档与研究等动作", () => {
+    const ids = actionCommandItems({
+      mode: "chat",
+      theme: "light",
+      appMode: "work",
+    }).map((i) => i.id);
+    expect(ids.some((id) => id.startsWith("action:mode:"))).toBe(false);
+    expect(ids).not.toContain("action:workbench:terminal");
+    expect(ids).not.toContain("action:workbench:files");
+    for (const kept of [
+      "action:new",
+      "action:workbench:docs",
+      "action:workbench:research",
+      "action:workbench:todo",
+      "action:workbench:web",
+      "action:workbench:attach",
+    ]) {
+      expect(ids).toContain(kept);
+    }
+    // Code 保持全量
+    const code = actionCommandItems({
+      mode: "chat",
+      theme: "light",
+      appMode: "code",
+    }).map((i) => i.id);
+    expect(code).toContain("action:mode:build");
+    expect(code).toContain("action:workbench:terminal");
+    expect(code).toContain("action:workbench:files");
+  });
 });

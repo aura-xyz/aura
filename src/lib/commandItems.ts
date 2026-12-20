@@ -134,7 +134,7 @@ export function actionCommandItems(ctx: {
     group: "action" as const,
   }));
 
-  return [
+  const items: CommandItem[] = [
     {
       id: "action:new",
       label: "新建对话",
@@ -252,6 +252,17 @@ export function actionCommandItems(ctx: {
       group: "action",
     },
   ];
+  // Aura Work（v0.9.0）：隐藏模式三段与终端/代码文件树入口，保留对话/文档/研究/任务/网页/用量/附加。
+  if (ctx.appMode === "work") {
+    return items.filter(
+      (it) =>
+        !it.id.startsWith("action:mode:") &&
+        it.id !== "action:mcp" &&
+        it.id !== "action:workbench:terminal" &&
+        it.id !== "action:workbench:files",
+    );
+  }
+  return items;
 }
 
 const ROOT_ICONS: Record<CommandId, LucideIcon> = {

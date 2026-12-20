@@ -97,4 +97,16 @@ describe("侧栏开始页", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "任务清单" }));
     expect(props.onOpenMore).toHaveBeenCalledWith("todo");
   });
+
+  it("Work 模式提供办公入口，更多工具里不出现终端与工作区文件", async () => {
+    await mount({ appMode: "work" });
+    for (const label of ["新建文档", "文档 / 产物", "网页研究", "任务清单", "技能与模板"]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "更多工具" }));
+    expect(screen.getByRole("button", { name: "浏览器" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "用量统计" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "终端" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "工作区文件" })).toBeNull();
+  });
 });
