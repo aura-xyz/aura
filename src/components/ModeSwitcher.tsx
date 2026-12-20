@@ -97,11 +97,11 @@ export default function ModeSwitcher({ className = "" }: { className?: string })
         aria-haspopup="menu"
         aria-expanded={open}
         title={`当前模式：${APP_MODE_LABEL[mode]}`}
-        className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-sm font-medium text-secondary transition-colors duration-150 hover:bg-subtle hover:text-primary"
+        className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md px-1 text-base font-semibold leading-5 tracking-[-0.02em] text-primary transition-colors duration-150 hover:bg-subtle"
       >
-        <span>{APP_MODE_SUFFIX[mode]}</span>
+        <span className="leading-5">{APP_MODE_SUFFIX[mode]}</span>
         <ChevronDown
-          size={12}
+          size={13}
           className={`shrink-0 text-tertiary transition-transform duration-150 ${open ? "rotate-180" : ""}`}
           aria-hidden
         />

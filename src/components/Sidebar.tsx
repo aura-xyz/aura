@@ -175,13 +175,13 @@ function toggleExpand(w: string) {
           <img src="/logo.png" alt="Aura" draggable={false} className="h-5 w-5" />
         </button>
         <span
-          className={`${label} text-base font-semibold tracking-[-0.02em] ${
+          className={`${label} text-base font-semibold leading-5 tracking-[-0.02em] ${
             collapsed ? labelOff : labelOn
           }`}
         >
           Aura
         </span>
-        {!collapsed && <ModeSwitcher className="-ml-0.5" />}
+        {!collapsed && <ModeSwitcher className="-ml-2" />}
         {!collapsed && (
           <button
             type="button"
