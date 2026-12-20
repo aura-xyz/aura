@@ -47,8 +47,9 @@ export function sendMessage(
   message: string,
   mode: string,
   images?: ImageRef[],
+  appMode?: string,
 ): Promise<void> {
-  return invoke("send_message", { sessionId, message, mode, images });
+  return invoke("send_message", { sessionId, message, mode, images, appMode });
 }
 
 /**
@@ -1022,4 +1023,26 @@ export function recordWorkbenchAction(
   detail?: string,
 ): Promise<void> {
   return invoke("record_workbench_action", { sessionId, title, detail });
+}
+
+// ── 本地文档解析（v0.9.0 Aura Work 第一阶段）──────────────────
+
+export interface DocMeta {
+  truncated: boolean;
+  original_chars: number;
+  sheets?: string[];
+}
+
+export interface ParsedDocument {
+  kind: string;
+  name: string;
+  size: number;
+  text: string;
+  tables?: string;
+  meta: DocMeta;
+}
+
+/** 解析本地办公文档（txt/md/docx/xlsx/pdf），只读。 */
+export function parseDocument(path: string): Promise<ParsedDocument> {
+  return invoke("parse_document", { path });
 }

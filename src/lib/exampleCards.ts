@@ -42,6 +42,51 @@ function promptFor(name: string): string {
 }
 
 /**
+ * Aura Work 空状态的办公技能卡（v0.9.0 第一阶段）。
+ *
+ * 与 Code 的「内置技能」不同：Work 固定为办公语义，不依赖技能安装状态，
+ * 点击后把引导语填进输入框，用户补充细节即可发送。
+ */
+export const WORK_EXAMPLE_CARDS: ExampleCard[] = [
+  {
+    name: "文档总结",
+    title: "文档总结",
+    subtitle: "总结附上的文档，提炼核心要点与待办",
+    prompt: "请总结我附上的文档，提炼核心要点与待办事项",
+  },
+  {
+    name: "表格提取",
+    title: "表格提取",
+    subtitle: "从表格中提取关键数据并整理成 Markdown 表格",
+    prompt: "请从附上的表格中提取关键数据，整理成 Markdown 表格",
+  },
+  {
+    name: "邮件润色",
+    title: "邮件润色",
+    subtitle: "润色邮件表达，使语气更专业、简洁",
+    prompt: "帮我润色下面这封邮件，使表达更专业、简洁：",
+  },
+  {
+    name: "会议纪要",
+    title: "会议纪要",
+    subtitle: "把会议记录整理成结构化纪要与行动项",
+    prompt: "请把下面这段会议记录整理成结构化会议纪要，列出决议与行动项：",
+  },
+  {
+    name: "网页整理",
+    title: "网页整理",
+    subtitle: "把摘录的网页内容整理成要点与结论",
+    prompt: "请把我摘录的网页内容整理成结构化要点与结论",
+  },
+  {
+    name: "模板生成",
+    title: "模板生成",
+    subtitle: "生成可复用的 Markdown 办公模板",
+    prompt: "请帮我生成一份可复用的 Markdown 模板，主题：",
+  },
+];
+
+/**
  * 从技能列表生成示例卡片。
  *
  * 只取**内置**技能：内置技能是随包发布的，出厂即有、必定可用。

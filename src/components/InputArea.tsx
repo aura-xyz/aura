@@ -9,13 +9,24 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { ArrowUp, FolderOpen, Pencil, Plus, Square, X } from "lucide-react";
+import { ArrowUp, FileText, FolderOpen, LoaderCircle, Pencil, Plus, Square, X } from "lucide-react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { LexicalEditor } from "lexical";
 import type { ImageRef, ModelInfo, SkillView } from "../lib/api";
+import type { AppMode } from "../lib/appMode";
 import type { Mode } from "../lib/mode";
 import { assetUrl } from "../lib/assetUrl";
 import { fileKindOf } from "../lib/fileIcon";
 import { loadInputDraft, saveInputDraft } from "../lib/draft";
+import {
+  DOC_PICKER_EXTENSIONS,
+  docKindLabel,
+  formatDocSize,
+  formatDocumentContext,
+  hasReadyDoc,
+  isDocPath,
+  type DocAttachment,
+} from "../lib/docAttachments";
 import { fileItems, findTrigger, type MentionItem, type MentionTrigger } from "../lib/mentions";
 import {
   getSessionGoal,
@@ -128,6 +139,16 @@ interface Props {
    * 生产环境不传、由设置页的开关决定。
    */
   markdownLive?: boolean;
+  /** 应用模式（v0.9.0）：Work 隐藏模式分段、`+` 改为添加文档。默认 Code 保持旧行为。 */
+  appMode?: AppMode;
+  /** Work 文档附件草稿（由 store 管理解析状态） */
+  docAttachments?: DocAttachment[];
+  /** 选择了本地文档（文件选择器/拖入）后交给 store 解析 */
+  onAddDocuments?: (paths: string[]) => void;
+  /** 移除一个文档附件 */
+  onRemoveDocument?: (id: string) => void;
+  /** 发送后清空文档附件 */
+  onClearDocuments?: () => void;
 }
 
 type CommandView = CommandId | "root";
@@ -207,7 +228,13 @@ export default function InputArea({
   variant = "bottom",
   markdownLive: markdownLiveProp,
   showStatus = true,
+  appMode = "code",
+  docAttachments = [],
+  onAddDocuments,
+  onRemoveDocument,
+  onClearDocuments,
 }: Props) {
+  const isWork = appMode === "work";
   const [value, setValueState] = useState(() => loadInputDraft(sessionId));
   const valueRef = useRef(value);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -369,11 +396,16 @@ export default function InputArea({
   const activeItems = useMemo<CommandItem[]>(() => {
     if (!cmd) return [];
     switch (cmd.view) {
-      case "root":
-        return [
+      case "root": {
+        const items = [
           ...rootCommandItems(cmd.query),
           ...mcpPromptCommandItems(mcpPrompts, cmd.query),
         ];
+        // Work 只保留办公通用命令：模式切换/技能加载在 Work 不可用
+        return isWork
+          ? items.filter((it) => it.id !== "mode" && it.id !== "skill")
+          : items;
+      }
       case "skill": {
         const items = skillCommandItems(skills, cmd.query);
         // 与全局面板同一套「最近使用」排序，位置不算搜索时由它决定
@@ -390,7 +422,7 @@ export default function InputArea({
       case "goal":
         return [];
     }
-  }, [cmd, skills, models, selectedModel, mode, mcpPrompts]);
+  }, [cmd, skills, models, selectedModel, mode, mcpPrompts, isWork]);
 
   function closeMentions() {
     setTrigger(null);
@@ -440,7 +472,10 @@ export default function InputArea({
     const dismissed = dismissedRef.current === line;
     if (slash && !dismissed) {
       const res = resolveSlashQuery(slash.query);
-      if (res.command || res.matches.length > 0) {
+      // Work 无模式分段且不加载技能：`/mode`、`/skill` 不弹二级面板
+      const blocked =
+        isWork && (res.command === "mode" || res.command === "skill");
+      if (!blocked && (res.command || res.matches.length > 0)) {
         setCmd({
           view: res.command ?? "root",
           source: "slash",
@@ -530,22 +565,47 @@ export default function InputArea({
   function submit() {
     const text = valueRef.current.trim();
     if (busy) return;
+    const docs = docAttachments;
+    const parsingDoc = docs.some((d) => d.status === "parsing");
+    if (parsingDoc) return;
+    const hasDocs = hasReadyDoc(docs);
     // 没内容也没附件就发不出去；没定工作区同样不行。
-    if (!text && attachments.length === 0) return;
+    if (!text && !hasDocs && attachments.length === 0) return;
     if (!workspace) return;
+    // 文档附件把解析出的正文/表格拼进消息正文（Work 办公闭环）
+    const finalText = docs.length > 0 ? formatDocumentContext(docs, text) : text;
     const imgs: ImageRef[] = attachments.map(({ id: _id, ...rest }) => rest);
     // 无附件时保持单参数调用（历史行为，测试与既有调用方都按这个签名断言）。
     if (onSubmit) {
-      if (imgs.length) onSubmit(text, imgs);
-      else onSubmit(text);
+      if (imgs.length) onSubmit(finalText, imgs);
+      else onSubmit(finalText);
     } else if (imgs.length) {
-      onSend(text, imgs);
+      onSend(finalText, imgs);
     } else {
-      onSend(text);
+      onSend(finalText);
     }
     applyText("");
     saveInputDraft(sessionId, "");
     setAttachments([]);
+    if (docs.length > 0) onClearDocuments?.();
+  }
+
+  /** Work：`+` 打开文件选择器（txt/md/docx/xlsx/pdf），交给 store 解析为附件。 */
+  async function pickDocuments() {
+    try {
+      const picked = await openDialog({
+        multiple: true,
+        title: "添加文档",
+        filters: [{ name: "文档", extensions: DOC_PICKER_EXTENSIONS }],
+      });
+      const paths = (Array.isArray(picked) ? picked : picked ? [picked] : []).filter(
+        (p): p is string => typeof p === "string" && isDocPath(p),
+      );
+      if (paths.length > 0) onAddDocuments?.(paths);
+    } catch (e) {
+      notify("error", `选择文档失败：${String(e)}`);
+    }
+    focusInput();
   }
 
   /** 粘贴图片：从剪贴板取出图片文件，生成缩略图 chip（无真实路径，用 blob URL）。 */
@@ -848,8 +908,9 @@ export default function InputArea({
       }
     : undefined;
 
-  const placeholder =
-    mode === "plan"
+  const placeholder = isWork
+    ? "拖入文档或输入办公任务..."
+    : mode === "plan"
       ? "描述你想做的事，先让 Aura 给出计划…"
       : mode === "build"
         ? "描述要执行的任务…"
@@ -966,6 +1027,70 @@ export default function InputArea({
           onCancel={() => setPromptDialog(null)}
         />
       )}
+      {/* Work 文档附件条：解析中 / 已解析（类型·大小 / 截断）/ 失败 与移除 */}
+      {docAttachments.length > 0 && (
+        <div
+          aria-label="文档附件"
+          className={`mx-auto mb-2 flex flex-wrap gap-2 ${CONTENT_WIDTH}`}
+        >
+          {docAttachments.map((a) => {
+            const failed = a.status === "error";
+            return (
+              <div
+                key={a.id}
+                title={failed ? a.error : a.path}
+                className={`flex max-w-full items-center gap-2 rounded-tag border px-2 py-1.5 ${
+                  failed
+                    ? "border-danger-border bg-danger-bg"
+                    : "border-subtle bg-elevated"
+                }`}
+              >
+                {a.status === "parsing" ? (
+                  <LoaderCircle
+                    size={14}
+                    aria-hidden
+                    className="shrink-0 animate-spin text-secondary"
+                  />
+                ) : (
+                  <FileText
+                    size={14}
+                    aria-hidden
+                    className={`shrink-0 ${failed ? "text-danger" : "text-primary-500"}`}
+                  />
+                )}
+                <span
+                  className="max-w-[12rem] truncate text-xs text-primary"
+                  title={a.name}
+                >
+                  {a.name}
+                </span>
+                <span
+                  className={`max-w-[14rem] shrink-0 truncate text-xs ${
+                    failed ? "text-danger" : "text-tertiary"
+                  }`}
+                  title={failed ? a.error : undefined}
+                >
+                  {a.status === "parsing"
+                    ? "解析中…"
+                    : failed
+                      ? "解析失败"
+                      : `${docKindLabel(a.kind)}${
+                          a.size !== undefined ? ` · ${formatDocSize(a.size)}` : ""
+                        }${a.truncated ? " · 已截断" : ""}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveDocument?.(a.id)}
+                  aria-label={`移除文档 ${a.name}`}
+                  className="shrink-0 rounded p-0.5 text-secondary transition-colors hover:bg-bubble hover:text-danger"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {/* 图片附件 chip：粘贴 / 拖放图片后出现在输入框上方 */}
       {attachments.length > 0 && (
         <div className={`mx-auto mb-2 flex flex-wrap gap-2 ${CONTENT_WIDTH}`}>
@@ -1039,18 +1164,18 @@ export default function InputArea({
             flex-wrap：窄屏时右侧控件折行而不是被挤掉。 */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
           <div className="flex items-center gap-2">
-            {/* 加号：28×28 圆形，与输入 `/` 打开同一个命令面板 */}
+            {/* 加号：Code 打开 `/` 命令面板；Work 打开文档选择器（添加文档） */}
             <button
               ref={plusBtnRef}
               type="button"
-              onClick={openPlusMenu}
-              aria-label="插入命令"
-              title="插入命令"
+              onClick={isWork ? () => void pickDocuments() : openPlusMenu}
+              aria-label={isWork ? "添加文档" : "插入命令"}
+              title={isWork ? "添加文档（txt / md / docx / xlsx / pdf）" : "插入命令"}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-subtle bg-elevated text-secondary transition-colors duration-150 hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
             >
               <Plus size={14} aria-hidden />
             </button>
-            <ModeTabs mode={mode} onChange={onModeChange} />
+            {!isWork && <ModeTabs mode={mode} onChange={onModeChange} />}
           </div>
           <div className="flex min-w-0 items-center gap-3">
             <ModelSelect
@@ -1071,10 +1196,20 @@ export default function InputArea({
               <button
                 type="button"
                 onClick={submit}
-                disabled={(!value.trim() && attachments.length === 0) || !workspace}
+                disabled={
+                  (!value.trim() &&
+                    attachments.length === 0 &&
+                    !hasReadyDoc(docAttachments)) ||
+                  !workspace ||
+                  docAttachments.some((d) => d.status === "parsing")
+                }
                 aria-label={workspace ? "发送" : "请先选择工作区"}
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
-                  workspace && (value.trim().length > 0 || attachments.length > 0)
+                  workspace &&
+                  !docAttachments.some((d) => d.status === "parsing") &&
+                  (value.trim().length > 0 ||
+                    attachments.length > 0 ||
+                    hasReadyDoc(docAttachments))
                     ? "bg-primary-500 text-inverse hover:bg-primary-600"
                     : "bg-muted text-tertiary"
                 }`}

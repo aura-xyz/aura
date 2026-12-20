@@ -1,6 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { History } from "lucide-react";
-import { buildExampleCards, type ExampleCard } from "../lib/exampleCards";
+import type { AppMode } from "../lib/appMode";
+import {
+  WORK_EXAMPLE_CARDS,
+  buildExampleCards,
+  type ExampleCard,
+} from "../lib/exampleCards";
 import { listSkills } from "../lib/api";
 import { CONTENT_WIDTH } from "../lib/layout";
 import SkillCard from "./ui/SkillCard";
@@ -17,6 +22,7 @@ export default function StartScreen({
   children,
   onPick,
   recentSession,
+  appMode = "code",
 }: {
   /** 复合输入体（由外层传入，组件本身不管输入逻辑） */
   children: ReactNode;
@@ -24,10 +30,19 @@ export default function StartScreen({
   onPick: (prompt: string) => void;
   /** 最近一条会话：给了就显示「继续上次」直达胶囊 */
   recentSession?: { title: string; onOpen: () => void };
+  /** 应用模式（v0.9.0）：Work 用办公副标题与固定办公技能卡 */
+  appMode?: AppMode;
 }) {
-  const [cards, setCards] = useState<ExampleCard[]>([]);
+  const isWork = appMode === "work";
+  const [cards, setCards] = useState<ExampleCard[]>(() =>
+    isWork ? WORK_EXAMPLE_CARDS : [],
+  );
 
   useEffect(() => {
+    if (isWork) {
+      setCards(WORK_EXAMPLE_CARDS);
+      return;
+    }
     let cancelled = false;
     listSkills()
       .then((skills) => {
@@ -39,7 +54,7 @@ export default function StartScreen({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isWork]);
 
   return (
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 pb-0 pt-[6vh]">
@@ -57,7 +72,9 @@ export default function StartScreen({
           Aura
         </h2>
         <p className="mt-1 text-sm tracking-[0.01em] text-tertiary">
-          Minimal surface. Maximum logic.
+          {isWork
+            ? "本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"
+            : "Minimal surface. Maximum logic."}
         </p>
 
         {/* 复合输入体：紧跟在副标题下方 28px */}

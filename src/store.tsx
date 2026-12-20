@@ -17,6 +17,7 @@ import {
   inspectSideEffects,
   loadSessions,
   notify as notifyApi,
+  parseDocument,
   removeSession,
   removeWorkspace as removeWorkspaceApi,
   saveSession,
@@ -29,6 +30,8 @@ import {
   type ImageRef,
   type ModelInfo,
 } from "./lib/api";
+import { getAppMode } from "./lib/appMode";
+import { basenameOf, isDocPath, type DocAttachment } from "./lib/docAttachments";
 import { type Mode } from "./lib/mode";
 import {
   keepThroughForResend,
@@ -238,7 +241,13 @@ interface StoreValue extends State {
    * 提交输入框内容。若处于编辑状态则走「回滚 + 重发」，
    * 否则是普通发送。输入框只需调这一个入口。
    */
-  submitMessage: (text: string) => Promise<void>;
+  submitMessage: (text: string, images?: ImageRef[]) => Promise<void>;
+  /** Work 文档附件草稿（解析中/已解析/失败） */
+  docAttachments: DocAttachment[];
+  /** 添加本地文档附件：先占位为解析中，再异步调用后端解析回填 */
+  addDocAttachments: (paths: string[]) => void;
+  removeDocAttachment: (id: string) => void;
+  clearDocAttachments: () => void;
   stop: () => Promise<void>;
   switchWorkspace: (path: string) => Promise<void>;
   newSession: () => Promise<void>;
@@ -429,6 +438,76 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     null,
   );
   const insertSeq = useRef(0);
+
+  // Work 文档附件草稿（v0.9.0）：InputArea 展示附件条，发送时拼进消息上下文。
+  const [docAttachments, setDocAttachments] = useState<DocAttachment[]>([]);
+  const docAttachmentsRef = useRef<DocAttachment[]>([]);
+  const commitDocs = useCallback((next: DocAttachment[]) => {
+    docAttachmentsRef.current = next;
+    setDocAttachments(next);
+  }, []);
+  const patchDoc = useCallback((id: string, patch: Partial<DocAttachment>) => {
+    const cur = docAttachmentsRef.current;
+    if (!cur.some((d) => d.id === id)) return;
+    docAttachmentsRef.current = cur.map((d) =>
+      d.id === id ? { ...d, ...patch } : d,
+    );
+    setDocAttachments(docAttachmentsRef.current);
+  }, []);
+  const addDocAttachments = useCallback(
+    (paths: string[]) => {
+      const valid = paths.map((p) => p.trim()).filter((p) => p && isDocPath(p));
+      if (valid.length === 0) return;
+      const cur = docAttachmentsRef.current;
+      const known = new Set(
+        cur.filter((d) => d.status !== "error").map((d) => d.path),
+      );
+      const added: DocAttachment[] = [];
+      for (const path of valid) {
+        if (known.has(path)) continue;
+        known.add(path);
+        added.push({
+          id: crypto.randomUUID(),
+          path,
+          name: basenameOf(path),
+          status: "parsing",
+        });
+      }
+      if (added.length === 0) return;
+      commitDocs([...cur, ...added]);
+      for (const item of added) {
+        parseDocument(item.path)
+          .then((doc) => {
+            patchDoc(item.id, {
+              status: "ready",
+              kind: doc.kind,
+              size: doc.size,
+              text: doc.text,
+              tables: doc.tables,
+              truncated: doc.meta?.truncated ?? false,
+              originalChars: doc.meta?.original_chars,
+            });
+          })
+          .catch((e: unknown) => {
+            const msg = e instanceof Error ? e.message : String(e);
+            patchDoc(item.id, { status: "error", error: msg });
+          });
+      }
+    },
+    [commitDocs, patchDoc],
+  );
+  const removeDocAttachment = useCallback(
+    (id: string) => {
+      const cur = docAttachmentsRef.current;
+      if (!cur.some((d) => d.id === id)) return;
+      commitDocs(cur.filter((d) => d.id !== id));
+    },
+    [commitDocs],
+  );
+  const clearDocAttachments = useCallback(() => {
+    if (docAttachmentsRef.current.length === 0) return;
+    commitDocs([]);
+  }, [commitDocs]);
 
   // 待归档的历史版本（v0.7.0）：「重新生成」时先记下旧回答的 blocks，
   // 等新消息创建时挂上去。用 ref 是因为 sendMessage 与 resendFrom 之间
@@ -1064,7 +1143,13 @@ let sessions = restored;
       }));
       persistNow(sessionId, title, current.workspace, messages);
       try {
-        await sendMessageApi(sessionId, text, stateRef.current.mode, images);
+        await sendMessageApi(
+          sessionId,
+          text,
+          stateRef.current.mode,
+          images,
+          getAppMode(),
+        );
       } catch (e) {
         if (!sawErrorRef.current) {
           // invoke 直接抛错（后端没来得及发 agent:error）：同样先排空缓冲，
@@ -1255,10 +1340,10 @@ let sessions = restored;
    * 否则是普通发送。输入框只认这一个入口。
    */
   const submitMessage = useCallback(
-    async (text: string) => {
+    async (text: string, images?: ImageRef[]) => {
       const idx = editingUserIndexRef.current;
       if (idx === null) {
-        await sendMessage(text);
+        await sendMessage(text, images);
         return;
       }
       await resendFrom(idx, text);
@@ -1437,6 +1522,10 @@ setState((s) => {
       beginEdit,
       cancelEdit,
       submitMessage,
+      docAttachments,
+      addDocAttachments,
+      removeDocAttachment,
+      clearDocAttachments,
       stop,
       switchWorkspace,
       newSession,
@@ -1473,6 +1562,10 @@ setState((s) => {
       beginEdit,
       cancelEdit,
       submitMessage,
+      docAttachments,
+      addDocAttachments,
+      removeDocAttachment,
+      clearDocAttachments,
       stop,
       switchWorkspace,
     newSession,

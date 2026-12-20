@@ -142,4 +142,29 @@ describe("StartScreen", () => {
     expect(grid.className).toContain("gap-3");
     expect(screen.queryByText("skill-6")).toBeNull();
   });
+
+  it("Work 模式使用办公副标题与六张办公技能卡，不加载内置技能", async () => {
+    const onPick = vi.fn();
+    render(
+      <StartScreen appMode="work" onPick={onPick}>
+        <textarea aria-label="输入" />
+      </StartScreen>,
+    );
+    expect(
+      screen.getByText("本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"),
+    ).toBeInTheDocument();
+    for (const title of [
+      "文档总结",
+      "表格提取",
+      "邮件润色",
+      "会议纪要",
+      "网页整理",
+      "模板生成",
+    ]) {
+      expect(screen.getByText(title)).toBeInTheDocument();
+    }
+    expect(skillsMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByText("文档总结").closest("button")!);
+    expect(onPick).toHaveBeenCalledWith("请总结我附上的文档，提炼核心要点与待办事项");
+  });
 });
