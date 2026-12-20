@@ -120,8 +120,13 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
       onTreeExpandedChange={onTreeExpandedChange}
     />
   ),
-  web: ({ tab, active }: PanelContext) => (
-    <WebBrowserPanel tab={tab} active={active} />
+  web: ({ tab, active, onRenameTab, onInsertInput }: PanelContext) => (
+    <WebBrowserPanel
+      tab={tab}
+      active={active}
+      onRenameTab={onRenameTab}
+      onInsertInput={onInsertInput}
+    />
   ),
   terminal: ({
     sessionId,

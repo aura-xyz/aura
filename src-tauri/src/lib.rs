@@ -8,6 +8,7 @@ pub mod history;
 pub mod market;
 pub mod mcp;
 pub mod mirrors;
+pub mod pagemeta;
 pub mod paths;
 pub mod proc_group;
 pub mod power;
@@ -46,6 +47,7 @@ use commands::{
     get_skill_mirror, set_skill_mirror,
     AppState,
 };
+use pagemeta::fetch_page_meta;
 use terminal::{
     list_shells, terminal_close, terminal_create, terminal_resize, terminal_write, TerminalManager,
 };
@@ -540,6 +542,7 @@ pub fn run() {
             read_file_text,
             read_file_stream,
             search_workspace_files,
+            fetch_page_meta,
             create_workspace_file,
             write_workspace_file,
             rename_workspace_entry,

@@ -977,3 +977,20 @@ export function deleteWorkspaceEntry(
 ): Promise<void> {
   return invoke("delete_workspace_entry", { sessionId, path });
 }
+
+// ── 网页元信息（v0.9.0 P3）────────────────────────────────────
+
+export interface PageMeta {
+  url: string;
+  final_url: string;
+  status: number;
+  title: string;
+  description: string;
+  excerpt: string;
+  content_type: string;
+}
+
+/** 抓取网页标题 / 描述 / 摘要（后端仅 http/https，限制体积与超时）。 */
+export function fetchPageMeta(url: string, maxChars = 1200): Promise<PageMeta> {
+  return invoke("fetch_page_meta", { url, maxChars });
+}
