@@ -92,9 +92,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm tauri build --target x86_64-unknown-linux-gnu --bundles deb,appimage
 
-      # 产物改名对齐 dev.md / make-latest-json.ps1：
-      # aura_<ver>_amd64.AppImage + .sig 与 aura_<ver>_amd64.deb。
-      - name: 重命名 Linux 产物
+      # 产物名本就符合 dev.md / make-latest-json.ps1 约定时跳过移动，
+      # 仅在命名不符（例如产品名变化）时才归一，避免源目标同名 mv 失败。
+      - name: 归一 Linux 产物命名
         shell: bash
         run: |
           set -euo pipefail
@@ -105,9 +105,26 @@ jobs:
           deb=("$B"/deb/*.deb)
           [[ ${#app[@]} -eq 1 ]] || { echo "::error::AppImage 产物数量异常：${#app[@]}"; exit 1; }
           [[ ${#deb[@]} -eq 1 ]] || { echo "::error::deb 产物数量异常：${#deb[@]}"; exit 1; }
-          mv "${app[0]}" "$B/appimage/aura_${VER}_amd64.AppImage"
-          [[ -f "${app[0]}.sig" ]] && mv "${app[0]}.sig" "$B/appimage/aura_${VER}_amd64.AppImage.sig"
-          mv "${deb[0]}" "$B/deb/aura_${VER}_amd64.deb"
+
+          rename_if_needed() {
+            local src="$1" dst="$2"
+            if [[ "$src" != "$dst" ]]; then
+              mv "$src" "$dst"
+            fi
+            if [[ -f "${src}.sig" && "${src}.sig" != "${dst}.sig" ]]; then
+              mv "${src}.sig" "${dst}.sig"
+            fi
+          }
+
+          app_dst="$B/appimage/aura_${VER}_amd64.AppImage"
+          deb_dst="$B/deb/aura_${VER}_amd64.deb"
+          rename_if_needed "${app[0]}" "$app_dst"
+          rename_if_needed "${deb[0]}" "$deb_dst"
+
+          [[ -s "$app_dst" ]] || { echo "::error::缺少最终 AppImage：$app_dst"; exit 1; }
+          [[ -s "${app_dst}.sig" ]] || { echo "::error::缺少 AppImage 签名：${app_dst}.sig"; exit 1; }
+          [[ -s "$deb_dst" ]] || { echo "::error::缺少最终 deb：$deb_dst"; exit 1; }
+          ls -l "$B/appimage" "$B/deb"
 
       - uses: actions/upload-artifact@v4
         with:
