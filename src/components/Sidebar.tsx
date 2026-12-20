@@ -181,6 +181,7 @@ function toggleExpand(w: string) {
         >
           Aura
         </span>
+        {!collapsed && <ModeSwitcher className="-ml-0.5" />}
         {!collapsed && (
           <button
             type="button"
@@ -204,14 +205,6 @@ function toggleExpand(w: string) {
           </button>
         )}
       </header>
-
-      {/* 应用模式切换：现阶段 Code / Work 共用同一套界面，只记录状态。
-          折叠态宽度 56px 放不下下拉，展开后才显示。 */}
-      {!collapsed && (
-        <div className="shrink-0 px-3 pb-2">
-          <ModeSwitcher />
-        </div>
-      )}
 
       {/* 顶部导航：新建对话 / Skills / MCP / 轨迹。平铺，不加卡片边框——
           折叠态下边框会在 56px 宽里挤成一条窄条，图标也就跟着偏了。
@@ -263,7 +256,7 @@ function toggleExpand(w: string) {
                 {block.label}
               </span>
               {isNew && !collapsed && (
-                <kbd className="ml-auto hidden shrink-0 text-[10px] text-secondary group-hover:inline">
+                <kbd className="ml-auto hidden shrink-0 text-xs text-secondary group-hover:inline">
                   {(block.shortcut ?? "Ctrl+N").replace(/\+/g, " + ")}
                 </kbd>
               )}
@@ -273,7 +266,7 @@ function toggleExpand(w: string) {
       </nav>
 
       {!collapsed && (
-        <div className="px-3 pb-1 pt-2 text-[11px] font-medium tracking-[0.08em] text-secondary">
+        <div className="px-3 pb-1 pt-2 text-xs font-medium tracking-[0.08em] text-secondary">
           工作区
         </div>
       )}
@@ -297,7 +290,7 @@ function toggleExpand(w: string) {
             >
               {/* 首字方块标明当前工作区是哪一个；切换入口收进浮层 */}
               <span
-                className={`flex h-4 w-4 items-center justify-center rounded-[5px] text-[9px] font-semibold leading-none ${workspaceTint(
+                className={`flex h-4 w-4 items-center justify-center rounded-[5px] text-xs font-semibold leading-none ${workspaceTint(
                   basename(workspace || ""),
                 )}`}
               >
@@ -355,7 +348,7 @@ const isOpen = expanded.has(w);
                       {groupSessionsByTime(wsSessions).map((bucket) =>
                         bucket.sessions.length === 0 ? null : (
                           <Fragment key={bucket.key}>
-                            <li className="px-2 pb-0.5 pt-1.5 text-[11px] font-medium tracking-[0.06em] text-secondary">
+                            <li className="px-2 pb-0.5 pt-1.5 text-xs font-medium tracking-[0.06em] text-secondary">
                               {bucket.label}
                             </li>
                             {bucket.sessions.map((s) => (
@@ -408,7 +401,7 @@ const isOpen = expanded.has(w);
                                           设置页可关闭（小屏 / 多对话时省行高）。 */}
                                       {showSessionTime &&
                                         relativeTime(s.updated_at * 1000) && (
-                                          <div className="truncate text-[11px] text-secondary">
+                                          <div className="truncate text-xs text-secondary">
                                             {relativeTime(s.updated_at * 1000)}
                                           </div>
                                         )}
@@ -507,7 +500,7 @@ const isOpen = expanded.has(w);
             onClick={(e) => e.stopPropagation()}
             className="w-56 rounded-card border border-line bg-surface py-1 shadow-lg"
           >
-            <p className="px-3 pb-1 pt-2 text-[10px] font-medium tracking-[0.08em] text-secondary">
+            <p className="px-3 pb-1 pt-2 text-xs font-medium tracking-[0.08em] text-secondary">
               工作区
             </p>
             {workspaces.map((w) => {
@@ -534,7 +527,7 @@ const isOpen = expanded.has(w);
                   }`}
                 >
                   <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] text-[9px] font-semibold leading-none ${workspaceTint(
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] text-xs font-semibold leading-none ${workspaceTint(
                       basename(w),
                     )}`}
                   >
@@ -542,7 +535,7 @@ const isOpen = expanded.has(w);
                   </span>
                   <span className="min-w-0 flex-1 truncate">{basename(w)}</span>
                   {count > 0 && (
-                    <span className="shrink-0 text-[10px] text-secondary">{count}</span>
+                    <span className="shrink-0 text-xs text-secondary">{count}</span>
                   )}
                 </button>
               );

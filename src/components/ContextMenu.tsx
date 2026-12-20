@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 export interface MenuItem {
   label: string;
   danger?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }
 
@@ -17,10 +18,16 @@ interface Props {
   onClose: () => void;
 }
 
-const MENU_WIDTH = 150;
-const ITEM_HEIGHT = 30;
+const MENU_WIDTH = 168;
+const ITEM_HEIGHT = 32;
 const EDGE_PAD = 8;
 
+/**
+ * 自绘桌面右键菜单（替代 WebView 原生菜单）。
+ *
+ * 圆角 12 + bg-elevated + shadow-md，菜单项 32px；禁用项保留占位
+ * （剪切/复制在没有选区时灰掉），点击外部或 Esc 关闭。
+ */
 export default function ContextMenu({ state, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -42,7 +49,7 @@ export default function ContextMenu({ state, onClose }: Props) {
 
   if (!state) return null;
 
-  const menuHeight = state.items.length * ITEM_HEIGHT + EDGE_PAD * 2;
+  const menuHeight = state.items.length * ITEM_HEIGHT + EDGE_PAD * 2 + 8;
   const left = Math.max(
     EDGE_PAD,
     Math.min(state.x, window.innerWidth - MENU_WIDTH - EDGE_PAD),
@@ -57,19 +64,23 @@ export default function ContextMenu({ state, onClose }: Props) {
       ref={ref}
       role="menu"
       style={{ left, top }}
-      className="fixed z-50 min-w-[140px] overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lg"
+      className="fixed z-50 min-w-[168px] overflow-hidden rounded-lg border border-subtle bg-elevated p-1 shadow-md"
     >
       {state.items.map((item) => (
         <button
           key={item.label}
           type="button"
           role="menuitem"
+          disabled={item.disabled}
           onClick={() => {
+            if (item.disabled) return;
             item.onClick();
             onClose();
           }}
-          className={`flex h-[30px] w-full items-center px-3 text-left text-sm transition-colors hover:bg-bubble ${
-            item.danger ? "text-danger" : "text-primary"
+          className={`flex h-8 w-full items-center rounded-md px-2.5 text-left text-sm transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40 ${
+            item.danger
+              ? "text-danger hover:bg-danger-bg"
+              : "text-primary hover:bg-subtle"
           }`}
         >
           {item.label}

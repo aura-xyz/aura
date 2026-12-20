@@ -14,10 +14,22 @@ export type AppMode = "code" | "work";
 
 export const APP_MODE_KEY = "aura-mode";
 
-/** 应用模式对外显示名：侧栏标题、首屏标题、切换器都用它 */
+/** 应用模式完整显示名（模式菜单、命令面板用） */
 export const APP_MODE_LABEL: Record<AppMode, string> = {
   code: "Aura Code",
   work: "Aura Work",
+};
+
+/** 标题栏后缀：只展示 Code / Work，品牌名固定为 Aura */
+export const APP_MODE_SUFFIX: Record<AppMode, string> = {
+  code: "Code",
+  work: "Work",
+};
+
+/** 模式菜单里的一句话说明 */
+export const APP_MODE_DESC: Record<AppMode, string> = {
+  code: "面向代码与工作区，读写文件、运行命令",
+  work: "面向办公与日常协作，文档与流程处理",
 };
 
 const listeners = new Set<() => void>();

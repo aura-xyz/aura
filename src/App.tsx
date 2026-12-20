@@ -39,18 +39,26 @@ import {
 import { decideDrop, formatAttachment, parentDir, stricter, type DropVerdict } from "./lib/drop";
 import {
   codeBlockMenuItems,
+  editableMenuItems,
   findCodeBlockTarget,
+  findEditableTarget,
   findMessageTarget,
   messageMenuItems,
   textMenuItems,
 } from "./lib/contextMenuItems";
-import { copyText } from "./lib/clipboard";
+import { copyText, pasteTextInto } from "./lib/clipboard";
 import { downloadSessionZip } from "./lib/exportSession";
 import { bindApprovalEvents } from "./lib/approvals";
 import { notify } from "./lib/notices";
 import { recordUse } from "./lib/frecency";
 import { CONTENT_WIDTH } from "./lib/layout";
 import { workspaceMenuItems } from "./lib/workspaceMenu";
+import {
+  APP_MODE_SUFFIX,
+  setAppMode,
+  useAppMode,
+  type AppMode,
+} from "./lib/appMode";
 import ScrollToBottom, { NEAR_BOTTOM_PX } from "./components/ScrollToBottom";
 import TurnNavigator from "./components/TurnNavigator";
 import { activeTurnAt, buildTurnItems } from "./lib/turnRail";
@@ -126,24 +134,6 @@ function lastUserMessageOf(
   return undefined;
 }
 
-// 右键目标保留原生菜单：可编辑区域（复制粘贴/输入建议），
-// 或页面存在选中文本且右键点在选区内（复制/搜索）。其余一律由
-// 捕获阶段 contextmenu 监听拦截，避免 WebView 原生页面菜单漏出。
-function shouldUseNativeMenu(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.closest("input, textarea, [contenteditable]")) return true;
-  const selection = window.getSelection();
-  if (selection && !selection.isCollapsed && selection.rangeCount > 0) {
-    try {
-      const range = selection.getRangeAt(0);
-      if (range.intersectsNode(target)) return true;
-    } catch {
-      /* 节点不在文档树等边缘情况，按非原生处理 */
-    }
-  }
-  return false;
-}
-
 function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const {
     busy,
@@ -173,9 +163,15 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     setSideEffectPrompt,
     resendFrom,
   } = useStore();
+  const [appMode] = useAppMode();
   const [view, setView] = useState<"chat" | "settings" | "skills" | "mcp" | "timeline">(
     "chat",
   );
+  // 模式切换后同步窗口标题与根节点上下文；命令面板/模式菜单共享同一状态。
+  useEffect(() => {
+    document.documentElement.dataset.appMode = appMode;
+    document.title = `Aura · ${APP_MODE_SUFFIX[appMode]}`;
+  }, [appMode]);
   // 导航区块要引用 openRightbar，故过渡 hook 必须在 navBlocks 之前声明。
   const {
     shown: rightbarShown,
@@ -577,13 +573,82 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     if (view === "chat") focusInput();
   }, [view, activeId]);
 
+  /**
+   * 全局自定义右键菜单：WebView 原生菜单已在 main.tsx 被拦截。
+   *
+   * 只在这些目标上弹菜单：输入框/可编辑区（剪切/复制/粘贴/全选）、
+   * 代码块（复制代码）、消息（复制全文）、选中文本（复制）；其他位置直接吞掉。
+   */
   function onContextMenu(e: ReactMouseEvent) {
-    if (shouldUseNativeMenu(e.target)) return;
+    e.preventDefault();
+    const target = e.target instanceof Element ? e.target : null;
 
-    const target = e.target as HTMLElement;
-    const sessionEl = target.closest<HTMLElement>("[data-ctx-session]");
+    const editable = findEditableTarget(target);
+    if (editable) {
+      editable.focus();
+      const isField =
+        editable instanceof HTMLInputElement ||
+        editable instanceof HTMLTextAreaElement;
+      let hasSelection = false;
+      if (isField) {
+        hasSelection =
+          (editable.selectionStart ?? 0) !== (editable.selectionEnd ?? 0);
+      } else {
+        hasSelection = !!window.getSelection()?.toString();
+      }
+      setMenu({
+        x: e.clientX,
+        y: e.clientY,
+        items: editableMenuItems({
+          canCut: hasSelection,
+          canCopy: hasSelection,
+          onCut: () => {
+            if (hasSelection) document.execCommand("cut");
+          },
+          onCopy: () => {
+            if (hasSelection) document.execCommand("copy");
+          },
+          onPaste: () => void pasteTextInto(editable),
+          onSelectAll: () => {
+            if (isField) {
+              editable.focus();
+              editable.select();
+            } else {
+              document.execCommand("selectAll");
+            }
+          },
+        }),
+      });
+      return;
+    }
+
+    // 代码块优先于消息：消息里的代码块要复制代码而不是全文。
+    const codeEl = findCodeBlockTarget(target);
+    if (codeEl) {
+      setMenu({
+        x: e.clientX,
+        y: e.clientY,
+        items: codeBlockMenuItems({
+          onCopy: () => void copyText(codeEl.dataset.ctxCodeblock ?? ""),
+        }),
+      });
+      return;
+    }
+
+    const msgEl = findMessageTarget(target);
+    if (msgEl) {
+      setMenu({
+        x: e.clientX,
+        y: e.clientY,
+        items: messageMenuItems({
+          onCopy: () => void copyText(msgEl.dataset.ctxMessage ?? ""),
+        }),
+      });
+      return;
+    }
+
+    const sessionEl = target?.closest<HTMLElement>("[data-ctx-session]");
     if (sessionEl) {
-      e.preventDefault();
       const id = sessionEl.dataset.ctxSession ?? "";
       setMenu({
         x: e.clientX,
@@ -596,7 +661,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
       return;
     }
 
-    const wsEl = target.closest<HTMLElement>("[data-ctx-workspace]");
+    const wsEl = target?.closest<HTMLElement>("[data-ctx-workspace]");
     if (wsEl) {
       const path = wsEl.dataset.ctxWorkspace ?? "";
       const items = workspaceMenuItems(path, workspace, (p) => {
@@ -609,61 +674,27 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           if (ok) void removeWorkspace(p);
         });
       });
-      // 当前工作区没有可提供的操作（不能删除自己）。
-      // 此处必须放行原生菜单：若先 preventDefault 再判断，用户右键第一个
-      // 工作区时会「自定义菜单不显示、系统菜单也不显示」——什么都不会发生。
-      if (items.length === 0) return;
-      e.preventDefault();
-      setMenu({ x: e.clientX, y: e.clientY, items });
+      if (items.length > 0) {
+        setMenu({ x: e.clientX, y: e.clientY, items });
+      }
       return;
     }
 
-    // v0.6.3：消息气泡与代码块补自绘菜单。在此之前这一支是
-    // preventDefault 却不弹菜单，正文右键什么都不发生。
-    const msgEl = findMessageTarget(target);
-    if (msgEl) {
-      e.preventDefault();
-      setMenu({
-        x: e.clientX,
-        y: e.clientY,
-        items: messageMenuItems({
-          onCopy: () => void copyText(msgEl.dataset.ctxMessage ?? ""),
-        }),
-      });
-      return;
-    }
-
-    const codeEl = findCodeBlockTarget(target);
-    if (codeEl) {
-      e.preventDefault();
-      setMenu({
-        x: e.clientX,
-        y: e.clientY,
-        items: codeBlockMenuItems({
-          onCopy: () => void copyText(codeEl.dataset.ctxCodeblock ?? ""),
-        }),
-      });
-      return;
-    }
-
-    // 普通正文：提供「复制」。仅当确有选中文本时才给——
-    // 空选区复制是无意义的空操作，不如直接禁掉。
+    // 普通选中文本：给「复制」。
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) {
-      e.preventDefault();
+      const selected = selection.toString();
       setMenu({
         x: e.clientX,
         y: e.clientY,
         items: textMenuItems({
-          onCopy: () => document.execCommand("copy"),
+          onCopy: () => void copyText(selected),
         }),
       });
       return;
     }
 
-    // 既无自绘条目、也无选中内容：禁掉 WebView 原生菜单。
-    // 此前此处注释写「统一用原生菜单」与实际代码相反，已修正。
-    e.preventDefault();
+    setMenu(null);
   }
 
   /**
@@ -729,13 +760,13 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const paletteItems = useMemo<CommandItem[]>(() => {
     if (!paletteOpen) return [];
     return [
-      ...actionCommandItems({ mode, theme: theme.theme }),
+      ...actionCommandItems({ mode, theme: theme.theme, appMode }),
       ...sessionPaletteItems(sessions, paletteQuery),
       ...skillPaletteItems(paletteSkills, paletteQuery),
       ...filePaletteItems(paletteFiles),
     ];
     // 只用到 theme.theme，其余主题字段变化不该重建列表
-  }, [paletteOpen, mode, theme.theme, sessions, paletteQuery, paletteSkills, paletteFiles]);
+  }, [paletteOpen, mode, appMode, theme.theme, sessions, paletteQuery, paletteSkills, paletteFiles]);
 
   /** 执行面板项：按 id 前缀分派，动作项再看具体键。 */
   function runPaletteItem(item: CommandItem) {
@@ -763,6 +794,8 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     if (value === "new") {
       void newSession();
       setView("chat");
+    } else if (value.startsWith("appmode:")) {
+      setAppMode(value.slice(8) as AppMode);
     } else if (value.startsWith("mode:")) {
       changeMode(value.slice(5) as typeof mode);
     } else if (value.startsWith("theme:")) {
@@ -824,7 +857,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           type="button"
           onClick={() => setDropNotice(null)}
           aria-label="关闭提示"
-          className="shrink-0 rounded-md border border-line px-1.5 text-[11px] text-secondary transition-colors hover:border-brand"
+          className="shrink-0 rounded-md border border-line px-1.5 text-xs text-secondary transition-colors hover:border-brand"
         >
           关闭
         </button>
@@ -1110,6 +1143,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
       {paletteOpen && (
         <CommandPalette
+          appMode={appMode}
           items={paletteItems}
           loading={paletteLoading}
           onQueryChange={setPaletteQuery}
@@ -1152,13 +1186,13 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <ul className="ml-4 flex flex-col gap-1.5 text-sm">
               {sideEffectPrompt.targets.map((t, i) => (
                 <li key={i} className="flex items-center gap-2">
-                  <span className="font-mono text-[12px]">{t}</span>
+                  <span className="font-mono text-sm">{t}</span>
                   <span className="text-secondary">（写入）</span>
                 </li>
               ))}
               {sideEffectPrompt.execs > 0 && (
                 <li className="flex items-center gap-2">
-                  <span className="font-mono text-[12px]">{sideEffectPrompt.execs} 条命令</span>
+                  <span className="font-mono text-sm">{sideEffectPrompt.execs} 条命令</span>
                   <span className="text-secondary">（执行）</span>
                 </li>
               )}

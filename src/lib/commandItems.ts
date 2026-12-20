@@ -5,6 +5,8 @@
  * CommandMenu。放在纯函数里是为了「过滤规则」能被单测钉住，不必开 jsdom。
  */
 import {
+  Briefcase,
+  Code2,
   Cpu,
   Download,
   History,
@@ -17,6 +19,11 @@ import {
   Target,
   type LucideIcon,
 } from "lucide-react";
+import {
+  APP_MODE_DESC,
+  APP_MODE_LABEL,
+  type AppMode,
+} from "./appMode";
 import type { ModelInfo, SkillView } from "./api";
 import { MODES, MODE_HINT, MODE_LABEL, type Mode } from "./mode";
 import {
@@ -80,6 +87,7 @@ export function filterCommandItems(
 export function actionCommandItems(ctx: {
   mode: Mode;
   theme: "light" | "dark" | "system";
+  appMode?: AppMode;
 }): CommandItem[] {
   const modes = MODES.map((m) => ({
     id: `action:mode:${m}`,
@@ -102,6 +110,20 @@ export function actionCommandItems(ctx: {
     group: "action" as const,
   }));
 
+  const appModes = (
+    [
+      { id: "code", label: "Code", icon: Code2 },
+      { id: "work", label: "Work", icon: Briefcase },
+    ] as const
+  ).map((m) => ({
+    id: `action:appmode:${m.id}`,
+    label: `切换到 ${APP_MODE_LABEL[m.id]}`,
+    detail:
+      m.id === ctx.appMode ? "当前应用模式" : APP_MODE_DESC[m.id],
+    icon: m.icon,
+    group: "action" as const,
+  }));
+
   return [
     {
       id: "action:new",
@@ -110,6 +132,7 @@ export function actionCommandItems(ctx: {
       icon: MessageSquarePlus,
       group: "action",
     },
+    ...appModes,
     ...modes,
     {
       id: "action:settings",

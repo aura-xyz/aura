@@ -111,11 +111,11 @@ describe("CommandPalette", () => {
     expect(labels[0]).toBe("动作");
   });
 
-  /// v0.8.2 视觉层级改版：面板加宽到 650px，给右列快捷键/解释文字留位置。
-  it("面板最大宽度为 650px", () => {
+  /// v0.9.0 设置页视觉升级：面板加宽到 660px，给右列快捷键/解释文字留位置。
+  it("面板最大宽度为 660px", () => {
     const { getByRole } = setup();
     expect(getByRole("dialog", { name: "命令面板" }).className).toContain(
-      "max-w-[650px]",
+      "max-w-[660px]",
     );
   });
 

@@ -10,25 +10,25 @@ describe("ModeSwitcher", () => {
     localStorage.removeItem(APP_MODE_KEY);
   });
 
-  it("默认显示 Aura Code，切到 Aura Work 后更新文案并写入本地存储", async () => {
+  it("默认显示 Code 后缀，切到 Work 后更新并写入本地存储", async () => {
     const user = userEvent.setup();
     render(<ModeSwitcher />);
 
-    const trigger = screen.getByRole("combobox", { name: "应用模式" });
-    expect(trigger).toHaveTextContent("Aura Code");
+    const trigger = screen.getByRole("button", { name: "切换应用模式" });
+    expect(trigger).toHaveTextContent("Code");
 
     await user.click(trigger);
-    await user.click(screen.getByRole("option", { name: /Aura Work/ }));
+    await user.click(screen.getByRole("menuitemradio", { name: /Aura Work/ }));
 
-    expect(trigger).toHaveTextContent("Aura Work");
+    expect(trigger).toHaveTextContent("Work");
     expect(localStorage.getItem(APP_MODE_KEY)).toBe("work");
   });
 
   it("切换后再次挂载仍保持上次选择", () => {
     setAppMode("work");
     render(<ModeSwitcher />);
-    expect(screen.getByRole("combobox", { name: "应用模式" })).toHaveTextContent(
-      "Aura Work",
+    expect(screen.getByRole("button", { name: "切换应用模式" })).toHaveTextContent(
+      "Work",
     );
   });
 });

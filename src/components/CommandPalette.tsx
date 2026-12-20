@@ -1,14 +1,11 @@
 /**
- * 全局命令面板（v0.8.0，Ctrl+K）。
+ * 全局命令面板（v0.9.0 精修，Ctrl+K）。
  *
- * 把「动作 / 会话 / 技能 / 文件」四类入口收进一个面板：此前它们散在
- * 左栏导航、Ctrl+F 搜索、`/` 命令、`@` 引用四处，用户得先记住「想找的东西
- * 属于哪类」。查询为空时按分组列出，并按位置标 1–9 供直达。
- *
- * 键盘约定与输入框里的 `/` 面板一致：上下选、回车执行、Esc 关闭。
- * 数据由 App 组装传入（会话与文件都要现查），这里只管渲染与选择状态。
+ * 宽 660 限高 70vh、radius-xl + shadow-lg；左侧固定 24px 编号槽与 24px
+ * 图标槽，标题 14px/500，右侧只放单行快捷键或描述；分组标题 sticky。
+ * 选中态 primary-50 + 左侧 2px 主色条，键盘与 hover 一致。
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import {
   filterCommandItems,
@@ -18,18 +15,22 @@ import {
 } from "../lib/commandItems";
 import { loadFrecency, rankByFrecency, topRecentIds } from "../lib/frecency";
 import { useOverlay } from "../hooks/useOverlay";
+import { APP_MODE_SUFFIX, type AppMode } from "../lib/appMode";
 
 /** 数字键直达的条数上限。 */
 const DIGIT_LIMIT = 9;
 
 export default function CommandPalette({
   items,
+  appMode,
   onQueryChange,
   onPick,
   onClose,
   loading,
 }: {
   items: CommandItem[];
+  /** 当前应用模式：底部提示与命令项高亮用 */
+  appMode?: AppMode;
   /** 查询变化时由 App 去查文件（会话与技能在 App 侧已备好） */
   onQueryChange?: (query: string) => void;
   onPick: (item: CommandItem) => void;
@@ -41,6 +42,7 @@ export default function CommandPalette({
   useOverlay("command-palette", true, onClose);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+  const [fade, setFade] = useState({ top: false, bottom: false });
   const listRef = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(
@@ -64,6 +66,16 @@ export default function CommandPalette({
     }));
   }, [filtered, frecency, query]);
 
+  const updateFade = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const top = el.scrollTop > 2;
+    const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+    setFade((prev) =>
+      prev.top === top && prev.bottom === bottom ? prev : { top, bottom },
+    );
+  }, []);
+
   // 结果集变化（打字、异步文件回来）后把高亮拉回第一条，
   // 否则回车会选中一个用户没看过的位置。
   useEffect(() => {
@@ -73,6 +85,10 @@ export default function CommandPalette({
   useEffect(() => {
     if (index > filtered.length - 1) setIndex(0);
   }, [filtered.length, index]);
+
+  useEffect(() => {
+    updateFade();
+  }, [filtered.length, updateFade]);
 
   function changeQuery(value: string) {
     setQuery(value);
@@ -132,114 +148,142 @@ export default function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-6 pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-6 pt-24"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="命令面板"
-        /* 650px 加宽：快捷键与解释文字有地方放右列；外层 p-6 已保证
-           小屏不溢出，无需额外断点。 */
-        className="flex max-h-[70vh] w-full max-w-[650px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-xl"
+        className="flex max-h-[70vh] w-full max-w-[660px] flex-col overflow-hidden rounded-xl border border-subtle bg-elevated shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <Search size={14} className="shrink-0 text-secondary" />
+        <div className="flex items-center gap-2.5 border-b border-subtle px-4 py-3">
+          <Search size={15} className="shrink-0 text-secondary" />
           <input
             autoFocus
+            spellCheck={false}
+            autoCorrect="off"
+            autoComplete="off"
             value={query}
             onChange={(e) => changeQuery(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder="搜索命令、会话、技能与文件…"
             aria-label="搜索命令、会话、技能与文件"
-            className="flex-1 bg-transparent text-sm outline-none placeholder:text-secondary"
+            className="min-w-0 flex-1 bg-transparent text-md text-primary outline-none placeholder:text-secondary"
           />
-          {loading && <span className="shrink-0 text-[11px] text-secondary">查询中…</span>}
+          {loading && (
+            <span className="shrink-0 text-xs text-secondary">查询中…</span>
+          )}
         </div>
 
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1">
-          {filtered.length === 0 && !loading && (
-            <p className="px-3 py-6 text-center text-xs text-secondary">
-              没有匹配的结果
-            </p>
-          )}
-          {groups.map((group, gi) => (
-            /* 区块标题弱化成 9px 浅灰 eyebrow，组间只用一条极细分割线——
-               分组信息保留给键盘用户，但不再打断「全局搜索」的观感。 */
-            <section
-              key={group.group}
-              className={gi > 0 ? "border-t border-line/60" : undefined}
-            >
-              <p className="px-3 pb-0.5 pt-2 text-[9px] font-medium tracking-[0.12em] text-secondary">
-                {GROUP_LABEL[group.group]}
+        <div className="relative min-h-0 flex-1">
+          <div
+            ref={listRef}
+            onScroll={updateFade}
+            className="h-full overflow-y-auto overscroll-contain py-1"
+          >
+            {filtered.length === 0 && !loading && (
+              <p className="px-4 py-8 text-center text-sm text-secondary">
+                没有匹配的结果
               </p>
-              {group.items.map((item) => {
-                flat += 1;
-                const i = flat;
-                const active = i === index;
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-active={active}
-                    aria-selected={active}
-                    onMouseEnter={() => setIndex(i)}
-                    onClick={() => onPick(item)}
-                    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors ${
-                      active ? "bg-bubble" : "hover:bg-bubble"
-                    }`}
-                  >
-                    {i < DIGIT_LIMIT && !query ? (
-                      <kbd className="w-4 shrink-0 rounded border border-line text-center text-[10px] leading-4 text-secondary">
-                        {i + 1}
-                      </kbd>
-                    ) : (
-                      <span className="w-4 shrink-0" />
-                    )}
-                    {/* 会话图标加浅色底 + 细描边：13px 的粗描边方框看着
-                        像一枚复选框（用户反馈），弱化后读作「一条会话」。 */}
-                    {Icon && (
+            )}
+            {groups.map((group, gi) => (
+              <section
+                key={group.group}
+                className={gi > 0 ? "border-t border-subtle" : undefined}
+              >
+                <p className="sticky top-0 z-10 bg-elevated px-4 pb-1 pt-2 text-xs font-semibold text-secondary">
+                  {GROUP_LABEL[group.group]}
+                </p>
+                {group.items.map((item) => {
+                  flat += 1;
+                  const i = flat;
+                  const active = i === index;
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-active={active}
+                      aria-selected={active}
+                      onMouseEnter={() => setIndex(i)}
+                      onClick={() => onPick(item)}
+                      className={`relative flex w-full items-center gap-2 px-4 py-2 text-left transition-colors duration-150 ${
+                        active ? "bg-primary-50" : "hover:bg-primary-50"
+                      }`}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden
+                          className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-primary-500"
+                        />
+                      )}
+                      {/* 固定编号槽 24px：不足 9 项 / 有查询时留空，但不影响图标对齐 */}
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                        {i < DIGIT_LIMIT && !query ? (
+                          <kbd className="flex h-5 min-w-5 items-center justify-center rounded-sm border border-subtle bg-subtle px-1 font-mono text-xs leading-none text-secondary">
+                            {i + 1}
+                          </kbd>
+                        ) : null}
+                      </span>
+                      {/* 固定图标槽 24px：所有分组的图标都落在同一 x */}
                       <span
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] ${
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
                           item.group === "session" ? "bg-bubble" : ""
                         }`}
                       >
-                        <Icon
-                          size={13}
-                          strokeWidth={item.group === "session" ? 1.5 : undefined}
-                          className="shrink-0 text-secondary"
-                        />
+                        {Icon && (
+                          <Icon
+                            size={14}
+                            strokeWidth={
+                              item.group === "session" ? 1.5 : undefined
+                            }
+                            className="shrink-0 text-secondary"
+                          />
+                        )}
                       </span>
-                    )}
-                    {/* 主标题吃掉剩余空间并截断；detail 整体推到右列右对齐 */}
-                    <span className="min-w-0 flex-1 truncate text-sm text-primary">
-                      {item.label}
-                    </span>
-                    {recentIds.has(item.id) && (
-                      <span className="shrink-0 rounded-full border border-brand/40 px-1 text-[9px] leading-4 text-brand">
-                        最近
+                      <span className="min-w-0 flex-1 truncate text-base font-medium text-primary">
+                        {item.label}
+                        {recentIds.has(item.id) && (
+                          <span className="ml-1.5 inline-flex align-middle rounded-full bg-primary-50 px-1.5 py-0.5 text-xs font-medium leading-none text-primary-500">
+                            最近
+                          </span>
+                        )}
                       </span>
-                    )}
-                    {item.detail && (
-                      <span
-                        title={item.detail}
-                        className="ml-2 max-w-[45%] shrink-0 truncate text-right text-[11px] text-secondary"
-                      >
-                        {item.detail}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </section>
-          ))}
+                      {item.detail && (
+                        <span
+                          title={item.detail}
+                          className="ml-3 max-w-[45%] shrink-0 truncate text-right text-xs text-secondary"
+                        >
+                          {item.detail}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </section>
+            ))}
+          </div>
+          {fade.top && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-elevated to-transparent"
+            />
+          )}
+          {fade.bottom && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-elevated to-transparent"
+            />
+          )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[10px] text-secondary">
+        <div className="flex items-center justify-between gap-3 border-t border-subtle px-4 py-2 text-xs text-secondary">
           <span>↑↓ 选择 · Enter 执行 · Esc 关闭</span>
-          <span>1–9 直达</span>
+          <span>
+            {appMode ? `${APP_MODE_SUFFIX[appMode]} 模式 · ` : ""}1–9 直达
+          </span>
         </div>
       </div>
     </div>

@@ -39,7 +39,7 @@ export default function CommandMenu({
       label={title}
       header={
         <>
-          <div className="-mx-1.5 -mt-1.5 mb-1 border-b border-subtle px-3 py-2 text-xs font-medium text-secondary">
+          <div className="-mx-1.5 -mt-1.5 mb-1 border-b border-subtle px-3 py-2 text-xs font-semibold text-secondary">
             {title}
           </div>
           {header}
@@ -57,26 +57,36 @@ export default function CommandMenu({
             aria-selected={active}
             onMouseEnter={() => onHover(i)}
             onClick={() => onPick(item)}
-            className={`flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-left transition-colors duration-150 ${
+            className={`relative flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-left transition-colors duration-150 ${
               active ? "bg-primary-50" : "hover:bg-primary-50"
             }`}
           >
-            {item.icon && (
-              <item.icon
-                size={14}
+            {active && (
+              <span
                 aria-hidden
-                className={`shrink-0 ${active ? "text-primary-500" : "text-secondary"}`}
+                className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-primary-500"
               />
             )}
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+              {item.icon && (
+                <item.icon
+                  size={14}
+                  aria-hidden
+                  className={`shrink-0 ${
+                    active ? "text-primary-500" : "text-secondary"
+                  }`}
+                />
+              )}
+            </span>
             <span
-              className={`shrink-0 text-sm text-primary ${
+              className={`shrink-0 text-base font-medium text-primary ${
                 item.label.startsWith("/") ? "font-mono" : ""
               }`}
             >
               {item.label}
             </span>
             {item.detail && (
-              <span className="min-w-0 flex-1 truncate text-sm text-secondary">
+              <span className="min-w-0 flex-1 truncate text-xs text-secondary">
                 {item.detail}
               </span>
             )}
