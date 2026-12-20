@@ -1,11 +1,7 @@
-name: Release
+name: Linux Build
 
-# 单应用发布：打 v* tag 时在 Windows 与 Linux 上构建根目录的 Aura 桌面应用
-# （一个应用、一个安装包；不按 app 拆分矩阵），产物统一上传到同一个 Release。
-#
-# 构建与发布拆成两个 job：矩阵只产 artifact，publish 单点建草稿 Release、
-# 传完再转公开，避免多个 job 并发 create 同一个 tag 的竞态，也避免
-# releases/latest/download 出现缺资产的窗口。
+# 仅在线构建 Linux 产物并上传 Actions artifact。
+# 不创建/上传/发布 GitHub Release；Windows 安装包由本地带签名构建后手工发布。
 
 on:
   push:
@@ -13,15 +9,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发布的 tag（如 v0.9.0）'
+        description: '要构建的 tag（如 v0.9.0）'
         required: true
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: linux-build-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   plan:
@@ -41,22 +37,13 @@ jobs:
 
   build:
     needs: plan
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            bundles: nsis,msi
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            bundles: deb,appimage
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
 
       - name: Linux 依赖
-        if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
@@ -89,89 +76,42 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: x86_64-unknown-linux-gnu
 
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
-          key: ${{ matrix.target }}
+          key: x86_64-unknown-linux-gnu
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
 
-      - name: 构建（带签名）
-        shell: bash
+      - name: 构建 Linux 产物（带签名）
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        run: pnpm tauri build --target x86_64-unknown-linux-gnu --bundles deb,appimage
 
-      # 资产名对齐 scripts/make-latest-json.ps1 的默认约定：Aura_<ver>_win_x64_Setup.exe
-      # / Aura_<ver>_win_x64.msi；.sig 跟随同名。
-      - name: 重命名发布资产
+      # 产物改名对齐 dev.md / make-latest-json.ps1：
+      # aura_<ver>_amd64.AppImage + .sig 与 aura_<ver>_amd64.deb。
+      - name: 重命名 Linux 产物
         shell: bash
         run: |
           set -euo pipefail
           VER="${{ needs.plan.outputs.version }}"
-          B="src-tauri/target/${{ matrix.target }}/release/bundle"
+          B="src-tauri/target/x86_64-unknown-linux-gnu/release/bundle"
           shopt -s nullglob
-          if [[ "${{ matrix.os }}" == windows-* ]]; then
-            exe=("$B"/nsis/*-setup.exe)
-            msi=("$B"/msi/*.msi)
-            [[ ${#exe[@]} -eq 1 ]] || { echo "::error::NSIS 产物数量异常：${#exe[@]}"; exit 1; }
-            [[ ${#msi[@]} -eq 1 ]] || { echo "::error::MSI 产物数量异常：${#msi[@]}"; exit 1; }
-            mv "${exe[0]}" "$B/nsis/Aura_${VER}_win_x64_Setup.exe"
-            [[ -f "${exe[0]}.sig" ]] && mv "${exe[0]}.sig" "$B/nsis/Aura_${VER}_win_x64_Setup.exe.sig"
-            mv "${msi[0]}" "$B/msi/Aura_${VER}_win_x64.msi"
-            [[ -f "${msi[0]}.sig" ]] && mv "${msi[0]}.sig" "$B/msi/Aura_${VER}_win_x64.msi.sig"
-          else
-            app=("$B"/appimage/*.AppImage)
-            deb=("$B"/deb/*.deb)
-            [[ ${#app[@]} -eq 1 ]] || { echo "::error::AppImage 产物数量异常：${#app[@]}"; exit 1; }
-            mv "${app[0]}" "$B/appimage/Aura_${VER}_amd64.AppImage"
-            [[ -f "${app[0]}.sig" ]] && mv "${app[0]}.sig" "$B/appimage/Aura_${VER}_amd64.AppImage.sig"
-            [[ ${#deb[@]} -eq 1 ]] && mv "${deb[0]}" "$B/deb/Aura_${VER}_amd64.deb"
-          fi
+          app=("$B"/appimage/*.AppImage)
+          deb=("$B"/deb/*.deb)
+          [[ ${#app[@]} -eq 1 ]] || { echo "::error::AppImage 产物数量异常：${#app[@]}"; exit 1; }
+          [[ ${#deb[@]} -eq 1 ]] || { echo "::error::deb 产物数量异常：${#deb[@]}"; exit 1; }
+          mv "${app[0]}" "$B/appimage/aura_${VER}_amd64.AppImage"
+          [[ -f "${app[0]}.sig" ]] && mv "${app[0]}.sig" "$B/appimage/aura_${VER}_amd64.AppImage.sig"
+          mv "${deb[0]}" "$B/deb/aura_${VER}_amd64.deb"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bundle-${{ matrix.target }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle
+          name: bundle-linux-x86_64
+          path: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle
           if-no-files-found: error
           retention-days: 7
-
-  publish:
-    needs: [plan, build]
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: bundle-*
-          path: out/stage
-          merge-multiple: true
-
-      - name: 生成 latest.json
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          NOTES: 'v${{ needs.plan.outputs.version }} 正式版：详见本页 Release 说明。'
-        run: |
-          pwsh -NoProfile -File scripts/make-latest-json.ps1 `
-            -BundleDir (Join-Path $PWD 'out/stage') `
-            -Version $env:VERSION `
-            -Notes $env:NOTES `
-            -Repo 'aura-xyz/aura'
-
-      - name: 建草稿 Release 并上传
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="${{ needs.plan.outputs.tag }}"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "$TAG" --generate-notes
-          find out/stage -type f -print0 | xargs -0 --no-run-if-empty gh release upload "$TAG" --clobber
-          [[ -f out/latest.json ]] && gh release upload "$TAG" out/latest.json --clobber
-          gh release edit "$TAG" --draft=false
