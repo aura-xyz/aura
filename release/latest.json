@@ -1,19 +1,19 @@
 {
     "platforms":  {
                       "windows-x86_64":  {
-                                             "url":  "https://github.com/aura-xyz/aura/releases/download/v0.8.1/Aura_0.8.1_win_x64_Setup.exe",
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMndwb29icGRMNnkwWG8rcGtpVzg2WmI1ZHdlb3hwell3WktYZUtnVHdyRGhwOG1TS1l6VHU5c3U2dm9Wd1dhTk1ZZzIrK2RVWDc5M3F2MmNlVGdSWWRpa2N5c1hHcEFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0NTcyNzU2CWZpbGU6YXVyYV8wLjguMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC44LjEKRW8zVlo1dEcxOFJTTFJQU3lPWWRzd0ZReGJpa0pCd25McDhaWUpsMERrQ1FobkpBNjB4d3V5ckIwbkpMSEFSaGlUdlQrbm5MSzg1amdsSzhUakg4QVE9PQo="
+                                             "url":  "https://github.com/aura-xyz/aura/releases/download/v0.9.0/Aura_0.9.0_win_x64_Setup.exe",
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMndwb29icGRMNjhacHltLzlLWkIvRk80bDRhZ0dUY1pHYXpZayt0WDhZQXQ0SHJVWk41NDNkcmRSSlgzeURUVVg5ZDgvcUR4LzM1Z2gxbU9pQXIwWW9mTmp2WmZKRVFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzcxNTcyCWZpbGU6YXVyYV8wLjkuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC45LjAKYkRlSDM4ME5ad2l5WjlOR2xHN1NIaVJ6akFFejBrZVM0MXVSNTYwQXExRWp5TE9ZU1o3Vno2bnRDQUgyMTljL2tsaDIweUdIcVpyK2VnbkhEYkNrQ2c9PQo="
                                          },
                       "windows-x86_64-msi":  {
-                                                 "url":  "https://github.com/aura-xyz/aura/releases/download/v0.8.1/Aura_0.8.1_win_x64.msi",
-                                                 "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMndwb29icGRMNjJ6RnhoTzN5d3gzMm9aRGRhUS9INllVT0U0Tm95VHIzSjI3RU1UdG9maHY1NCsyZWtRa0orQlN3M3NlYjA5NjZMY2UxKzZrSDRSbTZGSXpZZUJLTmdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0NTcyNzU2CWZpbGU6YXVyYV8wLjguMV94NjRfZW4tVVMubXNpCXZlcnNpb246MC44LjEKYmNYUGNkekEyek80RkZoU2E1YTc3U2U1MVFjT2FvanFrSkd6WUR4cGsrdlhLUzNqSFpKNFMwYXZzWUNKa1VOTmY3ekQ5OEkyNXd4ZHBOb0RVY2V2RHc9PQo="
+                                                 "url":  "https://github.com/aura-xyz/aura/releases/download/v0.9.0/Aura_0.9.0_win_x64.msi",
+                                                 "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMndwb29icGRMNnlvK1pCQlJWM2FPSkdoMXJCSmN2NlRrS2V6UXBHa3hnZ3p1dGpPR1M4b2ptUEFJSHFiVzkyMFprSGRhenN2V3NJWFR1MkIyV2YvbmgycWdFSUhOS3cwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzcxNTcyCWZpbGU6YXVyYV8wLjkuMF94NjRfZW4tVVMubXNpCXZlcnNpb246MC45LjAKT081bUxxRHpQSjZ1d1JUUGFPTlR1S2xSa0RmN29vWnBaOFJqcHdXL1ZCZ3psREg3TWxjTTYwd1g4TVpHV1crSy9LSVgzQkFXelhhYmRlZmhoS1k4QXc9PQo="
                                              },
                       "linux-x86_64":  {
-                                           "url":  "https://github.com/aura-xyz/aura/releases/download/v0.8.1/aura_0.8.1_amd64.AppImage",
-                                           "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMndwb29icGRMNi9oT2FrbTBUYkZUZmkyMjhBT2I3RVJDb2lBOFJHTjlxb3VHKzNxc3Rsblp6Q0RtOFNkcXE5RFkxVnhOMksvR3dZYURMcXB5czBrUFBoUkRBNXorbGc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0NTc1MjU4CWZpbGU6YXVyYV8wLjguMV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuOC4xCk5CTlNLWmR4T2FFQlJHYkVtSW51bE91d0YxV2ZPUzkrT002RTdDZVlqZGQzN1VnVTdqUW5iNFZPdXhHYnFnSjdraFAzWktDeVh4cExva25Na1JJQ0FnPT0K"
+                                           "url":  "https://github.com/aura-xyz/aura/releases/download/v0.9.0/aura_0.9.0_amd64.AppImage",
+                                           "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMndwb29icGRMNjNyTFVVM2cvTDFWVHo3cUxMRk1tS3laWm53akM5eEtxMEs1aWp0MFZ1Y0w4OHF1NnRzVUJGdWdhQjRLbWR4RGlqVXBZcFZ5KzBOY3pxK3lDdEhrOGdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzcxNzU0CWZpbGU6YXVyYV8wLjkuMF9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuOS4wCmVqVjVLNDVQU2pvTW44U3piWjk0NzRuVnBnMGFvbzNoZHhNbTBXSnRoM09sTnp0alZXWFQwTitSMUNkMVh5TmhIUngwQ3dpMW9MTkpYVUxHc1dMQkRRPT0K"
                                        }
                   },
-    "pub_date":  "2026-11-14T05:19:47Z",
-    "version":  "0.8.1",
-    "notes":  "v0.8.1 正式版：MCP 资源与提示词、信任分级与自动重连，交互与性能改进，详见 Release 页。"
+    "pub_date":  "2026-12-20T13:16:06Z",
+    "version":  "0.9.0",
+    "notes":  "v0.9.0 正式版：设计系统与界面重构、Aura Code / Aura Work 双模式、右侧工作台、本地文档解析、MCP 生态与桌面化安全加固，详见 Release 页。"
 }
