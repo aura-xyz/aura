@@ -1,34 +1,54 @@
 /**
- * 右栏标签页的组件侧注册（v0.8.0）。
+ * 右栏标签页的组件侧注册（v0.9.0）。
  *
- * 注册表本身保持纯数据（lib/panels.ts），组件映射留在这里：
- * 新增一种标签 = 注册一条定义 + 在这里挂一个 body，外壳 App.tsx 不用改。
+ * 注册表本身保持纯数据（lib/panels.ts），组件映射留在这里；
+ * 新增一种标签 = 注册一条定义 + 在这里挂一个 body。
  */
 import { Suspense, lazy, type ComponentType } from "react";
-import { Folder, Gauge, Globe, LayoutGrid, ListTodo, Terminal, type LucideIcon } from "lucide-react";
+import {
+  FileText,
+  Folder,
+  Gauge,
+  Globe,
+  LayoutGrid,
+  ListTodo,
+  NotebookPen,
+  Terminal,
+  type LucideIcon,
+} from "lucide-react";
 import { panelRegistry, type PanelDefinition } from "../lib/panels";
 import type { SidebarTab, SidebarTabKind } from "../lib/sidebarTabs";
+import type { AppMode } from "../lib/appMode";
 import type { View } from "./Sidebar";
 import { FileBrowserPanel } from "./FileBrowserPanel";
 import { WebBrowserPanel } from "./WebBrowserPanel";
 import { UsagePanel } from "./UsagePanel";
 import RightPanel from "./RightPanel";
 import SidebarStartPage from "./SidebarStartPage";
+import WorkDocsPanel from "./WorkDocsPanel";
+import ResearchPanel from "./ResearchPanel";
 
-/** xterm 有几百 KB，懒加载，别拖进首屏。 */
 const TerminalPanel = lazy(() => import("./TerminalPanel"));
 
 export interface PanelContext {
   sessionId: string;
   view: View;
-  /** 当前选中的模型 key（用量面板按它查牌价） */
   model?: string;
-  /** 当前标签（终端要从它取 shell 参数） */
   tab: SidebarTab;
-  /** 该标签是不是当前激活的（终端在激活时补一次尺寸同步） */
   active: boolean;
-  /** 开始页用它打开别的标签 */
+  appMode?: AppMode;
+  /** 打开别的标签（开始页 / 跨面板跳转） */
   onOpen: (kind: SidebarTabKind, params?: Record<string, string>) => void;
+  /** 重命名标签 */
+  onRenameTab?: (tabId: string, title: string) => void;
+  /** 切换主区视图（开始页技能入口等） */
+  onNavigateView?: (view: View) => void;
+  /** 当前工作区路径 */
+  workspace?: string;
+  /** 向输入框插入文本（附加文件/摘录/指令） */
+  onInsertInput?: (text: string) => void;
+  /** 切换当前工作区（未锁定会话） */
+  onWorkspaceChange?: (path: string) => void | Promise<void>;
 }
 
 const DEFINITIONS: PanelDefinition[] = [
@@ -36,12 +56,13 @@ const DEFINITIONS: PanelDefinition[] = [
   { id: "files", label: "文件", order: 10 },
   { id: "web", label: "网页", order: 20 },
   { id: "terminal", label: "终端", order: 25 },
+  { id: "docs", label: "文档", order: 28 },
   { id: "todo", label: "任务", order: 30 },
+  { id: "research", label: "研究", order: 32 },
   { id: "usage", label: "用量", order: 40 },
 ];
 
 for (const def of DEFINITIONS) {
-  // 模块可能被重复求值（测试里 resetModules），重复注册要幂等
   if (!panelRegistry.has(def.id)) panelRegistry.register(def);
 }
 
@@ -52,22 +73,40 @@ export const PANEL_ICONS: Record<string, LucideIcon> = {
   terminal: Terminal,
   todo: ListTodo,
   usage: Gauge,
+  docs: FileText,
+  research: NotebookPen,
 };
 
 export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
-  start: ({ onOpen }: PanelContext) => (
+  start: ({
+    appMode = "code",
+    onOpen,
+    onNavigateView,
+    sessionId,
+    workspace,
+    onInsertInput,
+    onWorkspaceChange,
+  }: PanelContext) => (
     <SidebarStartPage
+      appMode={appMode}
+      sessionId={sessionId}
+      workspace={workspace}
+      onInsertInput={onInsertInput}
+      onWorkspaceChange={onWorkspaceChange}
       onOpenFiles={() => onOpen("files")}
       onOpenWeb={() => onOpen("web")}
       onOpenTerminal={(shellPath) =>
         onOpen("terminal", shellPath ? { shell: shellPath } : undefined)
       }
       onOpenMore={(kind) => onOpen(kind)}
+      onOpenView={(v) => onNavigateView?.(v)}
     />
   ),
   files: ({ sessionId }: PanelContext) => <FileBrowserPanel sessionId={sessionId} />,
-  web: () => <WebBrowserPanel />,
-  terminal: ({ sessionId, tab }: PanelContext) => (
+  web: ({ tab, active }: PanelContext) => (
+    <WebBrowserPanel tab={tab} active={active} />
+  ),
+  terminal: ({ sessionId, tab, active }: PanelContext) => (
     <Suspense
       fallback={
         <p className="px-3 py-4 text-xs text-secondary">正在加载终端…</p>
@@ -77,6 +116,7 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
         sessionId={sessionId}
         terminalId={tab.contentId.replace(/^terminal:/, "")}
         shellPath={tab.params?.shell}
+        active={active}
       />
     </Suspense>
   ),
@@ -87,4 +127,6 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
     ) : (
       <p className="px-3 py-4 text-xs text-secondary">任务面板只在对话视图可用</p>
     ),
+  docs: ({ sessionId }: PanelContext) => <WorkDocsPanel sessionId={sessionId} />,
+  research: ({ sessionId }: PanelContext) => <ResearchPanel sessionId={sessionId} />,
 };

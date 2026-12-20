@@ -11,8 +11,9 @@ export const SIDEBAR_MAX = 420;
 export const SIDEBAR_COLLAPSED = 56;
 export const SIDEBAR_AUTO_COLLAPSE = 1024;
 
-export const RIGHTBAR_DEFAULT = 440;
-export const RIGHTBAR_MIN = 320;
+export const RIGHTBAR_DEFAULT = 340;
+export const RIGHTBAR_MIN = 280;
+export const RIGHTBAR_MAX = 560;
 export const RIGHTBAR_MAX_RATIO = 0.7;
 
 export const CENTER_MIN = 400;
@@ -38,7 +39,7 @@ export function clampWidth(px: number, min: number, max: number): number {
  * 把对话区挤成一条缝（对话才是主战场）。
  */
 export function rightbarDefaultWidth(viewport: number): number {
-  return clampWidth(viewport * 0.32, 360, 640);
+  return clampWidth(viewport * 0.28, 320, 360);
 }
 
 /**
@@ -69,7 +70,11 @@ export function computeColumns(
       ? 0
       : Math.min(
           available,
-          clampWidth(rightbarPref, RIGHTBAR_MIN, viewport * RIGHTBAR_MAX_RATIO),
+          clampWidth(
+            rightbarPref,
+            RIGHTBAR_MIN,
+            Math.min(RIGHTBAR_MAX, viewport * RIGHTBAR_MAX_RATIO),
+          ),
         );
   return {
     sidebar,

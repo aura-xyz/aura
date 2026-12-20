@@ -1,55 +1,79 @@
 /**
- * 侧栏开始页（v0.8.0）。
+ * 右侧工作台开始页（v0.9.0）。
  *
- * 右栏不再按「网页 / 文件」分区后，第一次打开是空的——总得给用户一个
- * 落点。开始页就是一列入口卡片：工作区文件 / 新建终端 / 浏览器 / 更多工具。
- *
- * 卡片里的 shell 下拉是**懒加载**的：菜单展开时才去问后端「这台机器上
- * 有哪些 shell」，没展开就不问——枚举要扫 PATH，不该在每次渲染时都做一遍。
+ * 按 Code / Work 应用模式给出不同默认入口：Code 侧重文件、终端、浏览器与
+ * 运行观测；Work 侧重文档产物、网页研究、任务清单与技能模板。
+ * 工作区路径胶囊支持复制、定位资源管理器与切换目录。
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronDown,
+  Copy,
+  ExternalLink,
+  FilePlus2,
+  FileText,
   Folder,
   FolderOpen,
   Globe,
   LayoutGrid,
+  ListTodo,
+  NotebookPen,
+  Sparkles,
   Terminal as TerminalIcon,
+  type LucideIcon,
 } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import AnchoredMenu from "./AnchoredMenu";
-import { getWorkspace } from "../lib/api";
-import { listShells, preferredShell, rememberShell, type ShellProfile } from "../lib/terminal";
+import { getWorkspace, listWorkspaceFiles } from "../lib/api";
+import { notify } from "../lib/notices";
+import {
+  listShells,
+  preferredShell,
+  rememberShell,
+  type ShellProfile,
+} from "../lib/terminal";
+import type { AppMode } from "../lib/appMode";
+import { useShortcuts } from "../hooks/useShortcuts";
+import type { View } from "./Sidebar";
+
+type MoreKind = "todo" | "usage" | "docs" | "research";
 
 interface Props {
-  /** 打开工作区文件标签 */
+  appMode?: AppMode;
+  sessionId?: string;
+  workspace?: string;
+  onWorkspaceChange?: (path: string) => void | Promise<void>;
+  onInsertInput?: (text: string) => void;
   onOpenFiles: () => void;
-  /** 打开网页标签 */
   onOpenWeb: () => void;
-  /** 打开终端标签；给了 shellPath 就用指定的 shell */
   onOpenTerminal: (shellPath?: string) => void;
-  /** 打开更多工具（任务 / 用量） */
-  onOpenMore: (kind: "todo" | "usage") => void;
+  onOpenMore: (kind: MoreKind) => void;
+  onOpenView?: (view: View) => void;
 }
 
 interface CardProps {
-  icon: ReactNode;
+  icon: LucideIcon;
   title: string;
   description: string;
   shortcut?: string;
   onPick: () => void;
-  /** 标题右侧的附加控件（终端卡片的 shell 下拉） */
   aside?: ReactNode;
 }
 
-/**
- * 入口卡片：**整卡可点**（v0.8.1）。
- *
- * 之前只有标题文字是按钮，卡片右侧一大片空白点了没反应——用户的直觉是
- * 「这张卡」能点。所以把点击放到外层容器上，内部的 shell/更多 下拉自己
- * `stopPropagation`，避免点下拉时顺手把标签也切换了。
- */
-function GuideCard({ icon, title, description, shortcut, onPick, aside }: CardProps) {
+function shortcutLabel(raw: string): string {
+  return raw.split("+").join(" + ");
+}
+
+function GuideCard({
+  icon: Icon,
+  title,
+  description,
+  shortcut,
+  onPick,
+  aside,
+}: CardProps) {
   return (
     <div
       role="button"
@@ -63,17 +87,17 @@ function GuideCard({ icon, title, description, shortcut, onPick, aside }: CardPr
           onPick();
         }
       }}
-      className="flex w-full cursor-pointer items-center gap-3 rounded-card border border-line bg-surface px-3 py-2.5 text-left transition-colors hover:border-brand hover:bg-brand/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand/40"
+      className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-subtle bg-elevated px-3 py-2.5 text-left transition-colors hover:border-default hover:bg-subtle"
     >
       <span
         aria-hidden
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-500"
       >
-        {icon}
+        <Icon size={16} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1">
-          <span className="truncate text-sm font-medium text-primary">
+          <span className="truncate text-base font-medium text-primary">
             {title}
           </span>
           {aside}
@@ -83,7 +107,7 @@ function GuideCard({ icon, title, description, shortcut, onPick, aside }: CardPr
         </span>
       </span>
       {shortcut && (
-        <kbd className="shrink-0 rounded border border-line px-1.5 py-0.5 text-xs text-secondary">
+        <kbd className="shrink-0 rounded-sm border border-subtle bg-subtle px-1.5 py-0.5 font-mono text-xs text-secondary">
           {shortcut}
         </kbd>
       )}
@@ -92,29 +116,63 @@ function GuideCard({ icon, title, description, shortcut, onPick, aside }: CardPr
 }
 
 export function SidebarStartPage({
+  appMode = "code",
+  sessionId,
+  workspace: workspaceProp,
+  onWorkspaceChange,
+  onInsertInput,
   onOpenFiles,
   onOpenWeb,
   onOpenTerminal,
   onOpenMore,
+  onOpenView,
 }: Props) {
-  const [workspace, setWorkspace] = useState("");
+  const [workspace, setWorkspace] = useState(workspaceProp ?? "");
   const [shellOpen, setShellOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [moreExpanded, setMoreExpanded] = useState(false);
   const [shells, setShells] = useState<ShellProfile[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [recent, setRecent] = useState<{ path: string; name: string }[]>([]);
   const shellAnchor = useRef<HTMLButtonElement>(null);
   const moreAnchor = useRef<HTMLButtonElement>(null);
+  const shortcuts = useShortcuts();
+
+  useEffect(() => {
+    if (workspaceProp !== undefined) setWorkspace(workspaceProp);
+  }, [workspaceProp]);
 
   useEffect(() => {
     setSelected(preferredShell());
-    // 开始页得说清「这是哪个工作区」：同一台机器上可能有好几个项目，
-    // 打开文件前不知道自己在哪一层是很常见的不安。
+    if (workspaceProp !== undefined) return;
     void getWorkspace()
-      .then((path) => setWorkspace(path))
+      .then((path) => setWorkspace(path ?? ""))
       .catch(() => {});
-  }, []);
+  }, [workspaceProp]);
 
-  // 菜单展开时才去枚举 shell：扫 PATH 不该在每次渲染时都做
+  // 最近修改文件：仅 Code 模式且拿到会话时拉一小段，失败静默
+  useEffect(() => {
+    if (appMode !== "code" || !sessionId || !workspace) {
+      setRecent([]);
+      return;
+    }
+    let live = true;
+    listWorkspaceFiles(sessionId, "", 5)
+      .then((rows) => {
+        if (!live) return;
+        const files = (Array.isArray(rows) ? rows : [])
+          .filter((r) => !r.is_dir)
+          .slice(0, 5);
+        setRecent(files.map((f) => ({ path: f.path, name: f.name })));
+      })
+      .catch(() => {
+        if (live) setRecent([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [appMode, sessionId, workspace]);
+
   useEffect(() => {
     if (!shellOpen || shells !== null) return;
     let cancelled = false;
@@ -137,83 +195,277 @@ export function SidebarStartPage({
     onOpenTerminal(shell.path);
   }
 
+  async function pickWorkspace() {
+    try {
+      const picked = await open({ directory: true, multiple: false });
+      if (typeof picked !== "string" || !picked) return;
+      if (onWorkspaceChange) await onWorkspaceChange(picked);
+      setWorkspace(picked);
+    } catch (e) {
+      notify("error", `选择工作区失败：${String(e)}`);
+    }
+  }
+
+  async function copyWorkspace() {
+    if (!workspace) return;
+    try {
+      await navigator.clipboard.writeText(workspace);
+      notify("ok", "已复制工作区路径");
+    } catch (e) {
+      notify("error", `复制失败：${String(e)}`);
+    }
+  }
+
+  async function revealWorkspace() {
+    if (!workspace) return;
+    try {
+      await revealItemInDir(workspace);
+    } catch (e) {
+      notify("error", `打开目录失败：${String(e)}`);
+    }
+  }
+
   const currentShell = shells?.find((s) => s.path === selected);
+  const filesShortcut = shortcutLabel(shortcuts.openFiles);
+  const terminalShortcut = shortcutLabel(shortcuts.openTerminal);
+  const webShortcut = shortcutLabel(shortcuts.openWeb);
 
   return (
-    <div className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-6">
-      {/* 工作区抬头：开始页最大的信息缺口是「我现在在哪个项目里」 */}
-      {workspace && (
-        <div className="mx-auto mb-3 flex w-full max-w-[380px] items-center gap-1.5 rounded-card border border-line bg-surface px-3 py-2">
-          <FolderOpen size={13} className="shrink-0 text-brand" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-xs text-secondary" title={workspace}>
-            {workspace}
-          </span>
-        </div>
-      )}
-      <div className="mx-auto flex w-full max-w-[380px] flex-col gap-2">
-        <GuideCard
-          icon={<Folder size={16} aria-hidden />}
-          title="工作区文件"
-          description="浏览会话工作区的文件"
-          shortcut="Ctrl + P"
-          onPick={onOpenFiles}
-        />
-
-        <GuideCard
-          icon={<TerminalIcon size={16} aria-hidden />}
-          title="新建终端"
-          description="在会话工作区运行命令"
-          shortcut="Ctrl + `"
-          onPick={() => onOpenTerminal(selected ?? undefined)}
-          aside={
+    <div className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
+      <div className="mx-auto mb-3 flex w-full max-w-[400px] flex-col gap-1.5">
+        {workspace ? (
+          <div className="flex w-full items-center gap-1.5 rounded-lg border border-subtle bg-elevated px-2.5 py-1.5">
+            <FolderOpen size={14} className="shrink-0 text-primary-500" aria-hidden />
+            <span
+              className="min-w-0 flex-1 truncate font-mono text-xs text-secondary"
+              title={workspace}
+            >
+              {workspace}
+            </span>
             <button
               type="button"
-              ref={shellAnchor}
-              aria-label="选择终端 shell"
-              aria-haspopup="menu"
-              aria-expanded={shellOpen}
-              onClick={(e) => {
-                // 卡片整体可点，下拉自己处理，别把「新建终端」也触发掉
-                e.stopPropagation();
-                setShellOpen((v) => !v);
-              }}
-              className="shrink-0 rounded p-0.5 text-secondary transition-colors hover:bg-bubble hover:text-primary"
+              onClick={() => void copyWorkspace()}
+              aria-label="复制工作区路径"
+              title="复制工作区路径"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-secondary transition-colors hover:bg-subtle hover:text-primary"
             >
-              <ChevronDown size={12} aria-hidden />
+              <Copy size={12} aria-hidden />
             </button>
-          }
-        />
-
-        <GuideCard
-          icon={<Globe size={16} aria-hidden />}
-          title="浏览器"
-          description="浏览网页"
-          shortcut="Ctrl + T"
-          onPick={onOpenWeb}
-        />
-
-        <GuideCard
-          icon={<LayoutGrid size={16} aria-hidden />}
-          title="更多工具"
-          description="任务清单、用量统计"
-          onPick={() => onOpenMore("todo")}
-          aside={
             <button
               type="button"
-              ref={moreAnchor}
-              aria-label="展开更多工具"
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              onClick={(e) => {
-                e.stopPropagation();
-                setMoreOpen((v) => !v);
-              }}
-              className="shrink-0 rounded p-0.5 text-secondary transition-colors hover:bg-bubble hover:text-primary"
+              onClick={() => void revealWorkspace()}
+              aria-label="打开工作区目录"
+              title="在资源管理器中打开"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-secondary transition-colors hover:bg-subtle hover:text-primary"
             >
-              <ChevronDown size={12} aria-hidden />
+              <ExternalLink size={12} aria-hidden />
             </button>
-          }
-        />
+            <button
+              type="button"
+              onClick={() => void pickWorkspace()}
+              aria-label="切换工作区"
+              title="切换工作区"
+              className="shrink-0 rounded-sm px-1.5 py-0.5 text-xs text-secondary transition-colors hover:bg-subtle hover:text-primary"
+            >
+              切换
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void pickWorkspace()}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-default bg-elevated px-3 py-2 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+          >
+            <Folder size={13} aria-hidden />
+            还没有工作区，选择文件夹开始
+          </button>
+        )}
+      </div>
+
+      <div className="mx-auto flex w-full max-w-[400px] flex-col gap-2">
+        {appMode === "work" ? (
+          <>
+            <GuideCard
+              icon={FilePlus2}
+              title="新建文档"
+              description="描述文档主题，由 Aura 生成 docx / pdf / md"
+              onPick={() =>
+                onInsertInput?.("请帮我创建一份文档，主题：")
+              }
+            />
+            <GuideCard
+              icon={FileText}
+              title="文档 / 产物"
+              description="查看本会话与工作区生成的文档产物"
+              onPick={() => onOpenMore("docs")}
+            />
+            <GuideCard
+              icon={NotebookPen}
+              title="网页研究"
+              description="浏览网页、摘录要点并整理成笔记"
+              onPick={() => onOpenMore("research")}
+            />
+            <GuideCard
+              icon={ListTodo}
+              title="任务清单"
+              description="同步计划步骤、勾选进度与重排任务"
+              onPick={() => onOpenMore("todo")}
+            />
+            <GuideCard
+              icon={Sparkles}
+              title="技能与模板"
+              description="浏览已安装技能与可复用模板"
+              onPick={() => onOpenView?.("skills")}
+            />
+            <button
+              type="button"
+              onClick={() => setMoreExpanded((v) => !v)}
+              className="mt-1 self-start rounded-md px-2 py-1 text-xs text-secondary transition-colors hover:bg-subtle hover:text-primary"
+            >
+              {moreExpanded ? "收起更多工具" : "更多工具"}
+            </button>
+            {moreExpanded && (
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenWeb}
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                >
+                  浏览器
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenFiles}
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                >
+                  工作区文件
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenTerminal()}
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                >
+                  终端
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenMore("usage")}
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                >
+                  用量统计
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <GuideCard
+              icon={Folder}
+              title="工作区文件"
+              description="浏览会话工作区的文件"
+              shortcut={filesShortcut}
+              onPick={onOpenFiles}
+            />
+            <GuideCard
+              icon={TerminalIcon}
+              title="新建终端"
+              description="在会话工作区运行命令"
+              shortcut={terminalShortcut}
+              onPick={() => onOpenTerminal(selected ?? undefined)}
+              aside={
+                <button
+                  type="button"
+                  ref={shellAnchor}
+                  aria-label="选择终端 shell"
+                  aria-haspopup="menu"
+                  aria-expanded={shellOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShellOpen((v) => !v);
+                  }}
+                  className="shrink-0 rounded-sm p-0.5 text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                >
+                  <ChevronDown size={12} aria-hidden />
+                </button>
+              }
+            />
+            <GuideCard
+              icon={Globe}
+              title="浏览器"
+              description="浏览网页并摘录内容"
+              shortcut={webShortcut}
+              onPick={onOpenWeb}
+            />
+            <GuideCard
+              icon={LayoutGrid}
+              title="更多工具"
+              description="任务清单、用量统计与时间线"
+              onPick={() => setMoreExpanded((v) => !v)}
+              aside={
+                <button
+                  type="button"
+                  ref={moreAnchor}
+                  aria-label="展开更多工具"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMoreOpen((v) => !v);
+                  }}
+                  className="shrink-0 rounded-sm p-0.5 text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                >
+                  <ChevronDown size={12} aria-hidden />
+                </button>
+              }
+            />
+            {moreExpanded && (
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenMore("todo")}
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                >
+                  任务清单
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenMore("usage")}
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                >
+                  用量统计
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenView?.("timeline")}
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                >
+                  操作时间线
+                </button>
+              </div>
+            )}
+            {recent.length > 0 && (
+              <div className="mt-2">
+                <div className="mb-1 px-1 text-xs font-semibold text-secondary">
+                  最近文件
+                </div>
+                <div className="space-y-0.5">
+                  {recent.map((f) => (
+                    <button
+                      key={f.path}
+                      type="button"
+                      onClick={() => onInsertInput?.(`@${f.path}`)}
+                      title={f.path}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                    >
+                      <FileText size={13} className="shrink-0 text-tertiary" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       <AnchoredMenu
@@ -225,9 +477,7 @@ export function SidebarStartPage({
           <p className="px-3 py-1.5 text-xs text-secondary">正在查找可用的 shell…</p>
         )}
         {shells !== null && shells.length === 0 && (
-          <p className="px-3 py-1.5 text-xs text-secondary">
-            没有找到可用的 shell
-          </p>
+          <p className="px-3 py-1.5 text-xs text-secondary">没有找到可用的 shell</p>
         )}
         {shells?.map((shell) => (
           <button
@@ -236,11 +486,11 @@ export function SidebarStartPage({
             role="menuitemradio"
             aria-checked={shell.path === selected}
             onClick={() => pickShell(shell)}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-subtle"
           >
             <span className="min-w-0 flex-1 truncate">{shell.name}</span>
             {shell.path === selected && (
-              <Check size={12} aria-hidden className="shrink-0 text-brand" />
+              <Check size={12} aria-hidden className="shrink-0 text-primary-500" />
             )}
           </button>
         ))}
@@ -258,7 +508,7 @@ export function SidebarStartPage({
             setMoreOpen(false);
             onOpenMore("todo");
           }}
-          className="flex w-full items-center px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
+          className="flex w-full items-center px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-subtle"
         >
           任务清单
         </button>
@@ -269,14 +519,14 @@ export function SidebarStartPage({
             setMoreOpen(false);
             onOpenMore("usage");
           }}
-          className="flex w-full items-center px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-bubble"
+          className="flex w-full items-center px-3 py-1.5 text-left text-sm text-primary transition-colors hover:bg-subtle"
         >
           用量统计
         </button>
       </AnchoredMenu>
 
       {currentShell && (
-        <p className="mx-auto mt-3 w-full max-w-[380px] truncate text-center text-xs text-secondary">
+        <p className="mx-auto mt-3 w-full max-w-[400px] truncate text-center text-xs text-secondary">
           终端默认使用 {currentShell.name}
         </p>
       )}

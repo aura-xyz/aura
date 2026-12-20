@@ -8,9 +8,7 @@ import {
 } from "react";
 import {
   History,
-  Maximize2,
   MessageSquarePlus,
-  Minimize2,
   PanelRight,
   Plug,
   Sparkles,
@@ -88,26 +86,32 @@ import McpPage from "./pages/McpPage";
 import SkillsPage from "./pages/SkillsPage";
 import TimelinePage from "./pages/TimelinePage";
 import OpenInMenu from "./components/OpenInMenu";
-import SidebarTabBar from "./components/SidebarTabBar";
-import SidebarTabBody from "./components/SidebarTabBody";
+import RightSidebar from "./components/RightSidebar";
 import { StoreProvider, useStore } from "./store";
 import {
   START_CONTENT_ID,
   activateTab,
   canCloseTab,
   closeTab,
-  emptyTabsState,
-  loadTabsState,
   openTab,
-  saveTabsState,
+  renameTab,
   terminalContentId,
   type SidebarTabKind,
   type SidebarTabsState,
 } from "./lib/sidebarTabs";
-import { disposeTerminalSession } from "./lib/terminalSessions";
 import {
-  rightbarDefaultWidth,
-  RIGHTBAR_MAX_RATIO,
+  disposeTerminalSession,
+  getTerminalSession,
+} from "./lib/terminalSessions";
+import {
+  loadWorkbenchState,
+  saveWorkbenchState,
+  setModeTabs,
+  updateModeState,
+  type WorkbenchState,
+} from "./lib/workbenchState";
+import {
+  RIGHTBAR_MAX,
   RIGHTBAR_MIN,
   SIDEBAR_AUTO_COLLAPSE,
   SIDEBAR_DEFAULT,
@@ -240,22 +244,18 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
       models.find((m) => m.id === selectedModel)?.context_limit,
     [models, selectedModel],
   );
-  // 初始宽度按视口算一次：屏幕宽就多给右栏（网页/终端要横向空间），
-  // 之后再被用户拖拽覆盖。窗口尺寸变化不重新算——用户拖过的宽度不该
-  // 被一次最大化重置。
-  const [rightbarWidth, setRightbarWidth] = useState(() =>
-    rightbarDefaultWidth(typeof window === "undefined" ? 1280 : window.innerWidth),
+  // 右侧工作台按应用模式持久化：标签集合、激活项、宽度与树展开状态。
+  // 终端进程活不过重启，读档时仍会丢弃 terminal 标签。
+  const [workbench, setWorkbench] = useState<WorkbenchState>(() =>
+    loadWorkbenchState(),
   );
+  const modeState = workbench.modes[appMode];
+  const tabsState: SidebarTabsState = {
+    tabs: modeState.tabs,
+    activeId: modeState.activeId,
+    seq: modeState.seq,
+  };
   const [rightbarFullscreen, setRightbarFullscreen] = useState(false);
-  /**
-   * 右栏改成标签页后，状态从「选中的分区」变成「标签集合 + 当前标签」。
-   * 存档只认标签的**内容身份**，终端标签不持久化——shell 进程活不过重启。
-   */
-  const [tabsState, setTabsState] = useState<SidebarTabsState>(() => {
-    const saved = loadTabsState();
-    if (saved) return saved;
-    return openTab(emptyTabsState(), "start", START_CONTENT_ID, "开始页");
-  });
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [narrowExpanded, setNarrowExpanded] = useState(false);
@@ -297,7 +297,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const cols = computeColumns(
     viewport,
     sidebarWidth,
-    rightbarWidth,
+    modeState.width,
     sidebarIsCollapsed,
     rightbarShown && !rightbarFullscreen,
   );
@@ -318,51 +318,152 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const terminalSeq = useRef(0);
   const openSidebarTab = useCallback(
     (kind: SidebarTabKind, params?: Record<string, string>) => {
-      setTabsState((state) => {
+      setWorkbench((prev) => {
+        const cur = prev.modes[appMode];
+        const state: SidebarTabsState = {
+          tabs: cur.tabs,
+          activeId: cur.activeId,
+          seq: cur.seq,
+        };
+        let next = state;
         switch (kind) {
           case "start":
-            return openTab(state, "start", START_CONTENT_ID, "开始页");
+            next = openTab(state, "start", START_CONTENT_ID, "开始页");
+            break;
           case "files":
-            return openTab(state, "files", "workspace", "文件");
+            next = openTab(state, "files", "workspace", "文件");
+            break;
           case "web":
-            return openTab(state, "web", `web:${crypto.randomUUID()}`, "新标签页");
+            next = openTab(state, "web", `web:${crypto.randomUUID()}`, "新标签页", params);
+            break;
           case "terminal": {
             terminalSeq.current += 1;
             const id = `term${terminalSeq.current}`;
             const n = state.tabs.filter((t) => t.kind === "terminal").length + 1;
-            return openTab(
+            next = openTab(
               state,
               "terminal",
               terminalContentId(id),
               `终端 ${n}`,
               params,
             );
+            break;
           }
           case "todo":
-            return openTab(state, "todo", "todo", "任务");
+            next = openTab(state, "todo", "todo", "任务清单");
+            break;
           case "usage":
-            return openTab(state, "usage", "usage", "用量");
+            next = openTab(state, "usage", "usage", "用量");
+            break;
+          case "docs":
+            next = openTab(state, "docs", "docs", "文档 / 产物");
+            break;
+          case "research":
+            next = openTab(state, "research", "research", "网页研究");
+            break;
         }
+        return setModeTabs(prev, appMode, next);
       });
     },
-    [],
+    [appMode],
   );
 
-  /** 关闭标签。关掉终端标签要把对应的 shell 进程一并结束。 */
-  const closeSidebarTab = useCallback((tabId: string) => {
-    setTabsState((state) => {
-      const tab = state.tabs.find((t) => t.id === tabId);
-      if (!tab) return state;
+  /** 真正关闭标签：终端标签把对应 shell 进程一并结束，其它直接关闭。 */
+  const performCloseTab = useCallback(
+    (tabId: string) => {
+      setWorkbench((prev) => {
+        const cur = prev.modes[appMode];
+        const state: SidebarTabsState = {
+          tabs: cur.tabs,
+          activeId: cur.activeId,
+          seq: cur.seq,
+        };
+        const tab = state.tabs.find((t) => t.id === tabId);
+        if (!tab) return prev;
+        if (tab.kind === "terminal") {
+          void disposeTerminalSession(tab.contentId.replace(/^terminal:/, ""));
+        }
+        return setModeTabs(prev, appMode, closeTab(state, tabId));
+      });
+    },
+    [appMode],
+  );
+
+  /** 关闭标签：运行中的终端先二次确认，避免误关正在跑的命令。 */
+  const closeSidebarTab = useCallback(
+    (tabId: string) => {
+      const tab = modeState.tabs.find((t) => t.id === tabId);
+      if (!tab) return;
       if (tab.kind === "terminal") {
-        void disposeTerminalSession(tab.contentId.replace(/^terminal:/, ""));
+        const id = tab.contentId.replace(/^terminal:/, "");
+        if (getTerminalSession(id)?.status === "running") {
+          void confirm({
+            title: "关闭终端",
+            message: `「${tab.title}」中仍有进程在运行，关闭后进程会被结束。`,
+            confirmText: "关闭终端",
+            danger: true,
+          }).then((ok) => {
+            if (ok) performCloseTab(tabId);
+          });
+          return;
+        }
       }
-      return closeTab(state, tabId);
-    });
-  }, []);
+      performCloseTab(tabId);
+    },
+    [modeState.tabs, confirm, performCloseTab],
+  );
 
   useEffect(() => {
-    saveTabsState(tabsState);
-  }, [tabsState]);
+    saveWorkbenchState(workbench);
+  }, [workbench]);
+
+  const activateSidebarTab = useCallback(
+    (tabId: string) => {
+      setWorkbench((prev) => {
+        const cur = prev.modes[appMode];
+        return setModeTabs(
+          prev,
+          appMode,
+          activateTab(
+            { tabs: cur.tabs, activeId: cur.activeId, seq: cur.seq },
+            tabId,
+          ),
+        );
+      });
+    },
+    [appMode],
+  );
+
+  const renameSidebarTab = useCallback(
+    (tabId: string, title: string) => {
+      setWorkbench((prev) => {
+        const cur = prev.modes[appMode];
+        return setModeTabs(
+          prev,
+          appMode,
+          renameTab(
+            { tabs: cur.tabs, activeId: cur.activeId, seq: cur.seq },
+            tabId,
+            title,
+          ),
+        );
+      });
+    },
+    [appMode],
+  );
+
+  const setRightbarWidth = useCallback(
+    (width: number) => {
+      setWorkbench((prev) => {
+        const cur = prev.modes[appMode];
+        return updateModeState(prev, appMode, {
+          ...cur,
+          width: clampWidth(width, RIGHTBAR_MIN, RIGHTBAR_MAX),
+        });
+      });
+    },
+    [appMode],
+  );
 
   /**
    * v0.7.0：拖入文件 → 把路径附加到输入框。
@@ -582,6 +683,9 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   function onContextMenu(e: ReactMouseEvent) {
     e.preventDefault();
     const target = e.target instanceof Element ? e.target : null;
+    // 右栏面板各自维护自定义菜单（ContextMenu + stopPropagation）；
+    // 冒泡到这里说明没有命中，直接吞掉，不弹全局菜单也不清掉面板菜单。
+    if (target?.closest("[data-workbench]")) return;
 
     const editable = findEditableTarget(target);
     if (editable) {
@@ -879,30 +983,22 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     startWidth: number;
   } | null>(null);
 
-  const startDrag =
-    (side: "sidebar" | "rightbar") => (e: React.PointerEvent) => {
-      e.preventDefault();
-      const el = e.currentTarget as HTMLElement;
-      el.setPointerCapture(e.pointerId);
-      dragRef.current = {
-        side,
-        startX: e.clientX,
-        startWidth: side === "sidebar" ? cols.sidebar : cols.rightbar,
-      };
+  const startDrag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      side: "sidebar",
+      startX: e.clientX,
+      startWidth: cols.sidebar,
     };
+  };
 
   const moveDrag = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d) return;
     const dx = e.clientX - d.startX;
-    if (d.side === "sidebar") {
-      setSidebarWidth(clampWidth(d.startWidth + dx, SIDEBAR_MIN, SIDEBAR_MAX));
-    } else {
-      // 右栏在左边拖：向右拖 dx>0 应该变窄
-      setRightbarWidth(
-        clampWidth(d.startWidth - dx, RIGHTBAR_MIN, viewport * RIGHTBAR_MAX_RATIO),
-      );
-    }
+    setSidebarWidth(clampWidth(d.startWidth + dx, SIDEBAR_MIN, SIDEBAR_MAX));
   };
 
   const endDrag = (e: React.PointerEvent) => {
@@ -943,7 +1039,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <div
             className="absolute top-0 bottom-0 z-10 w-1 cursor-col-resize hover:bg-brand/30"
             style={{ left: cols.sidebar - 2 }}
-            onPointerDown={startDrag("sidebar")}
+            onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
@@ -1024,94 +1120,34 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
         {/* 收起时**保持挂载**（仅 display:none），不卸载子组件：
             否则已打开的文件夹/网页/终端标签与内容会在收起后丢失，
             重新展开就是一张白板。 */}
-        <aside
-          data-state={
-            rightbarClosing ? "closing" : rightbarShown ? "open" : "hidden"
-          }
-          className={`relative flex shrink-0 flex-col overflow-hidden border-l border-line bg-surface ${
-            rightbarClosing ? "rightbar-leave" : "rightbar-enter"
-          } ${
-            rightbarOverlay ? "absolute right-0 top-0 bottom-0 z-20 shadow-lg" : ""
-          } ${rightbarShown ? "" : "hidden"}`}
-          style={{ width: rightbarWidthPx }}
-        >
-            {!rightbarFullscreen && (
-              // 拖拽手柄：加宽到 6px 并给一条居中的抓手线——
-              // 原来只有 1px 宽、hover 才显色，几乎没人发现得了它能拖。
-              // 注意这里在 JS 表达式里，注释必须是 // 而不是 {/* */}。
-              <div
-                className="group absolute left-0 top-0 bottom-0 z-10 w-1.5 cursor-col-resize"
-                onPointerDown={startDrag("rightbar")}
-                onPointerMove={moveDrag}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-                aria-hidden
-              >
-                <span className="absolute left-1/2 top-1/2 h-12 w-px -translate-x-1/2 -translate-y-1/2 rounded-full bg-line transition-colors group-hover:bg-brand" />
-              </div>
-            )}
-            <SidebarTabBar
-              tabs={tabsState.tabs}
-              activeId={tabsState.activeId}
-              canClose={(tabId) => canCloseTab(tabsState, tabId)}
-              onActivate={(tabId) =>
-                setTabsState((state) => activateTab(state, tabId))
-              }
-              onClose={closeSidebarTab}
-              onNew={openSidebarTab}
-              trailing={
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setRightbarFullscreen((v) => !v)}
-                    aria-label={rightbarFullscreen ? "退出面板全屏" : "面板全屏"}
-                    title={rightbarFullscreen ? "退出面板全屏" : "面板全屏"}
-                    className="shrink-0 rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
-                  >
-                    {rightbarFullscreen ? (
-                      <Minimize2 size={13} aria-hidden />
-                    ) : (
-                      <Maximize2 size={13} aria-hidden />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={closeRightbar}
-                    aria-label="关闭面板"
-                    title="关闭面板"
-                    className="shrink-0 rounded-tag p-1 text-secondary transition-colors hover:bg-bubble hover:text-primary"
-                  >
-                    <PanelRight size={13} aria-hidden />
-                  </button>
-                </>
-              }
-            />
-            {/* 标签页的正文区。所有标签都保持挂载，未激活的用 hidden 藏起来——
-                终端进程要继续跑，切回来时屏幕还在；xterm 重建后由会话注册表
-                把此前的输出回放进去。 */}
-            <div className="relative min-h-0 flex-1">
-              {tabsState.tabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  // flex flex-col：正文根节点是 flex-1 的纵向容器，
-                  // 父层不给 flex 上下文时它只能按内容高排，
-                  // iframe / xterm 这类「撑满父容器」的组件会塌成很小一块。
-                  className={`absolute inset-0 flex flex-col ${
-                    tab.id === tabsState.activeId ? "" : "hidden"
-                  }`}
-                >
-                  <SidebarTabBody
-                    tab={tab}
-                    sessionId={activeId}
-                    view={view}
-                    model={selectedModel}
-                    active={tab.id === tabsState.activeId}
-                    onOpen={openSidebarTab}
-                  />
-                </div>
-              ))}
-            </div>
-        </aside>
+        <RightSidebar
+          shown={rightbarShown}
+          closing={rightbarClosing}
+          overlay={rightbarOverlay}
+          fullscreen={rightbarFullscreen}
+          widthPx={rightbarWidthPx}
+          minWidth={RIGHTBAR_MIN}
+          maxWidth={Math.min(RIGHTBAR_MAX, viewport * 0.7)}
+          onWidthChange={setRightbarWidth}
+          onToggleFullscreen={() => setRightbarFullscreen((v) => !v)}
+          onClose={closeRightbar}
+          tabs={tabsState.tabs}
+          activeId={tabsState.activeId}
+          appMode={appMode}
+          canClose={(tabId) => canCloseTab(tabsState, tabId)}
+          onActivate={activateSidebarTab}
+          onCloseTab={closeSidebarTab}
+          onNewTab={openSidebarTab}
+          onRenameTab={renameSidebarTab}
+          sessionId={activeId}
+          view={view}
+          model={selectedModel}
+          onOpenTab={openSidebarTab}
+          onNavigateView={(v) => setView(v)}
+          workspace={activeSession?.workspace || workspace}
+          onInsertInput={insertIntoInput}
+          onWorkspaceChange={setSessionWorkspace}
+        />
         {rightbarShown && (
           <div
             className="absolute top-2 z-30"

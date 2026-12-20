@@ -26,7 +26,10 @@ type LoadState = "loading" | "ready" | "blocked";
 /** 超过这个时长仍无 onLoad，就认为站点拒绝被嵌入。 */
 const LOAD_TIMEOUT_MS = 8000;
 
-export function WebBrowserPanel() {
+export function WebBrowserPanel(_props: {
+  tab?: import("../lib/sidebarTabs").SidebarTab;
+  active?: boolean;
+} = {}) {
   const [history, setHistory] = useState<string[]>([]);
   const [index, setIndex] = useState(-1);
   const [input, setInput] = useState("");
