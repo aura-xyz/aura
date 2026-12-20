@@ -133,6 +133,17 @@ describe("InputArea", () => {
     expect(props.onSend).toHaveBeenCalledWith("第一行\n第二行");
   });
 
+  /// 发送按钮状态：空输入中性灰且禁用，有输入变实心主色
+  it("发送按钮空输入为中性灰，有输入后变实心主色", async () => {
+    mount();
+    const btn = screen.getByRole("button", { name: "发送" });
+    expect(btn).toBeDisabled();
+    expect(btn.className).toContain("bg-muted");
+    await userEvent.type(screen.getByRole("textbox"), "你好");
+    expect(btn).toBeEnabled();
+    expect(btn.className).toContain("bg-primary-500");
+  });
+
   /// 生成中点停止：停止按钮替换发送按钮，且带停止语义
   it("生成中显示停止按钮", async () => {
     const { props } = mount({ busy: true });

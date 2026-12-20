@@ -48,7 +48,7 @@ export default function SkillCard({ title, subtitle, onClick }: SkillCardProps) 
           {title}
         </span>
       </span>
-      <span className="line-clamp-2 min-h-9 w-full break-words text-sm text-secondary">
+      <span className="line-clamp-2 min-h-[41px] w-full break-words text-sm leading-[1.55] text-secondary">
         {subtitle}
       </span>
     </button>

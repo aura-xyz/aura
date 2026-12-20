@@ -64,10 +64,24 @@ interface CardProps {
   shortcut?: string;
   onPick: () => void;
   aside?: ReactNode;
+  /** 可展开类卡片（如「更多工具」）的展开态高亮与 aria-expanded */
+  expanded?: boolean;
 }
 
 function shortcutLabel(raw: string): string {
   return raw.split("+").join(" + ");
+}
+
+/**
+ * 工作区路径按资源管理器习惯展示：Windows 盘符路径统一用反斜杠
+ * （`E:/test/code` → `E:\test\code`），POSIX 路径保持正斜杠。
+ * 展示层只改渲染文本，交给后端的仍是原始路径。
+ */
+export function formatWorkspacePath(path: string): string {
+  if (/^[A-Za-z]:\//.test(path)) {
+    return path.replace(/\/+/g, "/").replace(/\//g, "\\");
+  }
+  return path;
 }
 
 function GuideCard({
@@ -77,12 +91,15 @@ function GuideCard({
   shortcut,
   onPick,
   aside,
+  expanded,
 }: CardProps) {
   return (
     <div
       role="button"
       tabIndex={0}
       aria-label={`打开${title}`}
+      aria-expanded={expanded}
+      data-expanded={expanded ? "true" : undefined}
       onClick={onPick}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
@@ -91,7 +108,11 @@ function GuideCard({
           onPick();
         }
       }}
-      className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-subtle bg-elevated px-3 py-2.5 text-left transition-colors hover:border-default hover:bg-subtle"
+      className={`flex w-full cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+        expanded
+          ? "border-default bg-subtle"
+          : "border-subtle bg-elevated hover:border-default hover:bg-subtle"
+      }`}
     >
       <span
         aria-hidden
@@ -100,13 +121,13 @@ function GuideCard({
         <Icon size={16} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1">
-          <span className="truncate text-base font-medium text-primary">
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-base font-medium leading-5 text-primary">
             {title}
           </span>
           {aside}
         </span>
-        <span className="mt-0.5 block truncate text-xs text-secondary">
+        <span className="mt-0.5 block truncate text-sm leading-5 text-secondary">
           {description}
         </span>
       </span>
@@ -268,47 +289,49 @@ export function SidebarStartPage({
     <div className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
       <div className="mx-auto mb-3 flex w-full max-w-[400px] flex-col gap-1.5">
         {workspace ? (
-          <div className="flex w-full items-center gap-1.5 rounded-lg border border-subtle bg-elevated px-2.5 py-1.5">
+          <div className="flex w-full items-center gap-2 rounded-lg border border-subtle bg-elevated py-1.5 pl-2.5 pr-1.5">
             <FolderOpen size={14} className="shrink-0 text-primary-500" aria-hidden />
             <span
-              className="min-w-0 flex-1 truncate font-mono text-xs text-secondary"
-              title={workspace}
+              className="min-w-0 flex-1 truncate font-mono text-sm text-secondary"
+              title={formatWorkspacePath(workspace)}
             >
-              {workspace}
+              {formatWorkspacePath(workspace)}
             </span>
-            <button
-              type="button"
-              onClick={() => void copyWorkspace()}
-              aria-label="复制工作区路径"
-              title="复制工作区路径"
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-secondary transition-colors hover:bg-subtle hover:text-primary"
-            >
-              <Copy size={12} aria-hidden />
-            </button>
-            <button
-              type="button"
-              onClick={() => void revealWorkspace()}
-              aria-label="打开工作区目录"
-              title="在资源管理器中打开"
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-secondary transition-colors hover:bg-subtle hover:text-primary"
-            >
-              <ExternalLink size={12} aria-hidden />
-            </button>
-            <button
-              type="button"
-              onClick={() => void pickWorkspace()}
-              aria-label="切换工作区"
-              title="切换工作区"
-              className="shrink-0 rounded-sm px-1.5 py-0.5 text-xs text-secondary transition-colors hover:bg-subtle hover:text-primary"
-            >
-              切换
-            </button>
+            <span className="flex shrink-0 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void copyWorkspace()}
+                aria-label="复制工作区路径"
+                title="复制工作区路径"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-secondary transition-colors hover:bg-subtle hover:text-primary"
+              >
+                <Copy size={12} aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => void revealWorkspace()}
+                aria-label="打开工作区目录"
+                title="在资源管理器中打开"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-secondary transition-colors hover:bg-subtle hover:text-primary"
+              >
+                <ExternalLink size={12} aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => void pickWorkspace()}
+                aria-label="切换工作区"
+                title="切换工作区"
+                className="flex h-6 shrink-0 items-center rounded-md px-2 text-sm text-secondary transition-colors hover:bg-subtle hover:text-primary"
+              >
+                切换
+              </button>
+            </span>
           </div>
         ) : (
           <button
             type="button"
             onClick={() => void pickWorkspace()}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-default bg-elevated px-3 py-2 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-default bg-elevated px-3 py-2 text-sm text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
           >
             <Folder size={13} aria-hidden />
             还没有工作区，选择文件夹开始
@@ -353,34 +376,44 @@ export function SidebarStartPage({
             />
             <button
               type="button"
+              aria-expanded={moreExpanded}
               onClick={() => setMoreExpanded((v) => !v)}
-              className="mt-1 self-start rounded-md px-2 py-1 text-xs text-secondary transition-colors hover:bg-subtle hover:text-primary"
+              className={`mt-1 inline-flex items-center gap-1 self-start rounded-md px-2 py-1 text-sm transition-colors hover:bg-subtle hover:text-primary ${
+                moreExpanded ? "bg-subtle text-primary" : "text-secondary"
+              }`}
             >
               {moreExpanded ? "收起更多工具" : "更多工具"}
+              <ChevronDown
+                size={12}
+                aria-hidden
+                className={`translate-y-px transition-transform ${
+                  moreExpanded ? "rotate-180" : ""
+                }`}
+              />
             </button>
             {moreExpanded && (
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={onOpenWeb}
-                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-sm text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
                 >
                   浏览器
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenMore("usage")}
-                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-sm text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
                 >
                   用量统计
                 </button>
               </div>
             )}
-            {recentDocs.length > 0 && (
-              <div className="mt-2">
-                <div className="mb-1 px-1 text-xs font-semibold text-secondary">
-                  最近产物
-                </div>
+            <div className="mt-2">
+              <div className="mb-1 px-1 text-xs font-semibold text-secondary">
+                最近产物
+              </div>
+              {recentDocs.length > 0 ? (
                 <div className="space-y-0.5">
                   {recentDocs.map((d) => (
                     <button
@@ -388,13 +421,11 @@ export function SidebarStartPage({
                       type="button"
                       onClick={() => onOpenMore("docs")}
                       title={d.path}
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-secondary transition-colors hover:bg-subtle hover:text-primary"
                     >
-                      <FileText
-                        size={13}
-                        className="shrink-0 text-primary-500"
-                        aria-hidden
-                      />
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-tertiary">
+                        <FileText size={13} aria-hidden />
+                      </span>
                       <span className="min-w-0 flex-1 truncate">{d.name}</span>
                       <span className="shrink-0 font-mono text-[10px] uppercase text-tertiary">
                         {d.ext}
@@ -402,8 +433,12 @@ export function SidebarStartPage({
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <p className="px-2 py-1 text-sm leading-relaxed text-tertiary">
+                  还没有生成产物，向 Aura 描述任务即可生成文档
+                </p>
+              )}
+            </div>
           </>
         ) : (
           <>
@@ -431,9 +466,9 @@ export function SidebarStartPage({
                     e.stopPropagation();
                     setShellOpen((v) => !v);
                   }}
-                  className="shrink-0 rounded-sm p-0.5 text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center self-center rounded-sm p-0 text-secondary transition-colors hover:bg-subtle hover:text-primary"
                 >
-                  <ChevronDown size={12} aria-hidden />
+                  <ChevronDown size={12} aria-hidden className="translate-y-px" />
                 </button>
               }
             />
@@ -448,6 +483,7 @@ export function SidebarStartPage({
               icon={LayoutGrid}
               title="更多工具"
               description="任务清单、用量统计与时间线"
+              expanded={moreExpanded}
               onPick={() => setMoreExpanded((v) => !v)}
               aside={
                 <button
@@ -460,9 +496,9 @@ export function SidebarStartPage({
                     e.stopPropagation();
                     setMoreOpen((v) => !v);
                   }}
-                  className="shrink-0 rounded-sm p-0.5 text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center self-center rounded-sm p-0 text-secondary transition-colors hover:bg-subtle hover:text-primary"
                 >
-                  <ChevronDown size={12} aria-hidden />
+                  <ChevronDown size={12} aria-hidden className="translate-y-px" />
                 </button>
               }
             />
@@ -471,31 +507,31 @@ export function SidebarStartPage({
                 <button
                   type="button"
                   onClick={() => onOpenMore("todo")}
-                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-sm text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
                 >
                   任务清单
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenMore("usage")}
-                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-sm text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
                 >
                   用量统计
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenView?.("timeline")}
-                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-xs text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
+                  className="rounded-full border border-subtle bg-elevated px-2.5 py-1 text-sm text-secondary transition-colors hover:border-primary-500/45 hover:text-primary"
                 >
                   操作时间线
                 </button>
               </div>
             )}
-            {recent.length > 0 && (
-              <div className="mt-2">
-                <div className="mb-1 px-1 text-xs font-semibold text-secondary">
-                  最近文件
-                </div>
+            <div className="mt-2">
+              <div className="mb-1 px-1 text-xs font-semibold text-secondary">
+                最近文件
+              </div>
+              {recent.length > 0 ? (
                 <div className="space-y-0.5">
                   {recent.map((f) => (
                     <button
@@ -503,15 +539,21 @@ export function SidebarStartPage({
                       type="button"
                       onClick={() => onInsertInput?.(`@${f.path}`)}
                       title={f.path}
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-secondary transition-colors hover:bg-subtle hover:text-primary"
+                      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-secondary transition-colors hover:bg-subtle hover:text-primary"
                     >
-                      <FileText size={13} className="shrink-0 text-tertiary" aria-hidden />
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-tertiary">
+                        <FileText size={13} aria-hidden />
+                      </span>
                       <span className="min-w-0 flex-1 truncate">{f.name}</span>
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <p className="px-2 py-1 text-sm leading-relaxed text-tertiary">
+                  还没有最近修改的文件，打开工作区内文件后会列在这里
+                </p>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -522,10 +564,10 @@ export function SidebarStartPage({
         onClose={() => setShellOpen(false)}
       >
         {shells === null && (
-          <p className="px-3 py-1.5 text-xs text-secondary">正在查找可用的 shell…</p>
+          <p className="px-3 py-1.5 text-sm text-secondary">正在查找可用的 shell…</p>
         )}
         {shells !== null && shells.length === 0 && (
-          <p className="px-3 py-1.5 text-xs text-secondary">没有找到可用的 shell</p>
+          <p className="px-3 py-1.5 text-sm text-secondary">没有找到可用的 shell</p>
         )}
         {shells?.map((shell) => (
           <button
@@ -574,7 +616,7 @@ export function SidebarStartPage({
       </AnchoredMenu>
 
       {currentShell && (
-        <p className="mx-auto mt-3 w-full max-w-[400px] truncate text-center text-xs text-secondary">
+        <p className="mx-auto mt-3 w-full max-w-[400px] truncate text-center text-sm text-secondary">
           终端默认使用 {currentShell.name}
         </p>
       )}

@@ -442,7 +442,7 @@ export function WebBrowserPanel({
           <p className="text-sm text-secondary">
             输入网址开始浏览，或直接输入关键词搜索。
           </p>
-          <p className="max-w-[260px] text-xs leading-relaxed text-tertiary">
+          <p className="max-w-[260px] text-sm leading-relaxed text-tertiary">
             部分站点禁止被嵌入，会显示空白——可用右上角在系统浏览器打开。
             仅支持 http / https，页面脚本在沙箱中运行。
           </p>
@@ -488,7 +488,7 @@ function BlockedGuide({
     >
       <ShieldOff size={26} className="text-secondary" aria-hidden />
       <p className="text-sm font-medium text-primary">该站点拒绝嵌入</p>
-      <p className="max-w-[260px] text-xs leading-relaxed text-secondary">
+      <p className="max-w-[260px] text-sm leading-relaxed text-secondary">
         多数站点用 X-Frame-Options 或 CSP 禁止在第三方窗口打开，内置浏览器无法绕过。
       </p>
       <button

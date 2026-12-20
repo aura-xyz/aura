@@ -62,11 +62,34 @@ describe("buildExampleCards", () => {
     expect(cards[0].subtitle.length).toBeLessThan(100);
   });
 
-  it("常见长度的说明不在数据层预先切断，交给 CSS 两行 clamp", () => {
+  it("内置长描述只取用途句：不带触发场景前缀，也不把枚举带进卡片", () => {
+    const cards = buildExampleCards([
+      skill({
+        name: "pdf",
+        description:
+          "处理 PDF 文件时使用。包括读取或提取文本/表格、合并拆分、旋转页面、加水印、新建 PDF、填写 PDF 表单、加密解密、提取图片，以及对扫描件做 OCR 使其可检索。用户提到 .pdf 文件或要求产出 PDF 时都用本技能。",
+      }),
+      skill({
+        name: "docx",
+        description:
+          "创建、读取或修改 Word 文档（.docx/.dotx）时使用。触发场景：提到 Word 文档、.docx/.dotx 后缀、需要目录/标题/页码/页眉信纸等排版的专业文档，或从现有 docx 提取、重排内容，插入替换图片，查找替换，处理修订（红线）与批注。",
+      }),
+    ]);
+    expect(cards[0].subtitle).toBe("处理 PDF 文件时使用。");
+    expect(cards[1].subtitle).toBe(
+      "创建、读取或修改 Word 文档（.docx/.dotx）时使用。",
+    );
+    expect(cards[0].subtitle).not.toContain("加水");
+    expect(cards[1].subtitle).not.toContain("触发场景");
+  });
+
+  it("以触发场景开头的描述去掉前缀并交给超长截断兜底", () => {
     const desc =
       "触发场景：提取文档要点并整理成结构化清单，再补充引用出处与待确认的问题";
     const cards = buildExampleCards([skill({ name: "docx", description: desc })]);
-    expect(cards[0].subtitle).toBe(desc);
+    expect(cards[0].subtitle).toBe(
+      "提取文档要点并整理成结构化清单，再补充引用出处与待确认的问题",
+    );
     expect(cards[0].subtitle.endsWith("…")).toBe(false);
   });
 
@@ -75,11 +98,12 @@ describe("buildExampleCards", () => {
       skill({
         name: "clean",
         description:
-          "处理文档、表格与演示文稿，并整理归档_需要更长的说明才能触发截断逻辑_结尾还要继续补充一些文字，保证超过九十六个字符的上限并且在自然断点处停止，避免悬空标点。后面再补一些内容确保长度足够长，不会因为太短而跳过截断分支",
+          "处理文档、表格与演示文稿，并整理归档_需要更长的说明才能触发截断逻辑_结尾还要继续补充一些文字，保证超过上限并且在自然断点处停止，避免悬空标点，后面再补一些内容确保长度足够长。",
       }),
     ]);
     const s = cards[0].subtitle;
     expect(s.endsWith("…")).toBe(true);
+    expect(s.length).toBeLessThanOrEqual(35);
     expect(s).not.toMatch(/[、，,；;:_\-]…$/);
   });
 

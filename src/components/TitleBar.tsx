@@ -67,7 +67,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
           type="button"
           onClick={onSearch}
           title="搜索会话 · Ctrl + K"
-          className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs text-secondary transition-colors hover:border-brand hover:text-primary md:flex"
+          className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm text-secondary transition-colors hover:border-brand hover:text-primary md:flex"
         >
           <Search size={12} aria-hidden />
           <span>搜索会话、技能与命令</span>

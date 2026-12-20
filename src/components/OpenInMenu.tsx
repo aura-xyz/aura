@@ -146,7 +146,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
 
   return (
     <div ref={anchorRef} className="relative shrink-0">
-      <div className="inline-flex items-center rounded-tag border border-line bg-bubble text-secondary">
+      <div className="inline-flex h-7 items-center text-secondary">
         <button
           type="button"
           disabled={disabled}
@@ -159,7 +159,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
                 : "在…中打开当前工作区"
               : "请先选择工作区"
           }
-          className="flex items-center px-1.5 py-1 transition-colors enabled:hover:bg-surface enabled:hover:text-primary disabled:opacity-40"
+          className="flex h-7 w-7 items-center justify-center rounded-md transition-colors enabled:hover:bg-subtle enabled:hover:text-primary disabled:opacity-40"
         >
           <AppGlyph id={preferred?.id ?? ""} />
         </button>
@@ -172,7 +172,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
           title="选择打开方式"
           aria-haspopup="menu"
           aria-expanded={open}
-          className="flex items-center px-1 py-1 transition-colors enabled:hover:bg-surface enabled:hover:text-primary disabled:opacity-40"
+          className="flex h-7 w-5 items-center justify-center rounded-md transition-colors enabled:hover:bg-subtle enabled:hover:text-primary disabled:opacity-40"
         >
           <ChevronDown size={12} aria-hidden />
         </button>

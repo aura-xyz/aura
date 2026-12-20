@@ -230,7 +230,7 @@ function toggleExpand(w: string) {
               onClick={block.onClick}
               aria-current={active ? "page" : undefined}
               title={isNew || collapsed ? hint : undefined}
-              className={`group flex w-full items-center rounded-tag py-2 text-left text-sm transition-colors ${
+              className={`group flex w-full items-center rounded-tag py-2 text-left text-base transition-colors ${
                 collapsed ? "justify-center gap-0 px-0" : "gap-2.5 pl-1 pr-2"
               } ${
                 isNew && !collapsed
@@ -317,7 +317,7 @@ const isOpen = expanded.has(w);
                     onClick={() => toggleExpand(w)}
                     aria-expanded={isOpen}
                     title={w}
-                    className={`flex w-full min-w-0 items-center gap-2 rounded-tag py-1.5 pl-1 pr-2 text-left text-sm transition-colors ${
+                    className={`flex w-full min-w-0 items-center gap-2 rounded-tag py-1.5 pl-1 pr-2 text-left text-base transition-colors ${
                       isCurrent ? "bg-bubble" : "hover:bg-bubble"
                     }`}
                   >
@@ -396,7 +396,7 @@ const isOpen = expanded.has(w);
                                       }}
                                       className="min-w-0 flex-1 px-2 py-1 text-left"
                                     >
-                                      <div className="truncate text-sm">{s.title}</div>
+                                      <div className="truncate text-base">{s.title}</div>
                                       {/* A1 第二段：会话行第二行 11px 相对时间（C52 补齐）。
                                           设置页可关闭（小屏 / 多对话时省行高）。 */}
                                       {showSessionTime &&
@@ -466,7 +466,7 @@ const isOpen = expanded.has(w);
           onClick={onOpenSettings}
           aria-current={view === "settings" ? "page" : undefined}
           title={collapsed ? `设置 · ${shortcuts.openSettings}` : undefined}
-          className={`flex w-full items-center rounded-tag py-1.5 text-sm transition-colors hover:bg-bubble hover:text-primary ${
+          className={`flex w-full items-center rounded-tag py-1.5 text-base transition-colors hover:bg-bubble hover:text-primary ${
             collapsed ? "justify-center gap-0 px-0" : "gap-2.5 pl-1 pr-2"
           } ${
             view === "settings"
@@ -520,7 +520,7 @@ const isOpen = expanded.has(w);
                     setWsOpen(false);
                   }}
                   title={count > 0 ? `${w} · ${count} 个对话` : w}
-                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors ${
+                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-base transition-colors ${
                     isCurrent
                       ? "bg-bubble-user font-medium text-primary"
                       : "hover:bg-bubble"

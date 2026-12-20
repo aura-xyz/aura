@@ -135,7 +135,7 @@ export default function ResearchPanel({
             <NotebookPen size={20} aria-hidden />
           </div>
           <p className="text-sm font-medium text-primary">还没有研究笔记</p>
-          <p className="max-w-[250px] text-xs leading-relaxed text-secondary">
+          <p className="max-w-[250px] text-sm leading-relaxed text-secondary">
             在内置浏览器中右键页面或点「页面操作 → 摘录到网页研究」，摘录会汇总在这里。
           </p>
           {onOpenBrowser && (
@@ -187,7 +187,7 @@ export default function ResearchPanel({
                   </button>
                 </div>
                 {note.excerpt && (
-                  <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-xs leading-relaxed text-secondary">
+                  <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-secondary">
                     {note.excerpt}
                   </p>
                 )}
@@ -229,7 +229,7 @@ export default function ResearchPanel({
             ))}
           </ul>
           {onOpenDocs && (
-            <p className="px-1 pt-2 text-center text-xs text-tertiary">
+            <p className="px-1 pt-2 text-center text-sm text-tertiary">
               整理后的文档可在
               <button
                 type="button"

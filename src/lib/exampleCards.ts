@@ -30,11 +30,16 @@ export interface ExampleCard {
 }
 
 /**
- * 数据层的兜底上限只防超长文本；常规说明不预先切断（旧版 40 字会在窄列里
- * 过早出现「触发场景：提…」）。真实两行截断交给 CSS `line-clamp-2`，
- * 列宽拉宽后能完整显示一行半以上再省略。
+ * 卡片副标题上限：约两行 13px 中文（卡片列宽约 240px）。
+ * 控制在数据层先把长描述收干净，避免 CSS 两行 clamp 在词中间硬切
+ * （如「触发场景：提…」「加水…」）。CSS 仍保留 line-clamp 作兜底。
  */
-const SUBTITLE_MAX = 96;
+const SUBTITLE_MAX = 34;
+
+/** 内置技能描述常在用途句后拼接「触发场景：…」，卡片只展示用途句。 */
+const TRIGGER_MARKER = /触发场景\s*[:：]/;
+/** 第一个完整句（句号 / 感叹号 / 问号结尾）。 */
+const FIRST_SENTENCE = /^([\s\S]+?[。！？])/;
 
 /** 引导语的模板。按技能名生成，用户一眼知道这条消息会做什么 */
 function promptFor(name: string): string {
@@ -99,9 +104,32 @@ export function buildExampleCards(skills: SkillView[]): ExampleCard[] {
   return builtin.slice(0, MAX_CARDS).map((s) => ({
     name: s.name,
     title: s.name,
-    subtitle: truncateDescription(s.description, SUBTITLE_MAX),
+    subtitle: summarizeDescription(s.description),
     prompt: promptFor(s.name),
   }));
+}
+
+/**
+ * 卡片副标题整理：
+ * 1. 去掉「触发场景：」及其后的触发条件长尾（只保留用途句）；
+ * 2. 只取第一个完整句，避免把「包括…/加水印/…」这类长枚举带进卡片；
+ * 3. 仍超长时在自然断点截断并加省略号，去掉末尾悬空标点。
+ */
+function summarizeDescription(raw: string): string {
+  let text = raw.replace(/\s+/g, " ").trim();
+  const trigger = text.search(TRIGGER_MARKER);
+  if (trigger > 0) {
+    text = text.slice(0, trigger).trim();
+  } else if (trigger === 0) {
+    text = text.replace(/^触发场景\s*[:：]\s*/, "").trim();
+  }
+  const sentence = FIRST_SENTENCE.exec(text);
+  if (sentence?.[1]?.trim()) {
+    text = sentence[1].trim();
+  }
+  // 非句末悬空标点直接清掉，避免「…、」「…，」结尾
+  text = text.replace(/[、，,；;：:]+$/g, "").trim();
+  return truncateDescription(text, SUBTITLE_MAX);
 }
 
 /**
@@ -116,7 +144,7 @@ function truncateDescription(desc: string, max: number): string {
   let cut = flat.slice(0, max);
   let boundary = -1;
   for (const ch of BREAK_CHARS) boundary = Math.max(boundary, cut.lastIndexOf(ch));
-  if (boundary >= Math.floor(max * 0.6)) {
+  if (boundary >= Math.floor(max * 0.55)) {
     cut = cut.slice(0, boundary);
   } else {
     // 没找到标点时至少别把英文单词/下划线词根从中间劈开

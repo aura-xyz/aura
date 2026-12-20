@@ -295,7 +295,7 @@ export default function WorkDocsPanel({
             <p className="text-sm font-medium text-primary">
               {doc.name}
             </p>
-            <p className="max-w-[240px] text-xs leading-relaxed text-secondary">
+            <p className="max-w-[240px] text-sm leading-relaxed text-secondary">
               {ext.toUpperCase() || "该"} 文件暂不支持内置预览，可在文件夹中打开或附加到对话。
             </p>
             <button
@@ -393,7 +393,7 @@ export default function WorkDocsPanel({
           <p className="text-sm font-medium text-primary">
             {query.trim() ? "没有匹配的文档" : "还没有文档 / 产物"}
           </p>
-          <p className="max-w-[250px] text-xs leading-relaxed text-secondary">
+          <p className="max-w-[250px] text-sm leading-relaxed text-secondary">
             {query.trim()
               ? "换个关键词，或清空筛选查看全部文档。"
               : "让 Aura 生成文档或表格，生成的文件会自动汇总在这里。"}

@@ -170,7 +170,7 @@ function SkillCard({
           )}
         </div>
         {/* 第二行：描述最多两行 */}
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-secondary">
+        <p className="mt-1 line-clamp-2 text-sm leading-[1.55] text-secondary">
           {skill.description}
         </p>
       </div>
@@ -271,7 +271,7 @@ function MarketCard({
               </span>
             )}
           </div>
-          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-secondary">
+          <p className="mt-1 line-clamp-2 text-sm leading-[1.55] text-secondary">
             {item.description}
           </p>
         </div>

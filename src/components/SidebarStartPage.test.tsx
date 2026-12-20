@@ -108,5 +108,32 @@ describe("侧栏开始页", () => {
     expect(screen.getByRole("button", { name: "用量统计" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "终端" })).toBeNull();
     expect(screen.queryByRole("button", { name: "工作区文件" })).toBeNull();
+    expect(screen.getByText(/还没有生成产物/)).toBeInTheDocument();
+  });
+
+  it("工作区路径按 Windows 反斜杠 + 等宽字体展示", async () => {
+    await mount({ workspace: "E:/test/code" });
+    const path = screen.getByText("E:\\test\\code");
+    expect(path.className).toContain("font-mono");
+    expect(path.className).toContain("text-sm");
+    // 路径栏右侧三个操作仍可用，且按钮为小圆底 hover
+    expect(screen.getByRole("button", { name: "复制工作区路径" }).className).toContain("hover:bg-subtle");
+    expect(screen.getByRole("button", { name: "打开工作区目录" }).className).toContain("hover:bg-subtle");
+    expect(screen.getByRole("button", { name: "切换工作区" }).className).toContain("hover:bg-subtle");
+    const { formatWorkspacePath } = await import("./SidebarStartPage");
+    expect(formatWorkspacePath("/home/me/project")).toBe("/home/me/project");
+    expect(formatWorkspacePath("E:/test/code")).toBe("E:\\test\\code");
+  });
+
+  it("「更多工具」点击进入展开态并显示浅灰引导；无最近文件时给引导文案", async () => {
+    await mount();
+    const card = screen.getByRole("button", { name: "打开更多工具" });
+    expect(card).toHaveAttribute("aria-expanded", "false");
+    expect(card.className).toContain("border-subtle");
+    fireEvent.click(card);
+    expect(card).toHaveAttribute("aria-expanded", "true");
+    expect(card.className).toContain("bg-subtle");
+    expect(screen.getByRole("button", { name: "操作时间线" })).toBeInTheDocument();
+    expect(screen.getByText(/还没有最近修改的文件/)).toBeInTheDocument();
   });
 });

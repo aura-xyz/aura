@@ -1272,7 +1272,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
               onClick={() => openRightbar()}
               aria-label="打开侧边面板"
               title="打开侧边面板"
-              className="rounded-tag p-1.5 text-secondary transition-colors hover:bg-bubble hover:text-primary"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-secondary transition-colors hover:bg-subtle hover:text-primary"
             >
               <PanelRight size={14} aria-hidden />
             </button>
