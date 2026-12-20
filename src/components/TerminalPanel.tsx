@@ -30,6 +30,10 @@ import { TERMINAL_PALETTES } from "../lib/theme";
 import { copyText } from "../lib/clipboard";
 import { notify } from "../lib/notices";
 import { formatTerminalSelection } from "../lib/workbenchComposer";
+import {
+  clearWorkbenchContext,
+  publishWorkbenchContext,
+} from "../lib/workbenchContext";
 
 interface Props {
   /** 会话 id：后端据此决定终端的工作目录 */
@@ -156,6 +160,22 @@ export function TerminalPanel({
     measureRef.current?.();
     xtermRef.current?.focus();
   }, [active]);
+
+  // 当前激活的终端把目录登记为工作台上下文
+  useEffect(() => {
+    if (active === false) return;
+    const cwd = workspace || info?.cwd || "";
+    if (cwd) {
+      publishWorkbenchContext({
+        kind: "terminal",
+        title: terminalName || info?.shellName || "终端",
+        path: cwd,
+      });
+    }
+    return () => {
+      clearWorkbenchContext("terminal");
+    };
+  }, [active, workspace, info?.cwd, info?.shellName, terminalName]);
 
   useEffect(() => {
     const host = hostRef.current;

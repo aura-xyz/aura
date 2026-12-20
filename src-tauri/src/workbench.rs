@@ -449,6 +449,51 @@ pub async fn require_ui_approval(
     }
 }
 
+/// 把工作台关键动作（如附加当前上下文）写入操作时间线（Notice 条目）。
+#[tauri::command]
+pub fn record_workbench_action(
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+    title: String,
+    detail: Option<String>,
+) -> Result<(), String> {
+    let sid = session_id.trim();
+    if sid.is_empty() {
+        return Ok(());
+    }
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("标题不能为空".into());
+    }
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| "数据库状态锁已损坏".to_string())?;
+    let seq: i64 = db
+        .query_row(
+            "SELECT COALESCE(MAX(seq) + 1, 0) FROM timeline WHERE session_id = ?1",
+            rusqlite::params![sid],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let ts_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let mut entry = crate::timeline::TimelineEntry::new(
+        sid,
+        seq,
+        ts_ms,
+        0,
+        crate::timeline::EntryKind::Notice,
+        title,
+    );
+    entry.detail = detail.filter(|d| !d.trim().is_empty());
+    crate::db::add_timeline_entry(&db, &entry)
+        .map_err(|e| format!("记录时间线失败：{e}"))?;
+    Ok(())
+}
+
 /// 列出当前会话工作区（及授权目录）内的文档 / 产物。
 #[tauri::command]
 pub async fn list_workspace_documents(

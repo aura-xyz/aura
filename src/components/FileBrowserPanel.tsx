@@ -43,6 +43,10 @@ import { directoryNotice, truncationNotice } from "../lib/filePreview";
 import { notify } from "../lib/notices";
 import { copyText } from "../lib/clipboard";
 import { formatCodeQuote, formatFileAttachment } from "../lib/workbenchComposer";
+import {
+  clearWorkbenchContext,
+  publishWorkbenchContext,
+} from "../lib/workbenchContext";
 import Markdown from "./Markdown";
 import ContextMenu, { type MenuState } from "./ContextMenu";
 import { assetUrl } from "../lib/assetUrl";
@@ -230,6 +234,23 @@ export function FileBrowserPanel({
   useEffect(() => {
     if (renaming) renameInputRef.current?.focus();
   }, [renaming]);
+
+  // 预览文件时登记工作台上下文，供命令面板「附加当前上下文」使用
+  useEffect(() => {
+    if (preview) {
+      publishWorkbenchContext({
+        kind: "files",
+        title: preview.name,
+        path: preview.path,
+      });
+    } else {
+      clearWorkbenchContext("files");
+    }
+  }, [preview?.path, preview?.name]);
+  useEffect(
+    () => () => clearWorkbenchContext("files"),
+    [],
+  );
   useEffect(() => {
     if (creating) newInputRef.current?.focus();
   }, [creating]);

@@ -1014,3 +1014,12 @@ export function listWorkspaceDocuments(
 ): Promise<WorkspaceDocument[]> {
   return invoke("list_workspace_documents", { sessionId, limit });
 }
+
+/** 把工作台关键动作写入操作时间线（Notice）。失败不阻塞主流程。 */
+export function recordWorkbenchAction(
+  sessionId: string,
+  title: string,
+  detail?: string,
+): Promise<void> {
+  return invoke("record_workbench_action", { sessionId, title, detail });
+}

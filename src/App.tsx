@@ -31,6 +31,7 @@ import {
   checkAllowlistPath,
   listSkills,
   listWorkspaceFiles,
+  recordWorkbenchAction,
   type FileCandidate,
   type SkillView,
 } from "./lib/api";
@@ -103,6 +104,10 @@ import {
   disposeTerminalSession,
   getTerminalSession,
 } from "./lib/terminalSessions";
+import {
+  formatWorkbenchContext,
+  getWorkbenchContext,
+} from "./lib/workbenchContext";
 import {
   loadWorkbenchState,
   saveWorkbenchState,
@@ -926,6 +931,44 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
       setView("mcp");
     } else if (value === "timeline") {
       setView("timeline");
+    } else if (value.startsWith("workbench:")) {
+      const action = value.slice("workbench:".length);
+      if (action === "attach") {
+        const ctx = getWorkbenchContext();
+        const text = formatWorkbenchContext(ctx);
+        if (!text) {
+          notify("error", "当前没有可附加的工作台上下文");
+        } else {
+          insertIntoInput(text);
+          notify("ok", "已附加当前工作台上下文");
+          if (activeId) {
+            void recordWorkbenchAction(
+              activeId,
+              `工作台：附加${ctx?.kind === "web" ? "网页" : ctx?.kind === "terminal" ? "终端目录" : "文件"}`,
+              text,
+            ).catch(() => {});
+          }
+        }
+      } else if (action === "toggle") {
+        if (rightbarShown) closeRightbar();
+        else openRightbar();
+      } else if (action === "start") {
+        openRightbar();
+        openSidebarTab("start");
+      } else if (
+        [
+          "files",
+          "terminal",
+          "web",
+          "docs",
+          "research",
+          "todo",
+          "usage",
+        ].includes(action)
+      ) {
+        openRightbar();
+        openSidebarTab(action as SidebarTabKind);
+      }
     } else if (value === "export") {
       if (activeSession) {
         void downloadSessionZip(activeSession.id, activeSession.title)

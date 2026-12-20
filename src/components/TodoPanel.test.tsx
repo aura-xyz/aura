@@ -25,9 +25,9 @@ describe("TodoPanel", () => {
     const { container } = render(<TodoPanel todos={TODOS} />);
     const items = container.querySelectorAll("li");
     const inProgress = Array.from(items).find((li) => li.textContent?.includes("改接口"));
-    expect(inProgress?.querySelector("span.bg-brand")).not.toBeNull();
+    expect(inProgress?.querySelector("span.bg-primary-500")).not.toBeNull();
 
     const done = Array.from(items).find((li) => li.textContent?.includes("读代码"));
-    expect(done?.querySelector("span.bg-brand")).toBeNull();
+    expect(done?.querySelector("span.bg-primary-500")).toBeNull();
   });
 });

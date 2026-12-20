@@ -30,6 +30,10 @@ import { copyText } from "../lib/clipboard";
 import { notify } from "../lib/notices";
 import { formatWebReference } from "../lib/workbenchComposer";
 import { addResearchNote } from "../lib/researchNotes";
+import {
+  clearWorkbenchContext,
+  publishWorkbenchContext,
+} from "../lib/workbenchContext";
 import type { SidebarTab } from "../lib/sidebarTabs";
 
 /** iframe 的加载状态；`blocked` 是超时推断，不是浏览器给的明确信号。 */
@@ -87,6 +91,24 @@ export function WebBrowserPanel({
   useEffect(() => {
     if (active && !current) inputRef.current?.focus();
   }, [active, current]);
+
+  // 激活的浏览器标签把当前页面登记为工作台上下文
+  useEffect(() => {
+    if (active === false) return;
+    if (!current) {
+      clearWorkbenchContext("web");
+      return;
+    }
+    publishWorkbenchContext({
+      kind: "web",
+      title: meta?.title?.trim() || tab?.title || current,
+      url: current,
+      excerpt: meta?.description?.trim() || meta?.excerpt?.trim() || "",
+    });
+    return () => {
+      clearWorkbenchContext("web");
+    };
+  }, [active, current, meta?.title, meta?.description, meta?.excerpt, tab?.title]);
 
   // 每次换页或刷新都重置加载态并重新计时：上一次的超时不能宣告新页面的死刑。
   useEffect(() => {

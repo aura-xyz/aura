@@ -30,12 +30,12 @@ interface Props {
 
 function StatusIcon({ status }: { status: TodoStatus }) {
   if (status === "done") {
-    return <Check size={12} className="text-brand" aria-hidden />;
+    return <Check size={12} className="text-primary-500" aria-hidden />;
   }
   if (status === "in_progress") {
-    return <Loader2 size={12} className="animate-spin text-brand" aria-hidden />;
+    return <Loader2 size={12} className="animate-spin text-primary-500" aria-hidden />;
   }
-  return <span className="block size-3 rounded-full border border-line" aria-hidden />;
+  return <span className="block size-3 rounded-full border border-default" aria-hidden />;
 }
 
 function statusLabel(status: TodoStatus): string {
@@ -102,7 +102,7 @@ export default function TodoPanel({
   return (
     <section
       aria-label="任务清单"
-      className="mx-3 mb-3 rounded-card border border-line bg-surface"
+      className="mx-3 mb-3 rounded-card border border-default bg-elevated"
     >
       <button
         type="button"
@@ -124,10 +124,10 @@ export default function TodoPanel({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label="任务进度"
-            className="h-1 w-[60px] overflow-hidden rounded-full bg-bubble"
+            className="h-1 w-[60px] overflow-hidden rounded-full bg-subtle"
           >
             <span
-              className="block h-full rounded-full bg-brand transition-[width] duration-300"
+              className="block h-full rounded-full bg-primary-500 transition-[width] duration-300"
               style={{ width: `${percent}%` }}
             />
           </span>
@@ -146,7 +146,7 @@ export default function TodoPanel({
                 className={[
                   "group flex items-start gap-2 rounded-md px-1.5 py-1 text-sm leading-snug transition-colors",
                   t.status === "in_progress"
-                    ? "bg-bubble text-primary"
+                    ? "bg-subtle text-primary"
                     : "text-secondary",
                 ].join(" ")}
               >
@@ -154,7 +154,7 @@ export default function TodoPanel({
                 {t.status === "in_progress" && (
                   <span
                     aria-hidden="true"
-                    className="mt-1 h-3.5 w-0.5 shrink-0 rounded-full bg-brand"
+                    className="mt-1 h-3.5 w-0.5 shrink-0 rounded-full bg-primary-500"
                   />
                 )}
                 <button
@@ -170,7 +170,7 @@ export default function TodoPanel({
                   <span
                     className={
                       t.status === "done"
-                        ? "break-words line-through decoration-line"
+                        ? "break-words line-through"
                         : "break-words"
                     }
                   >
@@ -241,14 +241,14 @@ export default function TodoPanel({
                 }}
                 placeholder="添加步骤"
                 aria-label="添加步骤"
-                className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1 text-xs outline-none transition-colors placeholder:text-secondary focus:border-primary-500/45"
+                className="min-w-0 flex-1 rounded-md border border-default bg-transparent px-2 py-1 text-xs outline-none transition-colors placeholder:text-secondary focus:border-primary-500/45"
               />
               <button
                 type="button"
                 aria-label="新增步骤"
                 onClick={submitDraft}
                 disabled={!draft.trim()}
-                className="shrink-0 rounded-md border border-line p-1 text-secondary transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
+                className="shrink-0 rounded-md border border-default p-1 text-secondary transition-colors hover:border-primary-500/45 hover:text-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Plus size={11} aria-hidden />
               </button>

@@ -31,6 +31,10 @@ import { FILE_KIND_TINT, fileKindOf } from "../lib/fileIcon";
 import { copyText } from "../lib/clipboard";
 import { notify } from "../lib/notices";
 import { formatFileAttachment } from "../lib/workbenchComposer";
+import {
+  clearWorkbenchContext,
+  publishWorkbenchContext,
+} from "../lib/workbenchContext";
 
 interface Props {
   sessionId: string;
@@ -114,6 +118,22 @@ export default function WorkDocsPanel({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (preview) {
+      publishWorkbenchContext({
+        kind: "docs",
+        title: preview.doc.name,
+        path: preview.doc.path,
+      });
+    } else {
+      clearWorkbenchContext("docs");
+    }
+  }, [preview?.doc.path, preview?.doc.name]);
+  useEffect(
+    () => () => clearWorkbenchContext("docs"),
+    [],
+  );
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();

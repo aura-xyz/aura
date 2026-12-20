@@ -140,6 +140,10 @@ describe("全局面板的分组与动作", () => {
     expect(ids).toContain("action:mode:plan");
     expect(ids).toContain("action:theme:dark");
     expect(ids).toContain("action:export");
+    expect(ids).toContain("action:workbench:toggle");
+    expect(ids).toContain("action:workbench:files");
+    expect(ids).toContain("action:workbench:web");
+    expect(ids).toContain("action:workbench:attach");
     expect(items.every((i) => i.group === "action")).toBe(true);
     expect(
       items.find((i) => i.id === "action:mode:plan")?.detail,
