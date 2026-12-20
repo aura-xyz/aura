@@ -1652,7 +1652,7 @@ fn join_panel_path(base: &str, name: &str) -> String {
 ///
 /// 从 `AppState` 取出后转成 owned 值，才能送进 `spawn_blocking` 的
 /// `'static` 闭包——`State<'_, _>` 是借用，不能跨线程持有。
-fn panel_context(
+pub(crate) fn panel_context(
     state: &State<'_, AppState>,
     session_id: &str,
 ) -> Result<(PathBuf, Vec<PathBuf>), String> {

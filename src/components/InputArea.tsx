@@ -6,6 +6,7 @@ import {
   useState,
   type ChangeEvent,
   type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
 } from "react";
 import { ArrowUp, FolderOpen, Pencil, Plus, Square, X } from "lucide-react";
@@ -40,6 +41,7 @@ import { downloadSessionZip } from "../lib/exportSession";
 import { CONTENT_WIDTH } from "../lib/layout";
 import { loadFrecency, rankByFrecency, recordUse } from "../lib/frecency";
 import { notify } from "../lib/notices";
+import { formatFileAttachment } from "../lib/workbenchComposer";
 import { useMarkdownLive } from "../hooks/useMarkdownLive";
 import { useShortcuts } from "../hooks/useShortcuts";
 import { onFocusInput } from "../lib/focusInput";
@@ -564,6 +566,34 @@ export default function InputArea({
     setAttachments((prev) => [...prev, ...added]);
   }
 
+  /**
+   * 文件面板条目拖进输入框：读取 application/x-aura-path（或 text/plain 的 @路径），
+   * 转成 `@/相对路径` 引用追加到输入框。只接受以 `/` 开头的面板相对路径，
+   * 其余文本拖放维持浏览器默认行为。
+   */
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    const types = e.dataTransfer?.types;
+    if (!types) return;
+    if (types.includes("application/x-aura-path") || types.includes("text/plain")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    const auraPath = dt.getData("application/x-aura-path").trim();
+    const plain = dt.getData("text/plain").trim().replace(/^@/, "");
+    const raw = auraPath || plain;
+    if (!raw || raw.includes("\n") || !raw.startsWith("/")) return;
+    e.preventDefault();
+    const attachment = formatFileAttachment([raw]);
+    const cur = valueRef.current;
+    applyText(cur.trim() ? `${cur} ${attachment}` : attachment);
+    focusInput();
+  }
+
   /** 选中面板条目后的收尾：清掉触发词（plus 来源则按需插入文本）。 */
   function finishCommand(insert = "") {
     const c = cmd;
@@ -969,6 +999,8 @@ export default function InputArea({
           灰底座 bg-subtle 高 44px（露出 38px），被主卡底部覆盖形成柔和叠层。 */}
       <div
         onPaste={handlePaste}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
         className={`relative mx-auto ${CONTENT_WIDTH} overflow-hidden rounded-card border border-default bg-subtle shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary-500/45 focus-within:ring-2 focus-within:ring-primary-500/[0.08]`}
       >
         <div className={`relative z-10 w-full ${CONTENT_WIDTH} rounded-card border-b border-subtle bg-elevated`}>

@@ -42,6 +42,8 @@ export interface RightSidebarProps {
   workspace?: string;
   onInsertInput?: (text: string) => void;
   onWorkspaceChange?: (path: string) => void | Promise<void>;
+  treeExpanded?: string[];
+  onTreeExpandedChange?: (paths: string[]) => void;
 }
 
 export function RightSidebar({
@@ -71,6 +73,8 @@ export function RightSidebar({
   workspace,
   onInsertInput,
   onWorkspaceChange,
+  treeExpanded,
+  onTreeExpandedChange,
 }: RightSidebarProps) {
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
@@ -175,6 +179,8 @@ export function RightSidebar({
               workspace={workspace}
               onInsertInput={onInsertInput}
               onWorkspaceChange={onWorkspaceChange}
+              treeExpanded={treeExpanded}
+              onTreeExpandedChange={onTreeExpandedChange}
             />
           </div>
         ))}

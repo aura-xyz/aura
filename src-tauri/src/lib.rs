@@ -20,6 +20,7 @@ pub mod timeline;
 pub mod tools;
 pub mod update_log;
 pub mod updater;
+pub mod workbench;
 
 use commands::{
     add_allowlist_path, add_skill_source, check_allowlist_path, compact_session, delete_skill,
@@ -49,6 +50,10 @@ use terminal::{
     list_shells, terminal_close, terminal_create, terminal_resize, terminal_write, TerminalManager,
 };
 use updater::{check_update, download_update};
+use workbench::{
+    create_workspace_file, delete_workspace_entry, rename_workspace_entry,
+    search_workspace_files, write_workspace_file,
+};
 use tauri::Manager;
 
 #[cfg(windows)]
@@ -534,6 +539,11 @@ pub fn run() {
             list_directory,
             read_file_text,
             read_file_stream,
+            search_workspace_files,
+            create_workspace_file,
+            write_workspace_file,
+            rename_workspace_entry,
+            delete_workspace_entry,
             list_open_apps,
             open_in_app,
             get_session_goal,

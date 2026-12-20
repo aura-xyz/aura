@@ -24,6 +24,8 @@ interface Props {
   workspace?: string;
   onInsertInput?: (text: string) => void;
   onWorkspaceChange?: (path: string) => void | Promise<void>;
+  treeExpanded?: string[];
+  onTreeExpandedChange?: (paths: string[]) => void;
 }
 
 export function SidebarTabBody({
@@ -39,6 +41,8 @@ export function SidebarTabBody({
   workspace,
   onInsertInput,
   onWorkspaceChange,
+  treeExpanded,
+  onTreeExpandedChange,
 }: Props) {
   const Body = PANEL_BODIES[tab.kind];
   if (!Body) {
@@ -62,6 +66,8 @@ export function SidebarTabBody({
       workspace={workspace}
       onInsertInput={onInsertInput}
       onWorkspaceChange={onWorkspaceChange}
+      treeExpanded={treeExpanded}
+      onTreeExpandedChange={onTreeExpandedChange}
     />
   );
 }

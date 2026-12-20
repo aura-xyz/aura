@@ -49,6 +49,9 @@ export interface PanelContext {
   onInsertInput?: (text: string) => void;
   /** 切换当前工作区（未锁定会话） */
   onWorkspaceChange?: (path: string) => void | Promise<void>;
+  /** 文件面板树视图展开的目录（按模式持久化） */
+  treeExpanded?: string[];
+  onTreeExpandedChange?: (paths: string[]) => void;
 }
 
 const DEFINITIONS: PanelDefinition[] = [
@@ -102,7 +105,21 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
       onOpenView={(v) => onNavigateView?.(v)}
     />
   ),
-  files: ({ sessionId }: PanelContext) => <FileBrowserPanel sessionId={sessionId} />,
+  files: ({
+    sessionId,
+    workspace,
+    onInsertInput,
+    treeExpanded,
+    onTreeExpandedChange,
+  }: PanelContext) => (
+    <FileBrowserPanel
+      sessionId={sessionId}
+      workspace={workspace}
+      onInsertInput={onInsertInput}
+      treeExpanded={treeExpanded}
+      onTreeExpandedChange={onTreeExpandedChange}
+    />
+  ),
   web: ({ tab, active }: PanelContext) => (
     <WebBrowserPanel tab={tab} active={active} />
   ),

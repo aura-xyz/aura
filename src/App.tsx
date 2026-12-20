@@ -465,6 +465,20 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     [appMode],
   );
 
+  /** 文件面板树视图展开的目录：按模式存进工作台状态，切换模式互不影响。 */
+  const setTreeExpanded = useCallback(
+    (paths: string[]) => {
+      setWorkbench((prev) => {
+        const cur = prev.modes[appMode];
+        return updateModeState(prev, appMode, {
+          ...cur,
+          treeExpanded: paths,
+        });
+      });
+    },
+    [appMode],
+  );
+
   /**
    * v0.7.0：拖入文件 → 把路径附加到输入框。
    *
@@ -1147,6 +1161,8 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           workspace={activeSession?.workspace || workspace}
           onInsertInput={insertIntoInput}
           onWorkspaceChange={setSessionWorkspace}
+          treeExpanded={modeState.treeExpanded}
+          onTreeExpandedChange={setTreeExpanded}
         />
         {rightbarShown && (
           <div

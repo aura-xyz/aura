@@ -930,3 +930,50 @@ export function listSecurityEvents(limit = 100): Promise<SecurityEvent[]> {
 export function securityExportEvents(path: string): Promise<number> {
   return invoke("security_export_events", { path });
 }
+
+// ── 右侧工作台后端（v0.9.0 P1）────────────────────────────────
+
+export interface SearchHit {
+  path: string;
+  line: number;
+  snippet: string;
+}
+
+export function searchWorkspaceFiles(
+  sessionId: string,
+  query: string,
+  limit = 30,
+): Promise<SearchHit[]> {
+  return invoke("search_workspace_files", { sessionId, query, limit });
+}
+
+export function createWorkspaceFile(
+  sessionId: string,
+  path: string,
+  content = "",
+): Promise<string> {
+  return invoke("create_workspace_file", { sessionId, path, content });
+}
+
+export function writeWorkspaceFile(
+  sessionId: string,
+  path: string,
+  content: string,
+): Promise<string> {
+  return invoke("write_workspace_file", { sessionId, path, content });
+}
+
+export function renameWorkspaceEntry(
+  sessionId: string,
+  path: string,
+  newName: string,
+): Promise<string> {
+  return invoke("rename_workspace_entry", { sessionId, path, newName });
+}
+
+export function deleteWorkspaceEntry(
+  sessionId: string,
+  path: string,
+): Promise<void> {
+  return invoke("delete_workspace_entry", { sessionId, path });
+}
