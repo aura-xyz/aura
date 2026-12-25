@@ -789,3 +789,29 @@ mod manifest_tests {
         .expect("release/latest.json 必须存在：兜底端点靠它")
     }
 }
+
+#[cfg(test)]
+mod capability_tests {
+    /// 打开日志/数据目录走 opener 插件：默认权限不包含 open_path，
+    /// 必须在能力文件里显式放行，且只放行应用数据/日志目录（不用宽泛通配）。
+    #[test]
+    fn opener_allows_only_app_data_and_log_dirs() {
+        let raw = include_str!("../capabilities/default.json");
+        let v: serde_json::Value =
+            serde_json::from_str(raw).expect("capability 必须是合法 JSON");
+        let perms = v["permissions"].as_array().expect("permissions 必须是数组");
+        let entry = perms
+            .iter()
+            .find(|p| {
+                p.get("identifier").and_then(|x| x.as_str()) == Some("opener:allow-open-path")
+            })
+            .expect("必须显式声明 opener:allow-open-path，否则打开目录会被 ACL 拒绝");
+        let allow = entry["allow"].as_array().expect("allow 必须是数组");
+        let paths: Vec<&str> = allow.iter().filter_map(|e| e["path"].as_str()).collect();
+        assert_eq!(
+            paths,
+            vec!["$APPDATA", "$APPLOG"],
+            "只放行应用数据与日志目录，避免宽泛通配"
+        );
+    }
+}

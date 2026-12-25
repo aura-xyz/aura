@@ -1,14 +1,17 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // 更新检查与系统能力全部 mock：这一组只验证「失败时用户看得见什么、能做什么」。
-const { checkForUpdateMock, downloadMock, restartMock, openUrlMock } = vi.hoisted(() => ({
-  checkForUpdateMock: vi.fn(),
-  downloadMock: vi.fn(async () => {}),
-  restartMock: vi.fn(async () => {}),
-  openUrlMock: vi.fn(async () => {}),
-}));
+const { checkForUpdateMock, downloadMock, restartMock, openUrlMock, openPathMock, appDataDirMock } =
+  vi.hoisted(() => ({
+    checkForUpdateMock: vi.fn(),
+    downloadMock: vi.fn(async () => {}),
+    restartMock: vi.fn(async () => {}),
+    openUrlMock: vi.fn(async () => {}),
+    openPathMock: vi.fn(async () => {}),
+    appDataDirMock: vi.fn(async () => "C:/Users/me/AppData/Roaming/com.aura.app"),
+  }));
 
 vi.mock("../lib/updater", () => ({
   checkForUpdate: checkForUpdateMock,
@@ -20,7 +23,13 @@ vi.mock("../lib/updater", () => ({
 vi.mock("@tauri-apps/api/app", () => ({
   getVersion: vi.fn(async () => "0.6.1"),
 }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openUrlMock }));
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: openUrlMock,
+  openPath: openPathMock,
+}));
+vi.mock("@tauri-apps/api/path", () => ({
+  appDataDir: appDataDirMock,
+}));
 
 import AboutSection from "./AboutSection";
 import UpdateSection from "../components/UpdateSection";
@@ -30,6 +39,8 @@ beforeEach(() => {
   downloadMock.mockClear();
   restartMock.mockClear();
   openUrlMock.mockClear();
+  openPathMock.mockClear();
+  appDataDirMock.mockClear();
 });
 
 /** 等版本号加载完（按钮在 version 为空时是禁用的）。 */
@@ -143,5 +154,34 @@ describe("AboutSection 更新", () => {
     expect(screen.getByText("日志与数据目录")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "打开目录" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "复制诊断信息" })).toBeInTheDocument();
+  });
+
+  it("「打开目录」走应用数据目录（配合 ACL 的 $APPDATA 作用域）", async () => {
+    render(<AboutSection />);
+    await userEvent.click(screen.getByRole("button", { name: "打开目录" }));
+    await waitFor(() =>
+      expect(openPathMock).toHaveBeenCalledWith("C:/Users/me/AppData/Roaming/com.aura.app"),
+    );
+  });
+
+  it("「第三方组件声明」打开应用内许可清单，不跳转仓库主页", async () => {
+    render(<AboutSection />);
+    const row = screen.getByText("第三方组件声明").closest("div.rounded-lg")!;
+    await userEvent.click(within(row).getByRole("button", { name: "查看" }));
+
+    expect(openUrlMock).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "第三方组件声明" });
+    expect(within(dialog).getByText(/Tauri 2 及官方插件/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/THIRD-PARTY-NOTICES\.md/)).toBeInTheDocument();
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "查看完整声明" }),
+    );
+    expect(openUrlMock).toHaveBeenCalledWith(
+      "https://github.com/aura-xyz/aura/blob/main/THIRD-PARTY-NOTICES.md",
+    );
+    const closeButtons = within(dialog).getAllByRole("button", { name: "关闭" });
+    await userEvent.click(closeButtons[closeButtons.length - 1]!);
+    expect(screen.queryByRole("dialog", { name: "第三方组件声明" })).toBeNull();
   });
 });

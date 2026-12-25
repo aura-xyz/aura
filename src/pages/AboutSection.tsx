@@ -25,6 +25,7 @@ import {
 import { quitApp } from "../lib/api";
 import { notify } from "../lib/notices";
 import Button from "../components/ui/Button";
+import ThirdPartyNoticesDialog from "../components/ThirdPartyNoticesDialog";
 
 const REPO_URL = "https://github.com/aura-xyz/aura";
 const SITE_URL = "https://aura-xyz.github.io/";
@@ -117,6 +118,7 @@ export default function AboutSection({
   onOpenUpdate?: () => void;
 } = {}) {
   const [version, setVersion] = useState("");
+  const [noticesOpen, setNoticesOpen] = useState(false);
 
   useEffect(() => {
     getVersion()
@@ -309,8 +311,7 @@ export default function AboutSection({
             title="第三方组件声明"
             desc="前端与 Rust 依赖的开源许可与致谢"
             actionLabel="查看"
-            actionIcon={<ExternalLink size={13} aria-hidden />}
-            onClick={() => openUrl(REPO_URL)}
+            onClick={() => setNoticesOpen(true)}
           />
           <SupportRow
             icon={<FolderOpen size={16} />}
@@ -351,6 +352,10 @@ export default function AboutSection({
           </Button>
         </div>
       </section>
+
+      {noticesOpen && (
+        <ThirdPartyNoticesDialog onClose={() => setNoticesOpen(false)} />
+      )}
     </div>
   );
 }
