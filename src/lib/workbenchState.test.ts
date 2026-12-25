@@ -43,7 +43,7 @@ describe("右侧工作台按模式持久化", () => {
     expect(s.modes.work.width).toBe(420);
   });
 
-  it("宽度被钳制在 280~560，非法树展开状态被丢弃", () => {
+  it("宽度被钳制在 280~800，非法树展开状态被丢弃", () => {
     const s = sanitizeWorkbenchState({
       version: 2,
       modes: {
@@ -51,7 +51,7 @@ describe("右侧工作台按模式持久化", () => {
         work: { width: 10 },
       },
     });
-    expect(s.modes.code.width).toBe(560);
+    expect(s.modes.code.width).toBe(800);
     expect(s.modes.code.treeExpanded).toEqual(["src"]);
     expect(s.modes.work.width).toBe(280);
     expect(s.modes.work.tabs[0]?.kind).toBe("start");

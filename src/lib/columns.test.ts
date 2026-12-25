@@ -46,12 +46,12 @@ describe("三栏几何", () => {
     expect(clampWidth(300, 220, 420)).toBe(300);
   });
 
-  it("右栏默认宽度在 320~360 之间，拖拽上限 560", () => {
+  it("右栏默认宽度在 320~360 之间，拖拽上限 800", () => {
     expect(rightbarDefaultWidth(1024)).toBe(320);
     expect(rightbarDefaultWidth(1280)).toBe(358);
     expect(rightbarDefaultWidth(1920)).toBe(360);
-    // 上限：超宽屏也不超过 560
+    // 上限：超宽屏也不超过 800
     expect(rightbarDefaultWidth(3440)).toBe(360);
-    expect(computeColumns(1600, 256, 5000, false, true).rightbar).toBe(560);
+    expect(computeColumns(1600, 256, 5000, false, true).rightbar).toBe(800);
   });
 });

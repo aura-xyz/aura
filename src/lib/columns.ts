@@ -13,7 +13,7 @@ export const SIDEBAR_AUTO_COLLAPSE = 1024;
 
 export const RIGHTBAR_DEFAULT = 340;
 export const RIGHTBAR_MIN = 280;
-export const RIGHTBAR_MAX = 560;
+export const RIGHTBAR_MAX = 800;
 export const RIGHTBAR_MAX_RATIO = 0.7;
 
 export const CENTER_MIN = 400;

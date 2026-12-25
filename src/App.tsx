@@ -119,6 +119,7 @@ import {
 import {
   RIGHTBAR_MAX,
   RIGHTBAR_MIN,
+  RIGHTBAR_MAX_RATIO,
   SIDEBAR_AUTO_COLLAPSE,
   SIDEBAR_DEFAULT,
   SIDEBAR_MAX,
@@ -1233,7 +1234,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           fullscreen={rightbarFullscreen}
           widthPx={rightbarWidthPx}
           minWidth={RIGHTBAR_MIN}
-          maxWidth={Math.min(RIGHTBAR_MAX, viewport * 0.7)}
+          maxWidth={Math.min(RIGHTBAR_MAX, viewport * RIGHTBAR_MAX_RATIO)}
           onWidthChange={setRightbarWidth}
           onToggleFullscreen={() => setRightbarFullscreen((v) => !v)}
           onClose={closeRightbar}
