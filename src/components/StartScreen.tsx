@@ -57,7 +57,7 @@ export default function StartScreen({
   }, [isWork]);
 
   return (
-    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 pb-0 pt-[6vh]">
+    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 pb-[6vh] pt-0">
       {/* 极淡品牌光晕：方向保留，透明度再降一档，只给纵深不染灰 */}
       <div className="aura-start-glow" aria-hidden />
 
