@@ -7,7 +7,7 @@ use super::client::Fallback;
 use super::compat::CompatProvider;
 use super::config::{ProviderConfig, RouterConfig, CONFIG_KEY};
 use super::error::ModelError;
-use super::provider::ProviderKind;
+use super::provider::{ChatProvider, ProviderKind};
 use super::sse::ChatStream;
 
 /// 降级链路由中心（v0.2.0 设计，v0.2.1 多执行器）：
@@ -121,13 +121,32 @@ impl Router {
     }
 
     /// 整体替换配置并重建执行器（设置页保存提供商列表后调用）。
+    ///
+    /// 未变化的供应商复用旧执行器：`LocalCaps` 缓存（/props 的 n_ctx、
+    /// tools 协商、stream_options 降级标记）随之保留，切换模型/收藏配置
+    /// 不必重新探测，也不会让 64K 窗口退回配置里的旧 8192。
     pub fn set_config(&self, cfg: RouterConfig) {
-        let executors = build_executors(&cfg);
+        let prev_cfg = self.config.read().ok().map(|c| c.clone());
+        let prev_exec = self.executors.lock().ok().map(|m| m.clone());
+        let mut next = HashMap::new();
+        for p in cfg.providers.iter().filter(|p| p.enabled) {
+            let unchanged = prev_cfg
+                .as_ref()
+                .and_then(|old| old.providers.iter().find(|op| op.id == p.id && *op == p))
+                .is_some();
+            if unchanged {
+                if let Some(exec) = prev_exec.as_ref().and_then(|m| m.get(&p.id)) {
+                    next.insert(p.id.clone(), exec.clone());
+                    continue;
+                }
+            }
+            next.insert(p.id.clone(), build_executor(p));
+        }
         if let Ok(mut guard) = self.config.write() {
             *guard = cfg;
         }
         if let Ok(mut guard) = self.executors.lock() {
-            *guard = executors;
+            *guard = next;
         }
     }
 
@@ -162,22 +181,31 @@ impl Router {
             Some(m) => m.clone(),
             None => return 65536,
         };
-        let provider_local = cfg
-            .providers
-            .iter()
-            .find(|p| p.id == m.provider)
-            .map(|p| p.kind.is_local())
-            .unwrap_or(false);
         drop(cfg);
-        if provider_local {
-            if let Some(ctx) = self
-                .executor_for(&m.provider)
-                .and_then(|e| e.cached_context_limit())
-            {
-                return ctx;
-            }
+        self.effective_context_limit(&m.provider, &m.id, m.context_limit)
+    }
+
+    /// 指定模型的有效上下文上限：本地优先运行时缓存，探测失败/未探测
+    /// 回退配置里的保守值（兼容旧配置默认 8192）。
+    pub fn effective_context_limit(&self, provider: &str, model_id: &str, configured: usize) -> usize {
+        if let Some(ctx) = self
+            .executor_for(provider)
+            .and_then(|e| e.cached_context_limit_for(model_id))
+        {
+            return ctx;
         }
-        m.context_limit
+        configured.max(1)
+    }
+
+    /// 指定索引模型的复合 key（`{provider}:{id}`），用于运行时上下文事件。
+    pub fn model_key_at(&self, idx: usize) -> Option<String> {
+        let cfg = self.config.read().ok()?;
+        if cfg.models.is_empty() {
+            return None;
+        }
+        cfg.models
+            .get(idx.min(cfg.models.len() - 1))
+            .map(|m| m.key())
     }
 
     /// 判断指定索引的模型是否为本地模型（Ollama / llama.cpp 等）。
@@ -494,6 +522,28 @@ mod tests {
         cfg.selected = target;
         let router = Router::new(cfg);
         assert_eq!(router.selected_index(), 2);
+    }
+
+    #[test]
+    fn effective_context_limit_falls_back_to_configured_and_reports_key() {
+        let mut cfg = default_config();
+        cfg.providers.push(ollama_provider());
+        cfg.models.push(ModelConfig {
+            provider: "ollama".into(),
+            id: "qwen3:8b".into(),
+            label: "Qwen3 8B".into(),
+            context_limit: 8192,
+            enabled: true,
+            pinned: true,
+            tags: vec!["local".into()],
+        });
+        let idx = cfg.models.len() - 1;
+        cfg.selected = model_key("ollama", "qwen3:8b");
+        let router = Router::new(cfg);
+        // 未探测时回退配置里的保守值
+        assert_eq!(router.effective_context_limit("ollama", "qwen3:8b", 8192), 8192);
+        assert_eq!(router.context_limit(idx), 8192);
+        assert_eq!(router.model_key_at(idx).as_deref(), Some("ollama:qwen3:8b"));
     }
 
     #[test]

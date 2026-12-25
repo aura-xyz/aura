@@ -23,6 +23,10 @@ use super::{Todo, TodoStatus};
 pub const EV_CHUNK: &str = "agent:chunk";
 pub const EV_ACTION: &str = "agent:action";
 pub const EV_NOTICE: &str = "agent:notice";
+/// 极简等待状态（本地模型首字前显示，非历史块，拿到首个数据即清除）。
+pub const EV_WAITING: &str = "agent:waiting";
+/// 运行时上下文窗口（本地 /props 探测后同步给前端水位/压缩口径）。
+pub const EV_CONTEXT: &str = "agent:context";
 pub const EV_ERROR: &str = "agent:error";
 pub const EV_DONE: &str = "agent:done";
 /// 本轮真实 token 用量与 LLM 耗时；在 done 之前发出。
@@ -670,6 +674,15 @@ fn emit_cancelled(app: &AppHandle, session_id: &str) {
     emit_done(app, session_id, &UsageTotals::default());
 }
 
+/// 本地模型等待首字的瞬时状态：只走事件，不写入历史块，前端据此渲染
+/// 单行等待态并在首个内容/结束时移除。
+fn emit_waiting(app: &AppHandle, session_id: &str, active: bool, text: &str) {
+    let _ = app.emit(
+        EV_WAITING,
+        json!({ "session_id": session_id, "active": active, "text": text }),
+    );
+}
+
 fn push_assistant(history: &mut Vec<Value>, content: &str) {
     if !content.is_empty() {
         history.push(json!({ "role": "assistant", "content": content }));
@@ -1086,13 +1099,9 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                 tools::registry::openai_tools(ctx.mode.kinds())
             }
         });
-        if is_local {
-            emit_text(
-                ctx.app,
-                ctx.session_id,
-                EV_NOTICE,
-                "正在向本地模型推理，首字可能需要较长时间...",
-            );
+        let mut waiting = is_local;
+        if waiting {
+            emit_waiting(ctx.app, ctx.session_id, true, "本地模型思考中…");
         }
 
         let llm_started = Instant::now();
@@ -1103,6 +1112,9 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
         {
             Ok(fb) => fb,
             Err(e) => {
+                if waiting {
+                    emit_waiting(ctx.app, ctx.session_id, false, "");
+                }
                 write_diag_log(&format!(
                     "llm request failed; session={}; model={}; error={}",
                     ctx.session_id, model_id, e
@@ -1111,10 +1123,33 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                 return Err(format!("api error: {}", e));
             }
         };
+        *ctx.model_idx = fb.model_idx;
+        // 探测后的有效上下文窗口（本地优先 /props 的 n_ctx）同步给前端；
+        // 水位条、压缩阈值、token 预算与后端共用同一上限。
+        if let Some(model_key) = ctx.router.model_key_at(*ctx.model_idx) {
+            let context_limit = ctx.router.context_limit(*ctx.model_idx);
+            if ctx.router.is_local_model(*ctx.model_idx) {
+                write_diag_log(&format!(
+                    "local context; session={}; key={}; n_ctx={}",
+                    ctx.session_id, model_key, context_limit
+                ));
+            }
+            let _ = ctx.app.emit(
+                EV_CONTEXT,
+                json!({
+                    "session_id": ctx.session_id,
+                    "model_key": model_key,
+                    "context_limit": context_limit,
+                }),
+            );
+        }
         if let Some(notice) = fb.notice {
+            if waiting {
+                waiting = false;
+                emit_waiting(ctx.app, ctx.session_id, false, "");
+            }
             emit_text(ctx.app, ctx.session_id, EV_NOTICE, &notice);
         }
-        *ctx.model_idx = fb.model_idx;
 
         let mut parser = Parser::new();
         let mut turn_output = String::new();
@@ -1156,6 +1191,10 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
             };
             match item {
                 Some(Ok(text)) => {
+                    if waiting {
+                        waiting = false;
+                        emit_waiting(ctx.app, ctx.session_id, false, "");
+                    }
                     let mut events = Vec::new();
                     parser.feed(&text, &mut events);
                     for ev in events {
@@ -1219,6 +1258,9 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
         }
         // 所有退出路径统一收尾：聚合器里可能还压着最后半句，必须在
         // done / error / cancelled / 超时补发之前落地。
+        if waiting {
+            emit_waiting(ctx.app, ctx.session_id, false, "");
+        }
         batcher.flush(ctx.app, ctx.session_id);
 
         // 用量与 LLM 耗时按请求累计：一轮里可能有多轮工具往返。

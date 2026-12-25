@@ -1,6 +1,38 @@
 import { useState } from "react";
-import { ChevronRight, CircleAlert, Info, LoaderCircle } from "lucide-react";
+import {
+  BookOpen,
+  ChevronRight,
+  CircleAlert,
+  FileText,
+  Info,
+  LoaderCircle,
+  Search,
+  Terminal,
+  Wrench,
+} from "lucide-react";
+import { actionDisplay, type ActionKind } from "../lib/toolCalls";
 import DiffView from "./DiffView";
+
+/** 动作类型对应的 14px 线性图标（与文字同色，不额外着色）。 */
+export function ActionGlyph({ kind }: { kind: ActionKind }) {
+  const common = { size: 14, "aria-hidden": true } as const;
+  switch (kind) {
+    case "read":
+    case "list":
+    case "write":
+    case "edit":
+    case "parse":
+      return <FileText {...common} />;
+    case "exec":
+      return <Terminal {...common} />;
+    case "search":
+      return <Search {...common} />;
+    case "skill":
+      return <BookOpen {...common} />;
+    default:
+      return <Wrench {...common} />;
+  }
+}
 
 export function ActionRow({
   text,
@@ -25,58 +57,64 @@ export function ActionRow({
   const failed = ok === false;
   const hasDetail = Boolean(detail && detail.trim());
   const inFlight = running === true && ok === undefined;
+  const display = actionDisplay(text);
+
+  const row = (
+    <>
+      <span className="flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true">
+        {failed ? (
+          <span className="size-1.5 rounded-full bg-danger" />
+        ) : inFlight ? (
+          <LoaderCircle size={12} className="animate-spin text-brand" />
+        ) : (
+          <span className="size-1.5 rounded-full bg-tertiary" />
+        )}
+      </span>
+      <span className="shrink-0">{display.verb}</span>
+      {display.target && (
+        <>
+          <span className="shrink-0">：</span>
+          <span
+            className={`min-w-0 truncate font-mono text-[12.5px] ${
+              failed ? "text-danger" : "text-secondary"
+            }`}
+          >
+            {display.target}
+          </span>
+        </>
+      )}
+      <span className="ml-auto w-12 shrink-0 pl-2 text-right font-mono text-xs tabular-nums text-tertiary">
+        {durationMs !== undefined ? formatMs(durationMs) : "—"}
+      </span>
+    </>
+  );
+
+  const rowClass = `flex min-h-6 w-full items-center gap-2 py-0.5 text-[13px] font-normal leading-6 transition-colors duration-150 ${
+    failed ? "text-danger" : "text-secondary"
+  }${hasDetail ? " hover:text-primary" : ""}`;
 
   return (
-    <div className="-mx-1.5 rounded-tag px-1.5 py-0.5 font-mono text-sm leading-relaxed transition-colors hover:bg-bubble">
-      <div className="flex items-start gap-2">
-        {hasDetail ? (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            aria-label={open ? "收起输出" : "展开输出"}
-            className="mt-1 shrink-0 text-secondary transition-transform hover:text-primary"
-          >
-            <ChevronRight
-              size={13}
-              className={`transition-transform ${open ? "rotate-90" : ""}`}
-            />
-          </button>
-        ) : failed ? (
-          <CircleAlert size={13} className="mt-1 shrink-0 text-danger" />
-        ) : inFlight ? (
-          // 进行中锚点：品牌色 spinner，与呼吸光标呼应。
-          // 有了它，「Agent 正在干活」不再只能靠光标位置猜。
-          <LoaderCircle
-            size={13}
-            className="mt-1 shrink-0 animate-spin text-brand"
-          />
-        ) : (
-          // 成功态：绿点。此前成功与进行中都是灰箭头，工具跑没跑完看不出来
-          <span
-            aria-hidden="true"
-            className="mt-[5px] size-[7px] shrink-0 rounded-full bg-success"
-          />
-        )}
-        <span
-          className={`min-w-0 break-all ${failed ? "text-danger" : ok === true ? "text-success" : "text-secondary"}`}
+    <div className="font-normal">
+      {hasDetail ? (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={open ? "收起输出" : "展开输出"}
+          className={`${rowClass} text-left focus-visible:outline-none`}
         >
-          {text}
-        </span>
-        {durationMs !== undefined && (
-          // 耗时：灰色小字，右对齐不抢正文。formatMs 从 lib/ 来以便单测
-          <span className="ml-auto shrink-0 pl-2 text-sm text-secondary">
-            {formatMs(durationMs)}
-          </span>
-        )}
-      </div>
+          {row}
+        </button>
+      ) : (
+        <div className={rowClass}>{row}</div>
+      )}
       {hasDetail && open && (
-        <pre className="scrollbar-hidden ml-5 mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-tag border border-line bg-surface-sunken px-2.5 py-2 text-sm leading-relaxed text-secondary">
+        <pre className="scrollbar-hidden ml-5 mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-xs font-normal leading-relaxed text-tertiary">
           {detail}
         </pre>
       )}
       {diff && (
-        <div className="ml-5">
+        <div className="ml-5 mt-1">
           <DiffView path={diff.path} before={diff.before} after={diff.after} />
         </div>
       )}

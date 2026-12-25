@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ErrorRow, formatMs } from "./ActionRow";
+import { ActionRow, ErrorRow, formatMs } from "./ActionRow";
 
 describe("formatMs", () => {
   it("毫秒级原样显示", () => {
@@ -24,6 +24,41 @@ describe("formatMs", () => {
   it("负值与 0 都按 0ms 显示（时钟回拨时不该出现 -5ms）", () => {
     expect(formatMs(0)).toBe("0ms");
     expect(formatMs(-5)).toBe("0ms");
+  });
+});
+
+describe("ActionRow 无边框文本流", () => {
+  it("动作词 sans + 目标 mono + 右侧固定耗时，成功不染绿", () => {
+    const { container } = render(
+      <ActionRow text="Exec 'npm test'" ok durationMs={1200} />,
+    );
+    expect(screen.getByText("执行命令")).toBeInTheDocument();
+    const target = screen.getByText("npm test");
+    expect(target.className).toContain("font-mono");
+    expect(screen.getByText("1.2s").className).toContain("text-tertiary");
+    expect(container.innerHTML).not.toContain("text-success");
+    expect(container.innerHTML).not.toMatch(/border|rounded-(t|lg|card|md|\[)|shadow|bg-(subtle|surface|bubble|elevated)/);
+  });
+
+  it("失败用 --danger，明细无边框/底色块且可折叠", () => {
+    const { container } = render(
+      <ActionRow
+        text="Write a.ts"
+        ok={false}
+        detail="磁盘已满"
+        durationMs={5}
+      />,
+    );
+    // 失败默认展开：可直接看到原因
+    expect(screen.getByText("磁盘已满")).toBeInTheDocument();
+    const detail = screen.getByText("磁盘已满");
+    expect(detail.className).not.toMatch(/border|bg-|rounded/);
+    expect(container.textContent).toContain("磁盘已满");
+    expect(screen.getByRole("button", { name: "收起输出" }).className).toContain(
+      "text-danger",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "收起输出" }));
+    expect(screen.queryByText("磁盘已满")).toBeNull();
   });
 });
 

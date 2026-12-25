@@ -1,5 +1,5 @@
 import { memo, useCallback, useDeferredValue, useMemo } from "react";
-import { Pencil } from "lucide-react";
+import { LoaderCircle, Pencil } from "lucide-react";
 import { useStore, type Block, type ChatMessage } from "../store";
 import { plainTextOf } from "../lib/messageText";
 import { CONTENT_WIDTH } from "../lib/layout";
@@ -87,6 +87,7 @@ const UserBubble = memo(function UserBubble({
 const AssistantMessage = memo(function AssistantMessage({
   blocks,
   pending,
+  waiting,
   userIndex,
   question,
   onRegenerate,
@@ -95,6 +96,8 @@ const AssistantMessage = memo(function AssistantMessage({
 }: {
   blocks: Block[];
   pending: boolean;
+  /** 本地模型等待首字的瞬时文案；空表示不显示等待行 */
+  waiting?: string | null;
   /** 触发这条回答的用户消息序号（1-based）；无则 undefined */
   userIndex?: number;
   /** 触发这条回答的原问题文本；无则 undefined */
@@ -146,12 +149,24 @@ const AssistantMessage = memo(function AssistantMessage({
     [messageId, switchMessageVersion],
   );
 
+  // 极简单行等待态：14px 线性图标 + 13px secondary，无背景/边框。
+  const waitingLine = pending && waiting ? (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-1.5 text-[13px] leading-5 text-secondary"
+    >
+      <LoaderCircle size={14} className="shrink-0 animate-spin" aria-hidden />
+      <span>{waiting}</span>
+    </div>
+  ) : null;
+
   if (deferredBlocks.length === 0) {
-    // 仅等待首字期间显示呼吸光标；历史空消息不渲染
+    // 仅等待首字期间显示等待态或呼吸光标；历史空消息不渲染
     if (!pending) return null;
     return (
       <div className="min-h-[1.6em] leading-relaxed">
-        <span className="aura-breathing-cursor" aria-hidden="true" />
+        {waitingLine ?? <span className="aura-breathing-cursor" aria-hidden="true" />}
       </div>
     );
   }
@@ -172,6 +187,7 @@ const AssistantMessage = memo(function AssistantMessage({
           )
         ),
       )}
+      {waitingLine}
       {/* 悬停才出现的操作条。放最后一行之下，不占用正文流 */}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {versions && <VersionSwitcher message={versions} onSwitch={handleSwitch} />}
@@ -182,8 +198,10 @@ const AssistantMessage = memo(function AssistantMessage({
 });
 
 export default function MessageList() {
-  const { activeSession, busy, resendFrom } = useStore();
+  const { activeSession, busy, resendFrom, waiting } = useStore();
   const messages = activeSession?.messages ?? [];
+  const activeWaiting =
+    waiting && waiting.sessionId === activeSession?.id ? waiting.text : null;
 
   /**
    * 重新生成的动作入口。所有 assistant 消息**共用这一个**——
@@ -238,6 +256,7 @@ export default function MessageList() {
             <AssistantMessage
               blocks={m.blocks}
               pending={busy && i === lastIndex}
+              waiting={busy && i === lastIndex ? activeWaiting : null}
               userIndex={srcUserIndex ?? undefined}
               question={question}
               onRegenerate={regenerate}

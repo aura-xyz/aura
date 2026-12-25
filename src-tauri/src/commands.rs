@@ -634,6 +634,9 @@ pub async fn compact_session(
             changed: false,
         });
     };
+    // 与后端压缩阈值共用同一有效上限：优先运行时 n_ctx，避免前端传入旧 8192
+    let effective = state.router.context_limit(session.model_idx);
+    let context_limit = if effective > 0 { effective } else { context_limit };
     let (trimmed, result) = plan_compaction(&session.history, context_limit);
     if result.changed {
         session.history = trimmed;
@@ -862,7 +865,10 @@ pub fn get_models(state: State<'_, AppState>) -> Vec<ModelInfo> {
                 .filter(|n| !n.trim().is_empty())
                 .unwrap_or_else(|| m.provider.clone()),
             label: m.label.clone(),
-            context_limit: m.context_limit,
+            // 本地模型优先用运行时探测到的 n_ctx，与后端压缩阈值/max_tokens 同源
+            context_limit: state
+                .router
+                .effective_context_limit(&m.provider, &m.id, m.context_limit),
             pinned: m.pinned,
         })
         .collect()

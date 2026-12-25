@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Block } from "../store";
-import { groupBlocks, hasAnswerAfter, toolCallStats } from "./toolCalls";
+import {
+  actionDisplay,
+  groupBlocks,
+  hasAnswerAfter,
+  toolCallDurationMs,
+  toolCallStats,
+} from "./toolCalls";
 
 const action = (text: string, ok = true): Block => ({
   kind: "action",
@@ -77,5 +83,65 @@ describe("工具调用统计", () => {
       { kind: "action", text: "旧事件无 ok" },
     ];
     expect(toolCallStats(blocks)).toEqual({ total: 3, failed: 1 });
+  });
+
+  it("总耗时只累计有值的条目；全缺省返回 undefined", () => {
+    expect(
+      toolCallDurationMs([
+        { kind: "action", text: "Read a", durationMs: 1200 },
+        { kind: "action", text: "Write b", durationMs: 30 },
+        { kind: "action", text: "Exec c" },
+      ]),
+    ).toBe(1230);
+    expect(toolCallDurationMs([{ kind: "action", text: "denied" }])).toBeUndefined();
+  });
+});
+
+describe("动作文案解析", () => {
+  it("后端英文 label 转为中文动作词 + 原目标", () => {
+    expect(actionDisplay("Read dp_demo.html")).toMatchObject({
+      kind: "read",
+      verb: "查看文件",
+      target: "dp_demo.html",
+    });
+    expect(actionDisplay("Read src/")).toMatchObject({
+      kind: "list",
+      verb: "查看目录",
+      target: "src/",
+    });
+    expect(actionDisplay("Exec 'npm install'")).toMatchObject({
+      kind: "exec",
+      verb: "执行命令",
+      target: "npm install",
+    });
+    expect(actionDisplay("Exec 'rm -rf /bad'（未获批准）")).toMatchObject({
+      verb: "执行命令",
+      target: "rm -rf /bad（未获批准）",
+    });
+    expect(actionDisplay("Write a.ts")).toMatchObject({
+      verb: "写入文件",
+      target: "a.ts",
+    });
+    expect(actionDisplay("Search 'foo'")).toMatchObject({
+      verb: "搜索",
+      target: "foo",
+    });
+    expect(actionDisplay("Load skill 'pdf' › ref.md")).toMatchObject({
+      verb: "加载技能",
+      target: "'pdf' › ref.md",
+    });
+  });
+
+  it("未知文案整段兜底展示，不丢信息", () => {
+    expect(actionDisplay("MCP github/list")).toMatchObject({
+      kind: "mcp",
+      verb: "调用 MCP",
+      target: "github/list",
+    });
+    expect(actionDisplay("Something else")).toEqual({
+      kind: "other",
+      verb: "Something else",
+      target: "",
+    });
   });
 });

@@ -119,6 +119,12 @@ pub trait ChatProvider: Send + Sync {
         None
     }
 
+    /// 按模型取运行时上下文窗口（Ollama 多模型能力不同，按模型名匹配缓存）；
+    /// 缺省沿用 `cached_context_limit`。
+    fn cached_context_limit_for(&self, _model: &str) -> Option<usize> {
+        self.cached_context_limit()
+    }
+
     /// 连通性探测；默认基于 `ready()` 的零成本实现。
     fn probe(&self) -> impl Future<Output = Result<ProbeStatus, ModelError>> + Send + '_ {
         async {

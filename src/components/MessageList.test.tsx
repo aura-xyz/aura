@@ -135,6 +135,68 @@ describe("思考折叠行的生成中状态", () => {
   });
 });
 
+describe("本地模型等待首字状态", () => {
+  /**
+   * 等待提示是瞬时状态：仅在首字前显示，不落进历史 block；拿到内容后
+   * waiting 清空即消失，不常驻消息流。
+   */
+  it("等待期间显示极简单行文案，拿到内容后立即移除", async () => {
+    vi.doMock("./Markdown", () => ({
+      default: ({ content }: { content: string }) => <div>{content}</div>,
+    }));
+    let busy = true;
+    let waiting: { sessionId: string; text: string } | null = {
+      sessionId: "s1",
+      text: "本地模型思考中…",
+    };
+    let messages = [
+      { id: "u1", role: "user" as const, content: "你好" },
+      { id: "a1", role: "assistant" as const, blocks: [] as { kind: "text"; text: string }[] },
+    ];
+    const store = {
+      get activeSession() {
+        return { id: "s1", messages };
+      },
+      get busy() {
+        return busy;
+      },
+      get waiting() {
+        return waiting;
+      },
+      resendFrom: vi.fn(),
+      switchMessageVersion: vi.fn(),
+      beginEdit: vi.fn(),
+    };
+    vi.doMock("../store", () => ({ useStore: () => store }));
+
+    const { default: MessageList } = await import("./MessageList");
+    const { container, rerender } = render(<MessageList />);
+    expect(container.textContent).toContain("本地模型思考中…");
+    const status = container.querySelector("[role='status']")!;
+    expect(status.className).not.toMatch(/border|bg-/);
+    expect(status.querySelector("svg")).not.toBeNull();
+
+    // 首个内容块到达：等待态移除，但已有正文保留
+    messages = [
+      { id: "u1", role: "user" as const, content: "你好" },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        blocks: [{ kind: "text" as const, text: "你好！" }],
+      },
+    ];
+    waiting = null;
+    rerender(<MessageList />);
+    expect(container.textContent).not.toContain("本地模型思考中…");
+    expect(container.textContent).toContain("你好！");
+
+    // 流结束后的历史消息里也不会残留等待文案
+    busy = false;
+    rerender(<MessageList />);
+    expect(container.textContent).not.toContain("本地模型思考中…");
+  });
+});
+
 describe("工具调用折叠组的接入", () => {
   /**
    * 一轮里连调多个工具时，MessageList 必须把相邻 action 收进折叠组，

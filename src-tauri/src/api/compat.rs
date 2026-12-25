@@ -162,6 +162,27 @@ fn ollama_show_endpoint(base_url: &str) -> Option<String> {
     Some(url.to_string())
 }
 
+/// 从模型条目里取上下文窗口：优先运行时 `meta.n_ctx`，兼容顶层
+/// `context_length`、`details.context_length` 与训练上下限 `meta.n_ctx_train`。
+fn model_context_limit(m: &Value) -> Option<usize> {
+    let as_usize = |v: &Value| {
+        v.as_u64()
+            .or_else(|| v.as_f64().map(|f| f as u64))
+            .map(|n| n as usize)
+            .filter(|n| *n > 0)
+    };
+    [
+        m.pointer("/meta/n_ctx"),
+        m.get("context_length"),
+        m.pointer("/details/context_length"),
+        m.pointer("/meta/n_ctx_train"),
+        m.pointer("/meta/context_length"),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(as_usize)
+}
+
 /// 解析 Ollama `/api/show`：优先看 capabilities 里是否有 tools，其次看模板。
 fn parse_ollama_show_caps(value: &Value) -> (bool, Option<usize>) {
     let caps_has_tools = value
@@ -522,6 +543,22 @@ impl CompatProvider {
         self.caps.lock().ok().and_then(|c| c.n_ctx)
     }
 
+    /// 按模型名取运行时上下文窗口：llama.cpp 为单模型服务，Ollama 则要求
+    /// 探测缓存确实属于当前模型，避免 A 模型的 n_ctx 串到 B 模型。
+    pub fn cached_context_limit_for_model(&self, model: &str) -> Option<usize> {
+        let caps = self.caps.lock().ok()?;
+        match self.kind {
+            ProviderKind::Ollama => {
+                if caps.probed_model.as_deref() == Some(model) {
+                    caps.n_ctx
+                } else {
+                    None
+                }
+            }
+            _ => caps.n_ctx,
+        }
+    }
+
     async fn acquire_local_permit(&self) -> Result<Option<OwnedSemaphorePermit>, ModelError> {
         match &self.local_gate {
             Some(gate) => gate
@@ -564,6 +601,12 @@ impl CompatProvider {
                                     caps.total_slots = total_slots;
                                 }
                             }
+                            if let Some(ctx) = n_ctx {
+                                crate::update_log::log_event(
+                                    "local_ctx",
+                                    &format!("llama.cpp /props n_ctx={ctx} model={model}"),
+                                );
+                            }
                         }
                         Err(_) => self.finish_probe_without_tools(model),
                     },
@@ -597,6 +640,12 @@ impl CompatProvider {
                                 if n_ctx.is_some() {
                                     caps.n_ctx = n_ctx;
                                 }
+                            }
+                            if let Some(ctx) = n_ctx {
+                                crate::update_log::log_event(
+                                    "local_ctx",
+                                    &format!("ollama /api/show n_ctx={ctx} model={model}"),
+                                );
                             }
                         }
                         Err(_) => self.finish_probe_without_tools(model),
@@ -737,9 +786,7 @@ impl CompatProvider {
                             Some(RemoteModel {
                                 id: name.clone(),
                                 label: name,
-                                context_limit: m["details"]["context_length"]
-                                    .as_u64()
-                                    .unwrap_or(8192) as usize,
+                                context_limit: model_context_limit(m).unwrap_or(8192),
                             })
                         })
                         .collect()
@@ -777,28 +824,27 @@ impl CompatProvider {
                 arr.iter()
                     .filter_map(|m| {
                         let id = m["id"].as_str()?.to_string();
-                        let ctx = m["context_length"]
-                            .as_u64()
-                            .or_else(|| m["context_length"].as_f64().map(|f| f as u64))
-                            .or_else(|| m.pointer("/meta/n_ctx").and_then(|v| v.as_u64()))
-                            .or_else(|| m.pointer("/meta/n_ctx_train").and_then(|v| v.as_u64()));
+                        let ctx = model_context_limit(m);
                         if first_ctx.is_none() {
-                            first_ctx = ctx.map(|c| c as usize).filter(|c| *c > 0);
+                            first_ctx = ctx;
                         }
                         Some(RemoteModel {
                             id: id.clone(),
                             label: id,
-                            context_limit: ctx.unwrap_or(8192) as usize,
+                            context_limit: ctx.unwrap_or(8192),
                         })
                     })
                     .collect()
             })
             .unwrap_or_default();
-        // 本地 /v1/models 的 meta 也缓存为运行时上下文，供 max_tokens 与路由阈值使用
+        // 本地 /v1/models 的 meta 作为运行时上下文兜底缓存；/props 已探测到
+        // 的 n_ctx 优先，不被模型列表里的训练上限/旧值覆盖。
         if self.kind == ProviderKind::LlamaCpp {
             if let Some(ctx) = first_ctx {
                 if let Ok(mut caps) = self.caps.lock() {
-                    caps.n_ctx = Some(ctx);
+                    if caps.n_ctx.is_none() {
+                        caps.n_ctx = Some(ctx);
+                    }
                 }
             }
         }
@@ -868,6 +914,10 @@ impl ChatProvider for CompatProvider {
 
     fn cached_context_limit(&self) -> Option<usize> {
         CompatProvider::cached_context_limit(self)
+    }
+
+    fn cached_context_limit_for(&self, model: &str) -> Option<usize> {
+        CompatProvider::cached_context_limit_for_model(self, model)
     }
 
     fn stream<'a>(
@@ -1293,6 +1343,52 @@ mod tests {
             Some("http://127.0.0.1:8080/props")
         );
         assert!(props_endpoint("not a url").is_none());
+    }
+
+    #[test]
+    fn parse_model_context_limit_prefers_runtime_n_ctx_and_accepts_fallbacks() {
+        // llama.cpp /v1/models：meta.n_ctx 是当前加载的真实上下文，优先于训练上限
+        let llama = serde_json::json!({
+            "id": "qwen-local",
+            "meta": { "n_ctx": 65536, "n_ctx_train": 262144 }
+        });
+        assert_eq!(model_context_limit(&llama), Some(65536));
+
+        // 缺少 meta.n_ctx 时回退 meta.n_ctx_train
+        let only_train = serde_json::json!({
+            "id": "m",
+            "meta": { "n_ctx_train": 32768 }
+        });
+        assert_eq!(model_context_limit(&only_train), Some(32768));
+
+        // 顶层 context_length / Ollama details
+        assert_eq!(
+            model_context_limit(&serde_json::json!({ "context_length": 16384 })),
+            Some(16384)
+        );
+        assert_eq!(
+            model_context_limit(&serde_json::json!({ "details": { "context_length": 8192 } })),
+            Some(8192)
+        );
+        assert_eq!(model_context_limit(&serde_json::json!({ "id": "x" })), None);
+    }
+
+    #[tokio::test]
+    async fn cached_context_limit_for_model_scopes_ollama_to_probed_model() {
+        let provider = CompatProvider::new(
+            "ollama",
+            ProviderKind::Ollama,
+            "http://127.0.0.1:11434",
+            None,
+            Default::default(),
+        );
+        {
+            let mut caps = provider.caps.lock().unwrap();
+            caps.n_ctx = Some(65536);
+            caps.probed_model = Some("qwen3:8b".into());
+        }
+        assert_eq!(CompatProvider::cached_context_limit_for_model(&provider, "qwen3:8b"), Some(65536));
+        assert_eq!(CompatProvider::cached_context_limit_for_model(&provider, "llama3:8b"), None);
     }
 
     #[test]

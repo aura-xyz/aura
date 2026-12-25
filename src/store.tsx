@@ -176,6 +176,8 @@ interface State {
   busy: boolean;
   /** 当前失败状态；新一轮发送开始时清空 */
   failure: StreamFailure | null;
+  /** 本地模型等待首字的瞬时状态（非历史块，首个内容/结束时清除） */
+  waiting: { sessionId: string; text: string } | null;
   models: ModelInfo[];
   selectedModel: string;
   /** 当前会话模式，每次发送时随消息带上 */
@@ -411,6 +413,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     activeId: "",
     busy: false,
     failure: null,
+    waiting: null,
     models: [],
     selectedModel: "",
     mode: "chat",
@@ -703,6 +706,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     on<{
       session_id: string;
       text?: string;
+      tool?: string;
       ok?: boolean;
       detail?: string;
       duration_ms?: number;
@@ -714,6 +718,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // ok 由后端给出；旧版本事件无此字段时按成功处理
         kind: "action",
         text: p.text ?? "",
+        tool: p.tool || undefined,
         ok: p.ok !== false,
         detail: p.detail || undefined,
         // 耗时同理：旧版本事件没有这个字段，显示为「无」而非 0
@@ -727,10 +732,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!stream || stream.sessionId !== p.session_id) return;
       insertTailBlock(stream, { kind: "notice", text: p.text ?? "" });
     });
+    on<{ session_id: string; active?: boolean; text?: string }>(
+      "agent:waiting",
+      (p) => {
+        const stream = streamRef.current;
+        if (!stream || stream.sessionId !== p.session_id) return;
+        setState((s) => ({
+          ...s,
+          waiting: p.active
+            ? { sessionId: p.session_id, text: p.text?.trim() || "正在推理…" }
+            : null,
+        }));
+      },
+    );
+    on<{ session_id: string; model_key?: string; context_limit?: number }>(
+      "agent:context",
+      (p) => {
+        if (!p.model_key || !p.context_limit) return;
+        setState((s) => ({
+          ...s,
+          models: s.models.map((m) =>
+            m.key === p.model_key ? { ...m, context_limit: p.context_limit! } : m,
+          ),
+        }));
+      },
+    );
     on<{ session_id: string; text?: string }>("agent:error", (p) => {
       const stream = streamRef.current;
       if (!stream || stream.sessionId !== p.session_id) return;
       sawErrorRef.current = true;
+      setState((s) => ({ ...s, waiting: null }));
       // 失败时先排空打字机缓冲：最后一段已收到的正文可能还躺在 buffer 里，
       // 不落位就会在失败提示出现的同时凭空少一截。
       flushBuffer();
@@ -744,6 +775,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     on<{ session_id: string }>("agent:done", (p) => {
       const stream = streamRef.current;
       if (!stream || stream.sessionId !== p.session_id) return;
+      setState((s) => ({ ...s, waiting: null }));
       // 收尾时可能仍有未消费的正文，先落位再判断是否空消息
       flushBuffer();
       appendBlocks(stream.sessionId, stream.messageId, (b) =>
@@ -1100,7 +1132,7 @@ let sessions = restored;
         notify("error", "上下文已占满，请先压缩历史或新开会话");
         return;
       }
-      setState((s) => ({ ...s, busy: true, failure: null }));
+      setState((s) => ({ ...s, busy: true, failure: null, waiting: null }));
       sawErrorRef.current = false;
       bufferRef.current = "";
       const userMsg: ChatMessage = {
@@ -1171,7 +1203,7 @@ let sessions = restored;
       } finally {
         await drainBuffer();
         streamRef.current = null;
-        setState((s) => ({ ...s, busy: false }));
+        setState((s) => ({ ...s, busy: false, waiting: null }));
         await new Promise((r) => setTimeout(r, 0));
         const latest = stateRef.current.sessions.find(
           (x) => x.id === sessionId,
