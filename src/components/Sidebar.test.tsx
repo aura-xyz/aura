@@ -70,6 +70,21 @@ async function mount(
 }
 
 describe("Sidebar", () => {
+  it("没有任何工作区时不渲染工作区标题与失效入口", async () => {
+    await mount({}, { workspaces: [], workspace: "", sessions: [], activeId: "" });
+    expect(screen.queryByText("工作区")).toBeNull();
+    expect(screen.queryByRole("button", { name: /工作区/ })).toBeNull();
+  });
+
+  it("折叠态无工作区时不残留未选择的工作区方块", async () => {
+    await mount(
+      { collapsed: true },
+      { workspaces: [], workspace: "", sessions: [], activeId: "" },
+    );
+    expect(screen.queryByRole("button", { name: /工作区/ })).toBeNull();
+    expect(screen.queryByText("工作区")).toBeNull();
+  });
+
   it("工作区加载完毕后默认全部展开，各组的对话都能看到", async () => {
     await mount();
     // 归类是这次改造的核心诉求：两个工作区各自的会话都要露出来

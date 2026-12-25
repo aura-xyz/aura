@@ -11,6 +11,18 @@ const listShells = vi.fn(async () => [
   },
 ]);
 
+const { getWorkspaceMock, listFilesMock, listDocsMock } = vi.hoisted(() => ({
+  getWorkspaceMock: vi.fn(async () => ""),
+  listFilesMock: vi.fn(async () => [] as { path: string; name: string; is_dir: boolean }[]),
+  listDocsMock: vi.fn(async () => [] as { path: string; name: string; ext: string }[]),
+}));
+
+vi.mock("../lib/api", () => ({
+  getWorkspace: getWorkspaceMock,
+  listWorkspaceFiles: listFilesMock,
+  listWorkspaceDocuments: listDocsMock,
+}));
+
 vi.mock("../lib/terminal", () => ({
   listShells: (...args: unknown[]) => listShells(...(args as [])),
   preferredShell: () => null,
@@ -33,6 +45,12 @@ async function mount(overrides: Partial<React.ComponentProps<typeof import("./Si
 beforeEach(() => {
   localStorage.clear();
   listShells.mockClear();
+  listFilesMock.mockReset();
+  listFilesMock.mockResolvedValue([]);
+  listDocsMock.mockReset();
+  listDocsMock.mockResolvedValue([]);
+  getWorkspaceMock.mockReset();
+  getWorkspaceMock.mockResolvedValue("");
 });
 
 describe("侧栏开始页", () => {
@@ -108,7 +126,7 @@ describe("侧栏开始页", () => {
     expect(screen.getByRole("button", { name: "用量统计" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "终端" })).toBeNull();
     expect(screen.queryByRole("button", { name: "工作区文件" })).toBeNull();
-    expect(screen.getByText(/还没有生成产物/)).toBeInTheDocument();
+    expect(screen.queryByText("最近产物")).toBeNull();
   });
 
   it("工作区路径按 Windows 反斜杠 + 等宽字体展示", async () => {
@@ -125,7 +143,7 @@ describe("侧栏开始页", () => {
     expect(formatWorkspacePath("E:/test/code")).toBe("E:\\test\\code");
   });
 
-  it("「更多工具」点击进入展开态并显示浅灰引导；无最近文件时给引导文案", async () => {
+  it("「更多工具」点击进入展开态并显示浅灰引导；无工作区时不残留最近文件区块", async () => {
     await mount();
     const card = screen.getByRole("button", { name: "打开更多工具" });
     expect(card).toHaveAttribute("aria-expanded", "false");
@@ -134,6 +152,33 @@ describe("侧栏开始页", () => {
     expect(card).toHaveAttribute("aria-expanded", "true");
     expect(card.className).toContain("bg-subtle");
     expect(screen.getByRole("button", { name: "操作时间线" })).toBeInTheDocument();
-    expect(screen.getByText(/还没有最近修改的文件/)).toBeInTheDocument();
+    // 未选工作区：不留「最近文件」空区块与引导列表项
+    expect(screen.queryByText("最近文件")).toBeNull();
+  });
+
+  it("空文件夹（无最近文件）时不渲染最近文件区块", async () => {
+    getWorkspaceMock.mockResolvedValue("E:/empty");
+    await mount();
+    await waitFor(() => expect(getWorkspaceMock).toHaveBeenCalled());
+    expect(screen.getByText("E:\\empty")).toBeInTheDocument();
+    expect(screen.queryByText("最近文件")).toBeNull();
+  });
+
+  it("有最近文件且已选工作区时列出文件并可附加", async () => {
+    listFilesMock.mockResolvedValue([
+      { path: "/src/a.ts", name: "a.ts", is_dir: false },
+      { path: "/src", name: "src", is_dir: true },
+    ]);
+    const insert = vi.fn();
+    await mount({
+      sessionId: "s1",
+      workspace: "E:/dev/aura",
+      onInsertInput: insert,
+    });
+    expect(await screen.findByText("最近文件")).toBeInTheDocument();
+    expect(screen.getByText("a.ts")).toBeInTheDocument();
+    expect(screen.queryByText("src")).toBeNull();
+    fireEvent.click(screen.getByText("a.ts"));
+    expect(insert).toHaveBeenCalledWith("@/src/a.ts");
   });
 });

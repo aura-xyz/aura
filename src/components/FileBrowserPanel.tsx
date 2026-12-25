@@ -135,10 +135,12 @@ function highlight(text: string, query: string) {
 
 export function FileBrowserPanel({
   sessionId,
+  workspace,
   treeExpanded: treeExpandedProp,
   onTreeExpandedChange,
   onInsertInput,
 }: Props) {
+  const hasWorkspace = Boolean(workspace && workspace.trim());
   const [mode, setMode] = useState<"tree" | "breadcrumb">("breadcrumb");
   const [stack, setStack] = useState<Crumb[]>([{ path: "/", name: "工作区" }]);
 
@@ -174,32 +176,47 @@ export function FileBrowserPanel({
   const [opBusy, setOpBusy] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const newInputRef = useRef<HTMLInputElement>(null);
+  // 会话/工作区切换后让在途请求失效，避免旧工作区的列表回填到新状态
+  const loadSeqRef = useRef(0);
 
   const current = stack[stack.length - 1];
 
   async function load(path: string) {
+    if (!hasWorkspace) {
+      setEntries([]);
+      setDirTotal(0);
+      return;
+    }
     setLoading(true);
     setError(null);
+    const seq = loadSeqRef.current;
     try {
       const listing = await listDirectory(sessionId, path);
+      if (seq !== loadSeqRef.current) return;
       setEntries(listing.entries);
       setDirTotal(listing.total);
     } catch (e) {
+      if (seq !== loadSeqRef.current) return;
       setEntries([]);
       setDirTotal(0);
       setError(typeof e === "string" ? e : "读取目录失败");
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }
 
   async function loadTreeNode(nodePath: string) {
+    if (!hasWorkspace) return;
+    const seq = loadSeqRef.current;
     setTreeLoading((s) => new Set(s).add(nodePath));
     try {
       const listing = await listDirectory(sessionId, nodePath);
+      if (seq !== loadSeqRef.current) return;
       setTreeChildren((c) => ({ ...c, [nodePath]: listing.entries }));
     } catch {
-      setTreeChildren((c) => ({ ...c, [nodePath]: [] }));
+      if (seq === loadSeqRef.current) {
+        setTreeChildren((c) => ({ ...c, [nodePath]: [] }));
+      }
     } finally {
       setTreeLoading((s) => {
         const n = new Set(s);
@@ -219,7 +236,35 @@ export function FileBrowserPanel({
     }
   }
 
+  // 切换会话或工作区（含变为未选）时清空旧目录状态，避免残留上一工作区的列表项与预览。
+  // 放在加载 effect 之前：先递增序号让在途请求失效，再发起新目录加载。
   useEffect(() => {
+    loadSeqRef.current += 1;
+    setStack([{ path: "/", name: "工作区" }]);
+    setEntries([]);
+    setDirTotal(0);
+    setTreeChildren({});
+    setPreview(null);
+    setSelected(new Set());
+    setSearchHits(null);
+    setQuery("");
+    setSearchQuery("");
+    setSearchMode(false);
+    setRenaming(null);
+    setCreating(false);
+    setError(null);
+    clearWorkbenchContext("files");
+  }, [sessionId, workspace]);
+
+  useEffect(() => {
+    if (!hasWorkspace) {
+      setEntries([]);
+      setDirTotal(0);
+      setTreeChildren({});
+      setLoading(false);
+      setError(null);
+      return;
+    }
     if (mode === "breadcrumb") {
       void load(current.path);
       setPreview(null);
@@ -229,7 +274,7 @@ export function FileBrowserPanel({
       for (const p of expanded) void loadTreeNode(p);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, mode, current.path]);
+  }, [sessionId, workspace, hasWorkspace, mode, current.path]);
 
   useEffect(() => {
     if (renaming) renameInputRef.current?.focus();
@@ -449,6 +494,18 @@ export function FileBrowserPanel({
 
   const previewKind = preview ? fileKindOf(preview.name) : "text";
   const lineCount = preview ? preview.content.split("\n").length : 0;
+
+  if (!hasWorkspace) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-sidebar px-6 text-center">
+        <FolderOpen size={22} className="text-tertiary" aria-hidden />
+        <p className="text-sm text-secondary">尚未选择工作区</p>
+        <p className="text-xs leading-relaxed text-tertiary">
+          在开始页或输入框旁选择文件夹后，这里会列出工作区文件
+        </p>
+      </div>
+    );
+  }
   const previewNotice = preview
     ? truncationNotice(preview.total_bytes ?? 0, preview.sent_bytes ?? 0)
     : null;

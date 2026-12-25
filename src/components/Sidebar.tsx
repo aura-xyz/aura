@@ -265,7 +265,7 @@ function toggleExpand(w: string) {
         })}
       </nav>
 
-      {!collapsed && (
+      {!collapsed && workspaces.length > 0 && (
         <div className="px-3 pb-1 pt-2 text-xs font-medium tracking-[0.08em] text-secondary">
           工作区
         </div>
@@ -276,7 +276,7 @@ function toggleExpand(w: string) {
           展开态是可折叠分组。两者结构不同构，只能各自渲染。
           两态都 flex-1：设置按钮天然钉在底部。 */}
       <div className="scrollbar-hidden min-h-0 flex-1 overflow-y-auto pb-2">
-        {collapsed ? (
+        {workspaces.length === 0 ? null : collapsed ? (
           <div className="px-1.5 py-1">
             <button
               ref={wsAnchorRef}

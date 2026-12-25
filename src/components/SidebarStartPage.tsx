@@ -185,6 +185,7 @@ export function SidebarStartPage({
       return;
     }
     let live = true;
+    setRecent([]);
     listWorkspaceFiles(sessionId, "", 5)
       .then((rows) => {
         if (!live) return;
@@ -208,6 +209,7 @@ export function SidebarStartPage({
       return;
     }
     let live = true;
+    setRecentDocs([]);
     listWorkspaceDocuments(sessionId, 4)
       .then((rows) => {
         if (!live) return;
@@ -409,11 +411,11 @@ export function SidebarStartPage({
                 </button>
               </div>
             )}
-            <div className="mt-2">
-              <div className="mb-1 px-1 text-xs font-semibold text-secondary">
-                最近产物
-              </div>
-              {recentDocs.length > 0 ? (
+            {workspace && recentDocs.length > 0 && (
+              <div className="mt-2">
+                <div className="mb-1 px-1 text-xs font-semibold text-secondary">
+                  最近产物
+                </div>
                 <div className="space-y-0.5">
                   {recentDocs.map((d) => (
                     <button
@@ -433,12 +435,8 @@ export function SidebarStartPage({
                     </button>
                   ))}
                 </div>
-              ) : (
-                <p className="px-2 py-1 text-sm leading-relaxed text-tertiary">
-                  还没有生成产物，向 Aura 描述任务即可生成文档
-                </p>
-              )}
-            </div>
+              </div>
+            )}
           </>
         ) : (
           <>
@@ -527,11 +525,11 @@ export function SidebarStartPage({
                 </button>
               </div>
             )}
-            <div className="mt-2">
-              <div className="mb-1 px-1 text-xs font-semibold text-secondary">
-                最近文件
-              </div>
-              {recent.length > 0 ? (
+            {workspace && recent.length > 0 && (
+              <div className="mt-2">
+                <div className="mb-1 px-1 text-xs font-semibold text-secondary">
+                  最近文件
+                </div>
                 <div className="space-y-0.5">
                   {recent.map((f) => (
                     <button
@@ -548,12 +546,8 @@ export function SidebarStartPage({
                     </button>
                   ))}
                 </div>
-              ) : (
-                <p className="px-2 py-1 text-sm leading-relaxed text-tertiary">
-                  还没有最近修改的文件，打开工作区内文件后会列在这里
-                </p>
-              )}
-            </div>
+              </div>
+            )}
           </>
         )}
       </div>
