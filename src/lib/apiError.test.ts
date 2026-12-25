@@ -92,4 +92,40 @@ describe("toStreamFailure 终态", () => {
       "连接中断：stream closed",
     );
   });
+
+  it("本地繁忙与云端 5xx 分开归类，并保留后端真实原因", () => {
+    const busy = toAppError("请求失败：本地模型繁忙：HTTP 503 no slot available");
+    expect(busy.code).toBe("local_busy");
+    expect(busy.retryable).toBe(true);
+    expect(busy.message).toContain("稍后重试");
+    expect(busy.detail).toContain("no slot available");
+
+    const server = toAppError("请求失败：模型服务端错误（500）：boom");
+    expect(server.code).toBe("server_error");
+    expect(server.retryable).toBe(true);
+    expect(server.detail).toContain("boom");
+
+    const rejected = toAppError(
+      "请求失败：请求被拒绝：Support for tools is not implemented in this chat template",
+    );
+    expect(rejected.code).toBe("invalid_request");
+    expect(rejected.retryable).toBe(false);
+    expect(rejected.detail).toContain("tools");
+  });
+
+  it("无响应纳入超时，不再落进 unknown", () => {
+    const e = toAppError("请求失败：模型 90 秒无响应，已中断本轮生成。");
+    expect(e.code).toBe("net_timeout");
+    expect(e.detail).toContain("无响应");
+  });
+
+  it("连接失败不再落进 unknown，且原文保留在 detail", () => {
+    const e = toAppError(
+      "请求失败：网络错误：error sending request for url (http://127.0.0.1:8080/v1/chat/completions): tcp connect error: os error 10061",
+    );
+    expect(e.code).toBe("network");
+    expect(e.retryable).toBe(true);
+    expect(e.detail).toContain("127.0.0.1:8080");
+    expect(toStreamFailure(e.detail).kind).toBe("interrupted");
+  });
 });

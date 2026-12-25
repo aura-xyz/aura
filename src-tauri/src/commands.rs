@@ -244,7 +244,15 @@ pub async fn send_message(
             .ok()
             .and_then(|db| db::load_history(&db, &session_id_for_load).ok())
             .flatten()
-            .map(|(history, model_idx)| Session { history, model_idx })
+            .map(|(history, _stored_idx)| Session {
+                history,
+                // 模型选择在 UI 里是全局的（set_selected_model 会同步全部会话）。
+                // 新会话由前端 save_session 建行时 model_idx 是表默认值 0，
+                // 失败过的会话也只留下用户消息——读库里的旧索引会让选中的
+                // 本地模型（索引通常 != 0）根本不参与请求，首条消息误发到
+                // 索引 0 的云端模型。这里以当前选中索引为准。
+                model_idx: default_model,
+            })
             .unwrap_or_else(|| Session::new(default_model))
     });
     let session = &mut *session;

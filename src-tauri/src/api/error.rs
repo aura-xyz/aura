@@ -6,8 +6,8 @@ use reqwest::StatusCode;
 pub enum ModelError {
     /// 429 限流
     RateLimited,
-    /// 5xx 服务端错误
-    ServerError(u16),
+    /// 5xx 服务端错误（保留状态码与响应体，供 UI 展示真实原因）
+    ServerError(u16, String),
     /// 请求超时
     Timeout,
     /// 网络不可达等传输层错误
@@ -24,6 +24,8 @@ pub enum ModelError {
     LocalUnavailable(String),
     /// 当前 Provider 不支持该能力
     Unsupported(String),
+    /// 本地模型服务繁忙/正在加载（不触发云端降级）
+    LocalBusy(String),
     /// 链上的供应商未启用/执行器缺失（跳过并继续降级）
     ProviderMissing(String),
 }
@@ -35,7 +37,13 @@ impl std::fmt::Display for ModelError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ModelError::RateLimited => write!(f, "模型服务限流（429）"),
-            ModelError::ServerError(code) => write!(f, "模型服务端错误（{}）", code),
+            ModelError::ServerError(code, body) => {
+                if body.trim().is_empty() {
+                    write!(f, "模型服务端错误（{}）", code)
+                } else {
+                    write!(f, "模型服务端错误（{}）：{}", code, body.trim())
+                }
+            }
             ModelError::Timeout => write!(f, "请求超时"),
             ModelError::Network(msg) => write!(f, "网络错误：{}", msg),
             ModelError::Auth(msg) => write!(f, "鉴权失败：{}", msg),
@@ -44,6 +52,13 @@ impl std::fmt::Display for ModelError {
             ModelError::BadResponse(msg) => write!(f, "响应格式异常：{}", msg),
             ModelError::LocalUnavailable(msg) => write!(f, "本地模型服务不可用：{}", msg),
             ModelError::Unsupported(msg) => write!(f, "当前服务不支持：{}", msg),
+            ModelError::LocalBusy(msg) => {
+                if msg.trim().is_empty() {
+                    write!(f, "本地模型繁忙，请稍后重试")
+                } else {
+                    write!(f, "本地模型繁忙：{}", msg.trim())
+                }
+            }
             ModelError::ProviderMissing(msg) => write!(f, "模型供应商不可用：{}", msg),
         }
     }
@@ -57,7 +72,7 @@ impl ModelError {
         matches!(
             self,
             ModelError::RateLimited
-                | ModelError::ServerError(_)
+                | ModelError::ServerError(..)
                 | ModelError::Timeout
                 | ModelError::Network(_)
                 | ModelError::ContextOverflow
@@ -90,7 +105,7 @@ pub fn classify_status(status: StatusCode, body: String) -> ModelError {
     let body: String = body.chars().take(500).collect();
     match status.as_u16() {
         429 => ModelError::RateLimited,
-        code @ 500..=599 => ModelError::ServerError(code),
+        code @ 500..=599 => ModelError::ServerError(code, body),
         401 | 403 => ModelError::Auth(body),
         400 | 413 | 422 if looks_like_context_overflow(&body) => ModelError::ContextOverflow,
         400 | 404 | 413 | 422 => ModelError::InvalidRequest(body),
@@ -122,8 +137,18 @@ mod tests {
         ));
         assert!(matches!(
             classify_status(status(503), String::new()),
-            ModelError::ServerError(503)
+            ModelError::ServerError(503, _)
         ));
+    }
+
+    #[test]
+    fn server_error_keeps_response_body_for_ui() {
+        let err = classify_status(status(500), "model crashed".into());
+        match &err {
+            ModelError::ServerError(500, body) => assert_eq!(body, "model crashed"),
+            other => panic!("expected ServerError, got {other:?}"),
+        }
+        assert!(err.to_string().contains("model crashed"));
     }
 
     #[test]
@@ -170,7 +195,8 @@ mod tests {
     #[test]
     fn fallback_semantics_of_retriable() {
         assert!(ModelError::RateLimited.is_retriable());
-        assert!(ModelError::ServerError(500).is_retriable());
+        assert!(ModelError::ServerError(500, String::new()).is_retriable());
+        assert!(!ModelError::LocalBusy("no slot available".into()).is_retriable());
         assert!(ModelError::Timeout.is_retriable());
         assert!(ModelError::Network("x".into()).is_retriable());
         assert!(ModelError::ContextOverflow.is_retriable());

@@ -14,7 +14,11 @@ export type AppErrorCode =
   | "auth"
   | "rate_limit"
   | "context_overflow"
+  | "local_busy"
   | "local_down"
+  | "network"
+  | "server_error"
+  | "invalid_request"
   | "cancelled"
   | "unknown";
 
@@ -56,8 +60,14 @@ const RULES: Rule[] = [
     retryable: false,
   },
   {
+    code: "local_busy",
+    test: /本地模型繁忙|no slot|all slots|slot.{0,12}busy|loading model|model is loading|模型正在加载/,
+    message: "本地模型正忙或正在加载，请稍后重试。",
+    retryable: true,
+  },
+  {
     code: "net_timeout",
-    test: /timeout|timed out|超时|连接中断|断网|network|econnreset|连接失败/,
+    test: /timeout|timed out|超时|连接中断|断网|network|econnreset|连接失败|无响应/,
     message: "网络连接中断或超时，已保留已生成的内容。",
     retryable: true,
   },
@@ -66,6 +76,24 @@ const RULES: Rule[] = [
     test: /connection refused|econnrefused|unreachable|离线|offline|本地模型|ollama|服务未启动/,
     message: "本地模型服务不可用，请确认它已启动。",
     retryable: true,
+  },
+  {
+    code: "network",
+    test: /网络错误|error sending request|tcp connect error|os error 100(60|61|64)|dns error|failed to lookup|连接被拒绝|无法连接/,
+    message: "无法连接模型服务，请检查网络或本地服务是否已启动（展开查看详情）。",
+    retryable: true,
+  },
+  {
+    code: "server_error",
+    test: /模型服务端错误|服务端错误|server error|internal server error|bad gateway|service unavailable|\b50[0-4]\b/,
+    message: "模型服务端出错，请展开详情查看原因后重试。",
+    retryable: true,
+  },
+  {
+    code: "invalid_request",
+    test: /请求被拒绝|invalid request|bad request|model not found|does not exist|\b400\b|\b404\b|\b422\b|not supported|不支持/,
+    message: "模型请求被拒绝，请展开详情检查模型名或参数。",
+    retryable: false,
   },
   {
     code: "cancelled",
@@ -131,7 +159,10 @@ export function toStreamFailure(e: unknown): StreamFailureInfo {
   const app = toAppError(e);
   return {
     kind:
-      app.code === "net_timeout" || app.code === "local_down"
+      app.code === "net_timeout" ||
+      app.code === "local_down" ||
+      app.code === "network" ||
+      app.code === "local_busy"
         ? "interrupted"
         : "failed",
     code: app.code,

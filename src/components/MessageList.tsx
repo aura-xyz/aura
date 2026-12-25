@@ -33,7 +33,7 @@ function renderBlock(block: Block, key: number | string, running: boolean) {
     case "notice":
       return <NoticeRow key={key} text={block.text} />;
     case "error":
-      return <ErrorRow key={key} text={block.text} />;
+      return <ErrorRow key={key} text={block.text} detail={block.detail} />;
     case "thinking":
       return <ReasoningRow key={key} text={block.text} running={running} />;
   }

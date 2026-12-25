@@ -102,11 +102,37 @@ export function NoticeRow({ text }: { text: string }) {
   );
 }
 
-export function ErrorRow({ text }: { text: string }) {
+export function ErrorRow({ text, detail }: { text: string; detail?: string }) {
+  const [open, setOpen] = useState(false);
+  const raw = detail?.trim() ?? "";
+  // detail 与文案完全相同时不再重复展示（例如旧规则直接回传原文）
+  const hasDetail = Boolean(raw && raw !== text.trim());
   return (
-    <div className="flex items-start gap-2 font-mono text-sm leading-relaxed text-danger">
-      <CircleAlert size={13} className="mt-1 shrink-0" />
-      <span className="min-w-0 break-all">{text}</span>
+    <div className="font-mono text-sm leading-relaxed">
+      <div className="flex items-start gap-2 text-danger">
+        <CircleAlert size={13} className="mt-1 shrink-0" />
+        <span className="min-w-0 break-all">{text}</span>
+        {hasDetail && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-label={open ? "收起错误详情" : "展开错误详情"}
+            className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-tag px-1 py-0.5 text-xs text-secondary transition-colors hover:text-primary"
+          >
+            <ChevronRight
+              size={12}
+              className={`transition-transform ${open ? "rotate-90" : ""}`}
+            />
+            详情
+          </button>
+        )}
+      </div>
+      {hasDetail && open && (
+        <pre className="scrollbar-hidden ml-5 mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-tag border border-line bg-surface-sunken px-2.5 py-2 text-sm leading-relaxed text-secondary">
+          {raw}
+        </pre>
+      )}
     </div>
   );
 }

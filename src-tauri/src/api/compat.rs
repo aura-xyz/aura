@@ -1,11 +1,22 @@
-use std::sync::Arc;
-use std::sync::RwLock;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
 
 use serde_json::Value;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::error::{classify_reqwest, classify_status, ModelError};
 use super::provider::{ChatProvider, ProbeStatus, ProviderKind, RemoteModel};
 use super::sse::ChatStream;
+use crate::agent::context::estimate_tokens;
+
+/// 默认输出上限（云端全部沿用；本地按 n_ctx 动态收敛）。
+const DEFAULT_MAX_TOKENS: u64 = 16384;
+/// 动态计算 max_tokens 的下限：即使上下文很满也保证能生成一小段。
+const MIN_MAX_TOKENS: u64 = 256;
+/// 上下文预算安全余量（token）：覆盖特殊 token 与估算误差。
+const CTX_SAFETY_MARGIN: usize = 512;
+/// /props 能力探测的超时：不能因为本地服务卡住把首条消息拖死。
+const PROPS_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// base 的最后一段是否为版本号段（`v1` / `v3` / `v4` …）。
 ///
@@ -101,6 +112,196 @@ pub fn resolve_models_endpoint(
     }
 }
 
+
+/// 运行时探测并缓存的本地能力（来自 llama.cpp `/props`）。
+///
+/// `supports_tools` 默认 false：未确认支持前不附带原生 tools，避免
+/// 模板不支持时整轮请求被 400/500 拒绝；确认后再带上，不影响 harmony。
+#[derive(Debug, Clone)]
+struct LocalCaps {
+    /// 是否已完成过一次探测（HTTP 有响应即视为完成；传输失败下次再试）
+    probed: bool,
+    supports_tools: bool,
+    n_ctx: Option<usize>,
+    total_slots: Option<usize>,
+    /// 服务端是否接受 `stream_options.include_usage`；被拒绝一次后置 false
+    stream_options: bool,
+    /// 能力探测对应的模型名（Ollama 多模型能力不同，换模型需重新探测）
+    probed_model: Option<String>,
+}
+
+impl Default for LocalCaps {
+    fn default() -> Self {
+        Self {
+            probed: false,
+            supports_tools: false,
+            n_ctx: None,
+            total_slots: None,
+            stream_options: true,
+            probed_model: None,
+        }
+    }
+}
+
+/// llama.cpp 的 `/props` 固定在服务根路径；用户可能把 base_url 填成
+/// `http://host:port/v1` 或带尾斜杠，因此用 URL 解析后重设 path。
+fn props_endpoint(base_url: &str) -> Option<String> {
+    let mut url = reqwest::Url::parse(base_url.trim()).ok()?;
+    url.set_path("/props");
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.to_string())
+}
+
+/// Ollama 的 `/api/show` 端点（同样固定在根路径）。
+fn ollama_show_endpoint(base_url: &str) -> Option<String> {
+    let mut url = reqwest::Url::parse(base_url.trim()).ok()?;
+    url.set_path("/api/show");
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.to_string())
+}
+
+/// 解析 Ollama `/api/show`：优先看 capabilities 里是否有 tools，其次看模板。
+fn parse_ollama_show_caps(value: &Value) -> (bool, Option<usize>) {
+    let caps_has_tools = value
+        .get("capabilities")
+        .and_then(|c| c.as_array())
+        .map(|arr| {
+            arr.iter()
+                .any(|c| c.as_str().map(|s| s.eq_ignore_ascii_case("tools")).unwrap_or(false))
+        })
+        .unwrap_or(false);
+    let template = value.get("template").and_then(|v| v.as_str()).unwrap_or("");
+    let template_has_tools = template.contains("tools")
+        && (template.contains("tool_call")
+            || template.contains("tool_calls")
+            || template.contains("<tool_call>"));
+    let n_ctx = value
+        .get("model_info")
+        .and_then(|m| m.as_object())
+        .and_then(|obj| {
+            obj.iter()
+                .find(|(k, _)| k.ends_with(".context_length"))
+                .and_then(|(_, v)| v.as_u64())
+        })
+        .map(|n| n as usize)
+        .filter(|n| *n > 0);
+    (caps_has_tools || template_has_tools, n_ctx)
+}
+
+/// 解析 `/props`：返回 `(是否支持 tools, n_ctx, total_slots)`。
+fn parse_props_caps(value: &Value) -> (bool, Option<usize>, Option<usize>) {
+    let template = value
+        .get("chat_template")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let caps = value.get("chat_template_caps");
+    let caps_bool = |key: &str| {
+        caps.and_then(|c| c.get(key))
+            .and_then(|v| v.as_bool())
+    };
+    let supports_tools = caps_bool("supports_tools")
+        .or_else(|| caps_bool("supports_tool_calls"))
+        .unwrap_or_else(|| {
+            template.contains("tools")
+                && (template.contains("tool_call")
+                    || template.contains("tool_calls")
+                    || template.contains("<tool_call>"))
+        });
+    let n_ctx = value
+        .pointer("/default_generation_settings/n_ctx")
+        .and_then(|v| v.as_u64())
+        .or_else(|| value.get("n_ctx").and_then(|v| v.as_u64()))
+        .map(|n| n as usize)
+        .filter(|n| *n > 0);
+    let total_slots = value
+        .get("total_slots")
+        .and_then(|v| v.as_u64())
+        .map(|n| n as usize)
+        .filter(|n| *n > 0);
+    (supports_tools, n_ctx, total_slots)
+}
+
+/// 带 tools 的请求被服务端拒绝且错误指向模板/工具协议：可安全降级重试。
+fn is_tools_unsupported(status: reqwest::StatusCode, body: &str) -> bool {
+    if !matches!(status.as_u16(), 400 | 422 | 500 | 501) {
+        return false;
+    }
+    let b = body.to_ascii_lowercase();
+    b.contains("tool") || b.contains("jinja") || b.contains("template")
+}
+
+/// 服务端不认识 `stream_options`：去掉该字段重试一次即可。
+fn is_stream_options_unsupported(status: reqwest::StatusCode, body: &str) -> bool {
+    if !matches!(status.as_u16(), 400 | 422 | 500 | 501) {
+        return false;
+    }
+    let b = body.to_ascii_lowercase();
+    b.contains("stream_options") || b.contains("include_usage")
+}
+
+/// 本地 Provider 的错误分类：503 / no slot / 加载中统一归为「本地繁忙」，
+/// 这类错误不可重试（Router 不会降级到云端），并保留状态码与响应体。
+fn classify_status_for(kind: ProviderKind, status: reqwest::StatusCode, body: String) -> ModelError {
+    if kind.is_local() {
+        let lower = body.to_ascii_lowercase();
+        let code = status.as_u16();
+        let busy = code == 503
+            || lower.contains("no slot")
+            || lower.contains("all slots")
+            || (lower.contains("slot") && lower.contains("busy"))
+            || lower.contains("loading model")
+            || lower.contains("model is loading");
+        if busy {
+            let snippet: String = body.trim().chars().take(300).collect();
+            let msg = if snippet.is_empty() {
+                format!("HTTP {}", code)
+            } else {
+                format!("HTTP {} {}", code, snippet)
+            };
+            return ModelError::LocalBusy(msg);
+        }
+    }
+    classify_status(status, body)
+}
+
+/// 估算一次请求的 prompt token（messages 正文 + tools schema）。
+fn estimate_request_tokens(messages: &[Value], tools: Option<&[Value]>) -> usize {
+    let mut total = 16usize;
+    for m in messages {
+        total += 8;
+        match m.get("content") {
+            Some(Value::String(s)) => total += estimate_tokens(s),
+            Some(v) => total += estimate_tokens(&v.to_string()),
+            None => {}
+        }
+        if let Some(calls) = m.get("tool_calls") {
+            total += estimate_tokens(&calls.to_string());
+        }
+    }
+    if let Some(tools) = tools {
+        if let Ok(s) = serde_json::to_string(tools) {
+            total += estimate_tokens(&s) + 16;
+        }
+    }
+    total
+}
+
+/// 按 `n_ctx - prompt 估算 - 余量` 计算输出上限，夹在 [MIN, DEFAULT] 之间。
+fn compute_max_tokens(
+    messages: &[Value],
+    tools: Option<&[Value]>,
+    n_ctx: Option<usize>,
+) -> u64 {
+    let Some(n_ctx) = n_ctx else {
+        return DEFAULT_MAX_TOKENS;
+    };
+    let prompt = estimate_request_tokens(messages, tools);
+    let available = n_ctx.saturating_sub(prompt).saturating_sub(CTX_SAFETY_MARGIN) as u64;
+    available.clamp(MIN_MAX_TOKENS, DEFAULT_MAX_TOKENS)
+}
+
 /// OpenAI 兼容通用执行器：覆盖 OpenRouter / OpenAI / Azure / Ollama /
 /// llama.cpp / vLLM / LM Studio / 自定义端点，差异仅在于端点拼装与鉴权头。
 #[derive(Clone)]
@@ -119,6 +320,10 @@ pub struct CompatProvider {
     /// chat 与 models 端点不同构的厂商
     models_path: Option<String>,
     http: reqwest::Client,
+    /// 本地能力缓存（/props 的 tools / n_ctx / slots；stream_options 降级标记）
+    caps: Arc<Mutex<LocalCaps>>,
+    /// 本地 Provider 单槽位串行闸门；云端为 None。
+    local_gate: Option<Arc<Semaphore>>,
 }
 
 /// 组装聊天请求体。流式必须显式索要 usage：OpenAI 兼容协议默认不在
@@ -131,18 +336,22 @@ fn chat_payload(
     messages: &[Value],
     stream: bool,
     tools: Option<&[Value]>,
+    max_tokens: u64,
+    include_usage: bool,
 ) -> Value {
     let mut payload = serde_json::json!({
         "model": model,
         "messages": messages,
         "stream": stream,
-        "max_tokens": 16384,
+        "max_tokens": max_tokens,
     });
-    if stream {
+    if stream && include_usage {
         payload["stream_options"] = serde_json::json!({ "include_usage": true });
     }
     if let Some(tools) = tools {
-        payload["tools"] = Value::Array(tools.to_vec());
+        if !tools.is_empty() {
+            payload["tools"] = Value::Array(tools.to_vec());
+        }
     }
     payload
 }
@@ -177,6 +386,11 @@ impl CompatProvider {
                 .pool_max_idle_per_host(8);
         }
         let http = builder.build().expect("failed to build http client");
+        let local_gate = if kind.is_local() {
+            Some(Arc::new(Semaphore::new(1)))
+        } else {
+            None
+        };
         Self {
             id: id.to_string(),
             kind,
@@ -189,6 +403,8 @@ impl CompatProvider {
                 .map(|p| p.trim().to_string())
                 .filter(|p| !p.is_empty()),
             http,
+            caps: Arc::new(Mutex::new(LocalCaps::default())),
+            local_gate,
         }
     }
 
@@ -241,17 +457,8 @@ impl CompatProvider {
         resolve_models_endpoint(self.kind, &self.base_url, self.models_path.as_deref())
     }
 
-    fn request(
-        &self,
-        model: &str,
-        messages: &[Value],
-        stream: bool,
-        tools: Option<&[Value]>,
-    ) -> reqwest::RequestBuilder {
-        let mut req = self
-            .http
-            .post(self.endpoint())
-            .json(&chat_payload(model, messages, stream, tools));
+    fn request_payload(&self, payload: &Value) -> reqwest::RequestBuilder {
+        let mut req = self.http.post(self.endpoint()).json(payload);
         if self.kind == ProviderKind::OpenRouter {
             req = req.header("X-Title", "Aura");
         }
@@ -279,35 +486,222 @@ impl CompatProvider {
         req
     }
 
+    fn caps_snapshot(&self) -> LocalCaps {
+        self.caps
+            .lock()
+            .map(|c| c.clone())
+            .unwrap_or_default()
+    }
+
+    fn caps_probed(&self, model: &str) -> bool {
+        self.caps
+            .lock()
+            .map(|c| {
+                c.probed
+                    && (self.kind != ProviderKind::Ollama
+                        || c.probed_model.as_deref() == Some(model))
+            })
+            .unwrap_or(true)
+    }
+
+    fn mark_tools_unsupported(&self) {
+        if let Ok(mut caps) = self.caps.lock() {
+            caps.supports_tools = false;
+            caps.probed = true;
+        }
+    }
+
+    fn mark_stream_options_unsupported(&self) {
+        if let Ok(mut caps) = self.caps.lock() {
+            caps.stream_options = false;
+        }
+    }
+
+    /// 运行时探测到的上下文窗口（来自 /props 或 /v1/models meta 缓存）。
+    pub fn cached_context_limit(&self) -> Option<usize> {
+        self.caps.lock().ok().and_then(|c| c.n_ctx)
+    }
+
+    async fn acquire_local_permit(&self) -> Result<Option<OwnedSemaphorePermit>, ModelError> {
+        match &self.local_gate {
+            Some(gate) => gate
+                .clone()
+                .acquire_owned()
+                .await
+                .map(Some)
+                .map_err(|_| ModelError::LocalBusy("本地模型请求队列已关闭".into())),
+            None => Ok(None),
+        }
+    }
+
+    /// 首次请求前探测本地能力并缓存：
+    /// - llama.cpp：GET `/props`，确认模板是否支持 tools 并取 n_ctx / slots；
+    /// - Ollama：POST `/api/show`，按 capabilities/template 判断 tools 支持；
+    /// - 传输失败不写 `probed`（下次再试）；HTTP 有响应（含 404 老版本）则视为
+    ///   探测完成，未确认支持前不附带原生 tools。
+    async fn probe_local_caps(&self, model: &str) {
+        match self.kind {
+            ProviderKind::LlamaCpp => {
+                let Some(url) = props_endpoint(&self.base_url) else {
+                    if let Ok(mut caps) = self.caps.lock() {
+                        caps.probed = true;
+                        caps.probed_model = Some(model.to_string());
+                    }
+                    return;
+                };
+                match self.http.get(url).timeout(PROPS_TIMEOUT).send().await {
+                    Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+                        Ok(value) => {
+                            let (supports_tools, n_ctx, total_slots) = parse_props_caps(&value);
+                            if let Ok(mut caps) = self.caps.lock() {
+                                caps.probed = true;
+                                caps.probed_model = Some(model.to_string());
+                                caps.supports_tools = supports_tools;
+                                if n_ctx.is_some() {
+                                    caps.n_ctx = n_ctx;
+                                }
+                                if total_slots.is_some() {
+                                    caps.total_slots = total_slots;
+                                }
+                            }
+                        }
+                        Err(_) => self.finish_probe_without_tools(model),
+                    },
+                    Ok(_) => self.finish_probe_without_tools(model),
+                    Err(_) => {
+                        // 传输失败：保持未探测，本次按未确认处理（不附 tools）
+                    }
+                }
+            }
+            ProviderKind::Ollama => {
+                let Some(url) = ollama_show_endpoint(&self.base_url) else {
+                    self.finish_probe_without_tools(model);
+                    return;
+                };
+                let body = serde_json::json!({ "model": model });
+                match self
+                    .http
+                    .post(url)
+                    .timeout(PROPS_TIMEOUT)
+                    .json(&body)
+                    .send()
+                    .await
+                {
+                    Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+                        Ok(value) => {
+                            let (supports_tools, n_ctx) = parse_ollama_show_caps(&value);
+                            if let Ok(mut caps) = self.caps.lock() {
+                                caps.probed = true;
+                                caps.probed_model = Some(model.to_string());
+                                caps.supports_tools = supports_tools;
+                                if n_ctx.is_some() {
+                                    caps.n_ctx = n_ctx;
+                                }
+                            }
+                        }
+                        Err(_) => self.finish_probe_without_tools(model),
+                    },
+                    Ok(_) => self.finish_probe_without_tools(model),
+                    Err(_) => {
+                        // 传输失败：下次请求再探测
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn finish_probe_without_tools(&self, model: &str) {
+        if let Ok(mut caps) = self.caps.lock() {
+            caps.probed = true;
+            caps.probed_model = Some(model.to_string());
+            caps.supports_tools = false;
+        }
+    }
+
     pub async fn stream(
         &self,
         model: &str,
         messages: &[Value],
         tools: Option<&[Value]>,
     ) -> Result<ChatStream, ModelError> {
-        let resp = self
-            .request(model, messages, true, tools)
-            .send()
-            .await
-            .map_err(classify_reqwest)?;
-        let status = resp.status();
-        if !status.is_success() {
-            let body = resp.text().await.unwrap_or_default();
-            return Err(classify_status(status, body));
+        let permit = self.acquire_local_permit().await?;
+        if self.kind.is_local() && !self.caps_probed(model) {
+            self.probe_local_caps(model).await;
         }
-        Ok(ChatStream::new(resp))
+        let caps = self.caps_snapshot();
+        let mut send_tools: Option<Vec<Value>> = tools
+            .filter(|t| !t.is_empty())
+            .map(|t| t.to_vec());
+        if self.kind.is_local() && !caps.supports_tools {
+            send_tools = None;
+        }
+        let mut include_usage = if self.kind.is_local() {
+            caps.stream_options
+        } else {
+            true
+        };
+        let n_ctx = if self.kind.is_local() { caps.n_ctx } else { None };
+        let mut attempts = 0usize;
+        loop {
+            attempts += 1;
+            let max_tokens = compute_max_tokens(messages, send_tools.as_deref(), n_ctx);
+            let payload = chat_payload(
+                model,
+                messages,
+                true,
+                send_tools.as_deref(),
+                max_tokens,
+                include_usage,
+            );
+            let resp = self
+                .request_payload(&payload)
+                .send()
+                .await
+                .map_err(classify_reqwest)?;
+            let status = resp.status();
+            if !status.is_success() {
+                let body = resp.text().await.unwrap_or_default();
+                if attempts < 4 {
+                    if send_tools.is_some() && is_tools_unsupported(status, &body) {
+                        self.mark_tools_unsupported();
+                        send_tools = None;
+                        continue;
+                    }
+                    if include_usage && is_stream_options_unsupported(status, &body) {
+                        self.mark_stream_options_unsupported();
+                        include_usage = false;
+                        continue;
+                    }
+                }
+                return Err(classify_status_for(self.kind, status, body));
+            }
+            let mut stream = ChatStream::new(resp);
+            if let Some(p) = permit {
+                stream = stream.with_permit(p);
+            }
+            return Ok(stream);
+        }
     }
 
     pub async fn complete(&self, model: &str, messages: &[Value]) -> Result<String, ModelError> {
+        let _permit = self.acquire_local_permit().await?;
+        if self.kind.is_local() && !self.caps_probed(model) {
+            self.probe_local_caps(model).await;
+        }
+        let caps = self.caps_snapshot();
+        let n_ctx = if self.kind.is_local() { caps.n_ctx } else { None };
+        let max_tokens = compute_max_tokens(messages, None, n_ctx);
+        let payload = chat_payload(model, messages, false, None, max_tokens, false);
         let resp = self
-            .request(model, messages, false, None)
+            .request_payload(&payload)
             .send()
             .await
             .map_err(classify_reqwest)?;
         let status = resp.status();
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
-            return Err(classify_status(status, body));
+            return Err(classify_status_for(self.kind, status, body));
         }
         let body: Value = resp
             .json()
@@ -376,6 +770,7 @@ impl CompatProvider {
             return Err(classify_status(status, body));
         }
         let body: Value = resp.json().await.map_err(|e| ModelError::BadResponse(e.to_string()))?;
+        let mut first_ctx: Option<usize> = None;
         let out = body["data"]
             .as_array()
             .map(|arr| {
@@ -384,7 +779,12 @@ impl CompatProvider {
                         let id = m["id"].as_str()?.to_string();
                         let ctx = m["context_length"]
                             .as_u64()
-                            .or_else(|| m["context_length"].as_f64().map(|f| f as u64));
+                            .or_else(|| m["context_length"].as_f64().map(|f| f as u64))
+                            .or_else(|| m.pointer("/meta/n_ctx").and_then(|v| v.as_u64()))
+                            .or_else(|| m.pointer("/meta/n_ctx_train").and_then(|v| v.as_u64()));
+                        if first_ctx.is_none() {
+                            first_ctx = ctx.map(|c| c as usize).filter(|c| *c > 0);
+                        }
                         Some(RemoteModel {
                             id: id.clone(),
                             label: id,
@@ -394,6 +794,14 @@ impl CompatProvider {
                     .collect()
             })
             .unwrap_or_default();
+        // 本地 /v1/models 的 meta 也缓存为运行时上下文，供 max_tokens 与路由阈值使用
+        if self.kind == ProviderKind::LlamaCpp {
+            if let Some(ctx) = first_ctx {
+                if let Ok(mut caps) = self.caps.lock() {
+                    caps.n_ctx = Some(ctx);
+                }
+            }
+        }
         Ok(out)
     }
 
@@ -458,6 +866,10 @@ impl ChatProvider for CompatProvider {
         is_loopback_base(&self.base_url)
     }
 
+    fn cached_context_limit(&self) -> Option<usize> {
+        CompatProvider::cached_context_limit(self)
+    }
+
     fn stream<'a>(
         &'a self,
         model: &'a str,
@@ -487,14 +899,20 @@ impl ChatProvider for CompatProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures_util::StreamExt;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
 
     /// 不显式 include_usage，流式最后一个 chunk 就没有 token 数。
     #[test]
     fn stream_requests_include_usage_but_complete_does_not() {
-        let stream_payload = chat_payload("m", &[], true, None);
+        let stream_payload = chat_payload("m", &[], true, None, 16384, true);
         assert_eq!(stream_payload["stream_options"]["include_usage"], true);
-        let complete_payload = chat_payload("m", &[], false, None);
+        let complete_payload = chat_payload("m", &[], false, None, 16384, false);
         assert!(complete_payload.get("stream_options").is_none());
+        // 服务端不支持 stream_options 回退后不应再带
+        let fallback = chat_payload("m", &[], true, None, 16384, false);
+        assert!(fallback.get("stream_options").is_none());
     }
 
     /// 原生 tools 只在调用方显式给出时附带；缺省请求体不得多出
@@ -505,10 +923,12 @@ mod tests {
             "type": "function",
             "function": { "name": "list_files", "parameters": { "type": "object" } }
         })];
-        let with_tools = chat_payload("m", &[], true, Some(&tools));
+        let with_tools = chat_payload("m", &[], true, Some(&tools), 16384, true);
         assert_eq!(with_tools["tools"][0]["function"]["name"], "list_files");
-        assert!(chat_payload("m", &[], true, None).get("tools").is_none());
-        assert!(chat_payload("m", &[], false, None).get("tools").is_none());
+        assert!(chat_payload("m", &[], true, None, 16384, true).get("tools").is_none());
+        assert!(chat_payload("m", &[], false, None, 16384, false).get("tools").is_none());
+        // 空数组也不下发 tools 字段
+        assert!(chat_payload("m", &[], true, Some(&[]), 16384, true).get("tools").is_none());
     }
 
     #[test]
@@ -799,4 +1219,342 @@ mod tests {
         // 连接失败被归类为网络错误
         assert!(matches!(err, ModelError::Network(_) | ModelError::Timeout));
     }
+
+    // ---- 本地能力协商 / 动态参数 / 繁忙保护 ----
+
+    #[test]
+    fn parse_props_detects_tools_ctx_and_slots() {
+        let props = serde_json::json!({
+            "default_generation_settings": { "n_ctx": 65536 },
+            "total_slots": 1,
+            "chat_template": "{{ tools }} <tool_call>",
+            "chat_template_caps": { "supports_tools": true }
+        });
+        let (tools, ctx, slots) = parse_props_caps(&props);
+        assert!(tools);
+        assert_eq!(ctx, Some(65536));
+        assert_eq!(slots, Some(1));
+
+        // 没有 caps 字段时按模板特征判断
+        let with_template = serde_json::json!({
+            "chat_template": "{% if tools %}<tool_call>{% endif %}",
+            "default_generation_settings": { "n_ctx": 4096 }
+        });
+        assert!(parse_props_caps(&with_template).0);
+
+        // 明确不支持时即使模板提到也不强制
+        let denied = serde_json::json!({
+            "chat_template": "{{ tools }}",
+            "chat_template_caps": { "supports_tools": false }
+        });
+        assert!(!parse_props_caps(&denied).0);
+
+        // 没有 tools 模板：不当作支持
+        let plain = serde_json::json!({ "chat_template": "{{ messages }}" });
+        assert!(!parse_props_caps(&plain).0);
+        assert_eq!(parse_props_caps(&plain).1, None);
+    }
+
+    #[test]
+    fn parse_ollama_show_keeps_tool_capable_models_working() {
+        let show = serde_json::json!({
+            "capabilities": ["completion", "tools"],
+            "template": "{{ .Tools }}",
+            "model_info": { "qwen3.context_length": 32768 }
+        });
+        let (tools, ctx) = parse_ollama_show_caps(&show);
+        assert!(tools, "Ollama 声明 tools 时必须继续附原生 tools");
+        assert_eq!(ctx, Some(32768));
+
+        let plain = serde_json::json!({
+            "capabilities": ["completion"],
+            "template": "{{ .Prompt }}"
+        });
+        assert!(!parse_ollama_show_caps(&plain).0);
+
+        assert_eq!(
+            ollama_show_endpoint("http://localhost:11434/v1").as_deref(),
+            Some("http://localhost:11434/api/show")
+        );
+    }
+
+    #[test]
+    fn props_endpoint_normalizes_base_variants() {
+        assert_eq!(
+            props_endpoint("http://127.0.0.1:8080").as_deref(),
+            Some("http://127.0.0.1:8080/props")
+        );
+        assert_eq!(
+            props_endpoint("http://127.0.0.1:8080/v1").as_deref(),
+            Some("http://127.0.0.1:8080/props")
+        );
+        assert_eq!(
+            props_endpoint("http://127.0.0.1:8080/v1/").as_deref(),
+            Some("http://127.0.0.1:8080/props")
+        );
+        assert!(props_endpoint("not a url").is_none());
+    }
+
+    #[test]
+    fn max_tokens_uses_n_ctx_budget_with_floor_and_cap() {
+        let messages = vec![serde_json::json!({"role":"system","content":"x".repeat(400)})];
+        // 无 n_ctx：保持默认云端上限
+        assert_eq!(compute_max_tokens(&messages, None, None), DEFAULT_MAX_TOKENS);
+        // 大窗口：不超过默认上限
+        assert_eq!(compute_max_tokens(&messages, None, Some(131072)), DEFAULT_MAX_TOKENS);
+        // 窗口 2048，prompt 约 120 token + 512 余量 → 剩余约 1416
+        let m = compute_max_tokens(&messages, None, Some(2048));
+        assert!(m < DEFAULT_MAX_TOKENS, "应随窗口收敛: {m}");
+        assert!(m >= MIN_MAX_TOKENS);
+        // 窗口极小：落到下限而不是 0
+        assert_eq!(
+            compute_max_tokens(&messages, None, Some(64)),
+            MIN_MAX_TOKENS
+        );
+        // tools schema 也计入预算：加上 tools 后输出上限不增加
+        let tools = vec![serde_json::json!({"type":"function","function":{"name":"list_files","description":"d".repeat(2000)}})];
+        let with_tools = compute_max_tokens(&messages, Some(&tools), Some(4096));
+        let without = compute_max_tokens(&messages, None, Some(4096));
+        assert!(with_tools <= without, "{with_tools} should <= {without}");
+    }
+
+    #[test]
+    fn unsupported_tool_and_stream_option_errors_are_recognized() {
+        let bad = reqwest::StatusCode::BAD_REQUEST;
+        let internal = reqwest::StatusCode::INTERNAL_SERVER_ERROR;
+        for body in [
+            r#"{"error":{"message":"Support for tools is not implemented in this chat template"}}"#,
+            r#"{"error":"Failed to apply chat template: jinja error"}"#,
+        ] {
+            assert!(is_tools_unsupported(bad, body), "应识别: {body}");
+            assert!(is_tools_unsupported(internal, body), "应识别: {body}");
+        }
+        assert!(!is_tools_unsupported(bad, r#"{"error":"model not found"}"#));
+        assert!(!is_tools_unsupported(
+            reqwest::StatusCode::NOT_FOUND,
+            "tools template not found"
+        ));
+        assert!(is_stream_options_unsupported(
+            bad,
+            r#"{"error":"Unrecognized request argument supplied: stream_options"}"#
+        ));
+        assert!(is_stream_options_unsupported(
+            internal,
+            "include_usage is not supported"
+        ));
+        assert!(!is_stream_options_unsupported(
+            bad,
+            r#"{"error":"context length exceeded"}"#
+        ));
+    }
+
+    #[test]
+    fn local_busy_is_distinct_and_not_cloud_fallback_retriable() {
+        let status = reqwest::StatusCode::SERVICE_UNAVAILABLE;
+        let err = classify_status_for(
+            ProviderKind::LlamaCpp,
+            status,
+            r#"{"error":{"message":"no slot available"}}"#.into(),
+        );
+        assert!(matches!(err, ModelError::LocalBusy(_)), "本地 503 应归类为繁忙: {err}");
+        assert!(!err.is_retriable(), "本地繁忙不得触发云端降级");
+        assert!(err.to_string().contains("本地模型繁忙"));
+
+        // 云端 503 仍是服务端错误，并保留响应体（可重试走降级）
+        let cloud = classify_status_for(ProviderKind::OpenAi, status, "upstream down".into());
+        assert!(matches!(cloud, ModelError::ServerError(503, ref b) if b == "upstream down"));
+        assert!(cloud.is_retriable());
+        assert!(cloud.to_string().contains("upstream down"));
+
+        // 本地 400 no slot 也归繁忙
+        let err = classify_status_for(
+            ProviderKind::LlamaCpp,
+            reqwest::StatusCode::BAD_REQUEST,
+            "no slot available".into(),
+        );
+        assert!(matches!(err, ModelError::LocalBusy(_)));
+    }
+
+
+    /// 起一个按脚本逐连接应答的极简 HTTP 服务，并记录收到的原始请求。
+    /// 每个响应带 Connection: close，客户端重试会新建连接对应下一条脚本。
+    fn spawn_script_server(
+        script: Vec<(u16, String)>,
+    ) -> (String, Arc<Mutex<Vec<(String, String)>>>, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock");
+        let port = listener.local_addr().expect("addr").port();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let log_thread = log.clone();
+        let handle = std::thread::spawn(move || {
+            for (status, body) in script {
+                let (mut sock, _) = listener.accept().expect("accept");
+                let _ = sock.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 4096];
+                let mut header_end: Option<usize> = None;
+                let mut content_len = 0usize;
+                loop {
+                    let n = match sock.read(&mut tmp) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => n,
+                    };
+                    buf.extend_from_slice(&tmp[..n]);
+                    if header_end.is_none() {
+                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            header_end = Some(pos + 4);
+                            let head = String::from_utf8_lossy(&buf[..pos]);
+                            for line in head.lines() {
+                                let l = line.to_ascii_lowercase();
+                                if let Some(v) = l.strip_prefix("content-length:") {
+                                    content_len = v.trim().parse().unwrap_or(0);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(he) = header_end {
+                        if buf.len() >= he + content_len {
+                            break;
+                        }
+                    }
+                }
+                let he = header_end.unwrap_or(buf.len());
+                let head = String::from_utf8_lossy(&buf[..he]).to_string();
+                let body_text = String::from_utf8_lossy(&buf[he..]).to_string();
+                let first_line = head.lines().next().unwrap_or("").to_string();
+                log_thread.lock().unwrap().push((first_line, body_text));
+                let reason = match status {
+                    200 => "OK",
+                    400 => "Bad Request",
+                    503 => "Service Unavailable",
+                    _ => "Error",
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.as_bytes().len()
+                );
+                let _ = sock.write_all(resp.as_bytes());
+            }
+        });
+        (format!("http://127.0.0.1:{port}"), log, handle)
+    }
+
+    #[tokio::test]
+    async fn stream_falls_back_without_tools_and_stream_options_then_remembers() {
+        let props = serde_json::json!({
+            "default_generation_settings": { "n_ctx": 4096 },
+            "total_slots": 1,
+            "chat_template": "{{ tools }} <tool_call>",
+            "chat_template_caps": { "supports_tools": true }
+        })
+        .to_string();
+        let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n".to_string();
+        let (base, log, handle) = spawn_script_server(vec![
+            (200, props),
+            // 带 tools：模板不支持 → 应去掉 tools 重试
+            (400, r#"{"error":"Tools are not supported in this chat template"}"#.into()),
+            // 仍带 stream_options：老服务端不认识 → 去掉再试
+            (400, r#"{"error":"Unrecognized field stream_options"}"#.into()),
+            // 第三次：无 tools、无 stream_options，成功
+            (200, sse),
+            // 第五次连接：第二次 stream 应直接复用缓存（不再探测 /props、不带 tools/options）
+            (200, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n".into()),
+        ]);
+        let provider = CompatProvider::new(
+            "llamacpp",
+            ProviderKind::LlamaCpp,
+            &base,
+            None,
+            Default::default(),
+        );
+        let messages = vec![serde_json::json!({"role":"user","content":"hi"})];
+        let tools = vec![serde_json::json!({
+            "type": "function",
+            "function": {"name": "list_files", "parameters": {"type":"object"}}
+        })];
+        let mut stream = provider
+            .stream("qwen-local", &messages, Some(&tools))
+            .await
+            .expect("降级重试后应成功");
+        let mut text = String::new();
+        while let Some(item) = stream.next().await {
+            text.push_str(&item.expect("sse item"));
+        }
+        assert_eq!(text, "hi");
+        drop(stream);
+
+        // 第二次请求：能力已记住，不再探测 /props，也不再带 tools/stream_options
+        let mut stream2 = provider
+            .stream("qwen-local", &messages, Some(&tools))
+            .await
+            .expect("第二次请求应直接成功");
+        let mut text2 = String::new();
+        while let Some(item) = stream2.next().await {
+            text2.push_str(&item.expect("sse item"));
+        }
+        assert_eq!(text2, "ok");
+        drop(stream2);
+        handle.join().expect("mock server join");
+
+        let reqs = log.lock().unwrap().clone();
+        assert_eq!(reqs.len(), 5, "props + 3 次 chat + 1 次复用缓存");
+        assert!(reqs[0].0.starts_with("GET /props"), "{}", reqs[0].0);
+        let bodies: Vec<Value> = reqs[1..]
+            .iter()
+            .map(|(line, body)| {
+                assert!(line.starts_with("POST /v1/chat/completions"), "{line}");
+                serde_json::from_str(body).unwrap()
+            })
+            .collect();
+        assert!(bodies[0].get("tools").is_some(), "首次模板确认支持应带 tools");
+        assert_eq!(bodies[0]["stream_options"]["include_usage"], true);
+        assert!(bodies[1].get("tools").is_none(), "400 后重试必须去掉 tools");
+        assert!(bodies[1].get("stream_options").is_some());
+        assert!(bodies[2].get("tools").is_none());
+        assert!(bodies[2].get("stream_options").is_none(), "第二次回退后不再带 stream_options");
+        // max_tokens 按 props.n_ctx=4096 动态收敛，而不是固定 16384
+        let max_tokens = bodies[0]["max_tokens"].as_u64().unwrap();
+        assert!(max_tokens >= MIN_MAX_TOKENS && max_tokens < DEFAULT_MAX_TOKENS, "{max_tokens}");
+        // 第 5 个请求：没有 /props 探测、不带 tools/stream_options
+        assert!(reqs[4].0.starts_with("POST /v1/chat/completions"), "{}", reqs[4].0);
+        let second: Value = serde_json::from_str(&reqs[4].1).unwrap();
+        assert!(second.get("tools").is_none());
+        assert!(second.get("stream_options").is_none());
+        assert_eq!(second["max_tokens"].as_u64(), Some(bodies[2]["max_tokens"].as_u64().unwrap()));
+        // 缓存字段同步：能力记住
+        let caps = provider.caps.lock().unwrap().clone();
+        assert!(!caps.supports_tools);
+        assert!(!caps.stream_options);
+        assert_eq!(caps.n_ctx, Some(4096));
+    }
+
+    #[tokio::test]
+    async fn local_503_maps_to_busy_without_retry() {
+        let props = serde_json::json!({
+            "chat_template_caps": { "supports_tools": true },
+            "default_generation_settings": { "n_ctx": 8192 }
+        })
+        .to_string();
+        let (base, log, handle) = spawn_script_server(vec![
+            (200, props),
+            (503, r#"{"error":{"message":"no slot available"}}"#.into()),
+        ]);
+        let provider = CompatProvider::new(
+            "llamacpp",
+            ProviderKind::LlamaCpp,
+            &base,
+            None,
+            Default::default(),
+        );
+        let err = provider
+            .stream("m", &[serde_json::json!({"role":"user","content":"hi"})], None)
+            .await
+            .err()
+            .expect("应失败");
+        assert!(matches!(err, ModelError::LocalBusy(_)), "{err:?}");
+        assert!(err.to_string().contains("no slot available"), "{err}");
+        assert!(!err.is_retriable());
+        handle.join().expect("mock join");
+        assert_eq!(log.lock().unwrap().len(), 2, "繁忙不重试、不发送额外请求");
+    }
+
 }

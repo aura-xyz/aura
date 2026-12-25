@@ -1103,6 +1103,10 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
         {
             Ok(fb) => fb,
             Err(e) => {
+                write_diag_log(&format!(
+                    "llm request failed; session={}; model={}; error={}",
+                    ctx.session_id, model_id, e
+                ));
                 emit_text(ctx.app, ctx.session_id, EV_ERROR, &format!("请求失败：{}", e));
                 return Err(format!("api error: {}", e));
             }
@@ -1232,6 +1236,10 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
         }
 
         if let Some(msg) = stream_err {
+            write_diag_log(&format!(
+                "llm stream interrupted; session={}; model={}; error={}",
+                ctx.session_id, model_id, msg
+            ));
             push_assistant(ctx.history, &turn_output);
             emit_text(ctx.app, ctx.session_id, EV_ERROR, &format!("连接中断：{}", msg));
             return Err(msg);

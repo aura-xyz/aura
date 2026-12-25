@@ -148,6 +148,9 @@ impl Router {
     }
 
     /// 指定索引模型的上下文窗口（越界收敛，缺省 64K）。
+    ///
+    /// 本地模型优先使用执行器运行时从 /props 或 /v1/models 探测到的 n_ctx，
+    /// 避免配置里旧的 8192 占位值导致压缩阈值与动态 max_tokens 偏小。
     pub fn context_limit(&self, idx: usize) -> usize {
         let Ok(cfg) = self.config.read() else {
             return 65536;
@@ -155,10 +158,26 @@ impl Router {
         if cfg.models.is_empty() {
             return 65536;
         }
-        cfg.models
-            .get(idx.min(cfg.models.len() - 1))
-            .map(|m| m.context_limit)
-            .unwrap_or(65536)
+        let m = match cfg.models.get(idx.min(cfg.models.len() - 1)) {
+            Some(m) => m.clone(),
+            None => return 65536,
+        };
+        let provider_local = cfg
+            .providers
+            .iter()
+            .find(|p| p.id == m.provider)
+            .map(|p| p.kind.is_local())
+            .unwrap_or(false);
+        drop(cfg);
+        if provider_local {
+            if let Some(ctx) = self
+                .executor_for(&m.provider)
+                .and_then(|e| e.cached_context_limit())
+            {
+                return ctx;
+            }
+        }
+        m.context_limit
     }
 
     /// 判断指定索引的模型是否为本地模型（Ollama / llama.cpp 等）。

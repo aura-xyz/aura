@@ -68,7 +68,7 @@ export interface Block {
   tool?: string;
   /** action 块专用：工具是否执行成功 */
   ok?: boolean;
-  /** action 块专用：可折叠的详细输出（命令 stdout/stderr、失败原因） */
+  /** action / error 块可折叠的详细输出（命令 stdout/stderr、真实错误原文） */
   detail?: string;
   /** action 块专用：工具调用耗时（毫秒）。后端在工具执行完后才 emit */
   durationMs?: number;
@@ -590,14 +590,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * 只在有本轮触发信息时才写 state：后端偶尔会在流之外补发 error 事件，
    * 那种情况不该凭空造一个「可重试」的失败条。
    */
-  const recordFailure = useCallback((raw: unknown): string => {
-    const info = toStreamFailure(raw);
-    const turn = pendingTurnRef.current;
-    if (turn) {
-      setState((s) => ({ ...s, failure: { ...turn, ...info } }));
-    }
-    return info.message;
-  }, []);
+  const recordFailure = useCallback(
+    (raw: unknown): { message: string; detail: string } => {
+      const info = toStreamFailure(raw);
+      const turn = pendingTurnRef.current;
+      if (turn) {
+        setState((s) => ({ ...s, failure: { ...turn, ...info } }));
+      }
+      return { message: info.message, detail: info.detail };
+    },
+    [],
+  );
 
   /**
    * 把缓冲区里尚未渲染的文字**立即**落到消息里。
@@ -731,8 +734,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // 失败时先排空打字机缓冲：最后一段已收到的正文可能还躺在 buffer 里，
       // 不落位就会在失败提示出现的同时凭空少一截。
       flushBuffer();
-      const message = recordFailure(p.text ?? "");
-      insertTailBlock(stream, { kind: "error", text: message });
+      const fail = recordFailure(p.text ?? "");
+      insertTailBlock(stream, {
+        kind: "error",
+        text: fail.message,
+        detail: fail.detail || undefined,
+      });
     });
     on<{ session_id: string }>("agent:done", (p) => {
       const stream = streamRef.current;
@@ -1155,10 +1162,10 @@ let sessions = restored;
           // invoke 直接抛错（后端没来得及发 agent:error）：同样先排空缓冲，
           // 保留已生成内容，再写错误块与失败状态。
           flushBuffer();
-          const message = recordFailure(e);
+          const fail = recordFailure(e);
           appendBlocks(sessionId, assistantMsg.id, (b) => [
             ...b,
-            { kind: "error", text: message },
+            { kind: "error", text: fail.message, detail: fail.detail || undefined },
           ]);
         }
       } finally {

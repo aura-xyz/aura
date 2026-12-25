@@ -113,6 +113,12 @@ pub trait ChatProvider: Send + Sync {
         async { Ok(Vec::new()) }
     }
 
+    /// 运行时探测到的上下文窗口（本地 /props 缓存）；未知时返回 None，
+    /// 调度方回退到配置里的 `ModelConfig.context_limit`。
+    fn cached_context_limit(&self) -> Option<usize> {
+        None
+    }
+
     /// 连通性探测；默认基于 `ready()` 的零成本实现。
     fn probe(&self) -> impl Future<Output = Result<ProbeStatus, ModelError>> + Send + '_ {
         async {

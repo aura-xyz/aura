@@ -202,6 +202,8 @@ pub struct ChatStream {
     parser: SseParser,
     pending: Option<ApiError>,
     done: bool,
+    /// 本地单槽位信号量许可：随流存活，流结束/取消（Drop）时释放。
+    _permit: Option<tokio::sync::OwnedSemaphorePermit>,
 }
 
 impl ChatStream {
@@ -211,7 +213,14 @@ impl ChatStream {
             parser: SseParser::new(),
             pending: None,
             done: false,
+            _permit: None,
         }
+    }
+
+    /// 挂上本地单槽位许可，直到本流被消费完或丢弃才释放。
+    pub fn with_permit(mut self, permit: tokio::sync::OwnedSemaphorePermit) -> Self {
+        self._permit = Some(permit);
+        self
     }
 
     pub fn take_reasoning(&mut self) -> String {
