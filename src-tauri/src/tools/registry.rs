@@ -572,7 +572,7 @@ const BUILTIN_SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "read_file",
-        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer","description":"默认 1"},"end_line":{"type":["integer","string"],"description":"整数行号或 \"end\"，默认 end"}},"required":["path"]}"#,
+        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer","description":"默认 1"},"end_line":{"anyOf":[{"type":"integer"},{"type":"string","enum":["end"]}],"description":"整数行号或 \"end\"，默认 end"}},"required":["path"]}"#,
     ),
     (
         "search_workspace",
@@ -596,7 +596,7 @@ const BUILTIN_SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "replace_lines",
-        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer"},"end_line":{"type":["integer","string"],"description":"整数行号或 \"end\""},"new_content":{"type":"string"}},"required":["path","start_line","end_line","new_content"]}"#,
+        r#"{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer"},"end_line":{"anyOf":[{"type":"integer"},{"type":"string","enum":["end"]}],"description":"整数行号或 \"end\""},"new_content":{"type":"string"}},"required":["path","start_line","end_line","new_content"]}"#,
     ),
     (
         "run_script",
@@ -604,7 +604,22 @@ const BUILTIN_SCHEMAS: &[(&str, &str)] = &[
     ),
 ];
 
-/// 组装 OpenAI 原生 `tools` 数组（`tool_calls` 协议），与 [`prompt_section`]
+/// 工具的有效 JSON Schema（参数校验用）：MCP 工具用服务器下发的
+/// `input_schema`，内置工具回退 `BUILTIN_SCHEMAS`。两者都没有时返回 `None`。
+pub fn input_schema_for(name: &str) -> Option<Value> {
+    let spec = find(name)?;
+    if let Some(schema) = &spec.input_schema {
+        return serde_json::from_str::<Value>(schema)
+            .ok()
+            .filter(|v| v.is_object());
+    }
+    BUILTIN_SCHEMAS
+        .iter()
+        .find(|(n, _)| *n == spec.name)
+        .and_then(|(_, s)| serde_json::from_str::<Value>(s).ok())
+}
+
+/// 组装的 OpenAI 原生 `tools` 数组（`tool_calls` 协议），与 [`prompt_section`]
 /// 同源同过滤：prompt 里列出的工具这里一定有，prompt 里没有的
 /// （模式收窄掉的）这里也不能有，两处口径必须一致。
 ///

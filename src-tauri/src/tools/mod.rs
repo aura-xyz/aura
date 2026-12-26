@@ -1,3 +1,4 @@
+pub mod args;
 pub mod doc_ops;
 pub mod exec;
 pub mod fs_ops;

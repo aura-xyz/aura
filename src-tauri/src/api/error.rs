@@ -95,6 +95,9 @@ fn looks_like_context_overflow(body: &str) -> bool {
         || b.contains("maximum context")
         || b.contains("max context")
         || b.contains("context window")
+        || b.contains("context size")
+        || b.contains("context limit")
+        || b.contains("exceeds the available context")
         || b.contains("too many tokens")
         || b.contains("prompt is too long")
         || b.contains("exceeds the context")
@@ -166,6 +169,8 @@ mod tests {
             r#"{"error":{"message":"This model's maximum context length is 8192 tokens"}}"#,
             r#"{"error":"prompt is too long: 90000 tokens > 8192"}}"#,
             r#"{"error":{"code":"context_length_exceeded","message":"maximum context length exceeded"}}"#,
+            r#"{"error":{"message":"the request exceeds the available context size (65536 tokens), try increasing it"}}"#,
+            r#"{"error":{"message":"context size exceeded"}}"#,
             r#"inputs too many tokens"#,
         ];
         for b in bodies {

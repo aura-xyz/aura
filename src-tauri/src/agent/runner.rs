@@ -8,7 +8,10 @@ use tauri::{AppHandle, Emitter};
 
 use crate::api::Router;
 use crate::tools;
-use super::context::{compress, estimate_tokens, local_trim, needs_compression};
+use super::context::{
+    compress, estimate_request, estimate_tokens, local_trim, recover_after_overflow, tools_tokens,
+    UsageAnchor, COMPRESSION_THRESHOLD, OUTPUT_RESERVE_TOKENS,
+};
 use super::keepawake::KeepAwake;
 use super::mode::{allowed_tool_names, AppMode, Mode};
 use super::parser::{Event, Finish, Parser};
@@ -198,6 +201,8 @@ pub struct TurnContext<'a> {
     pub global_rules: &'a str,
     pub history: &'a mut Vec<Value>,
     pub model_idx: &'a mut usize,
+    /// 最近一次带 usage 的响应锚点（实测 token，用于请求体量估算与压缩触发）。
+    pub usage_anchor: &'a mut Option<UsageAnchor>,
     pub session_id: &'a str,
     pub cancelled: &'a AtomicBool,
     /// 本轮会话模式，决定可用工具与 prompt 形态。默认 Chat 以兼容既有调用方。
@@ -792,6 +797,19 @@ fn is_known_tool(name: &str) -> bool {
     crate::tools::is_known(&normalize_tool_name(name))
 }
 
+/// 请求失败后的恢复决策：仅上下文溢出且尚未重试过时，压缩后重试一次。
+fn should_retry_overflow(err: &crate::api::ModelError, retried: bool) -> bool {
+    matches!(err, crate::api::ModelError::ContextOverflow) && !retried
+}
+
+/// 组装一次请求的 messages：system 固定在第 0 条，其后是历史。
+pub(crate) fn build_request_messages(system: &str, history: &[Value]) -> Vec<Value> {
+    let mut messages = Vec::with_capacity(history.len() + 1);
+    messages.push(json!({ "role": "system", "content": system }));
+    messages.extend(history.iter().cloned());
+    messages
+}
+
 /// 把原生 tool_calls 片段转成协议 JSON（`{"name":...,"args":...}`）。
 ///
 /// 返回 `None` 表示片段不可用（名字为空、参数不是合法 JSON 对象），
@@ -1118,37 +1136,6 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
             s
         };
         let system_tokens = estimate_tokens(&system) + 4;
-        if needs_compression(ctx.history, limit, system_tokens) {
-            match compress(ctx.router, *ctx.model_idx, ctx.history, limit).await {
-                Some(new) => {
-                    *ctx.history = new;
-                }
-                None => {
-                    // 摘要请求失败（网络/限流）时本地兜底截断，防止 Token 溢出
-                    let trimmed = local_trim(ctx.history, limit, system_tokens);
-                    if trimmed.len() < ctx.history.len() {
-                        emit_text(
-                            ctx.app,
-                            ctx.session_id,
-                            EV_NOTICE,
-                            "上下文接近上限，摘要生成失败，已截断较早的消息",
-                        );
-                        *ctx.history = trimmed;
-                    }
-                }
-            }
-            // 摘要或截断后若仍超阈值（单条消息过大），再次本地截断保证不溢出
-            if needs_compression(ctx.history, limit, system_tokens) {
-                let trimmed = local_trim(ctx.history, limit, system_tokens);
-                if trimmed.len() < ctx.history.len() {
-                    *ctx.history = trimmed;
-                }
-            }
-        }
-        let mut messages = Vec::with_capacity(ctx.history.len() + 1);
-        messages.push(json!({ "role": "system", "content": system }));
-        messages.extend(ctx.history.iter().cloned());
-
         // TTFT 反馈 + 原生 tools：本地模型推理较慢，提前告知用户；
         // 同时附带原生 tools——harmony 类模型（gpt-oss 等）把工具调用写
         // 在 commentary 通道，请求不带 tools 时 llama.cpp 会把整段输出
@@ -1161,31 +1148,140 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                 tools::registry::openai_tools(ctx.mode.kinds())
             }
         });
+        let tools_tokens = tools_tokens(native_tools.as_deref());
+        let output_reserve = OUTPUT_RESERVE_TOKENS;
+        let (mut active_provider, mut active_model) = ctx
+            .router
+            .model_identity_at(*ctx.model_idx)
+            .unwrap_or_else(|| (String::new(), model_id.clone()));
+
+        let threshold = (limit as f64 * COMPRESSION_THRESHOLD) as usize;
+        let estimate = estimate_request(
+            ctx.history,
+            system_tokens,
+            tools_tokens,
+            output_reserve,
+            ctx.usage_anchor.as_ref(),
+            &active_provider,
+            &active_model,
+        );
+        if estimate.total_tokens >= threshold {
+            let fixed_extra = system_tokens + tools_tokens + output_reserve;
+            match compress(ctx.router, *ctx.model_idx, ctx.history, limit).await {
+                Some(new) => {
+                    *ctx.history = new;
+                    *ctx.usage_anchor = None;
+                }
+                None => {
+                    // 摘要请求失败（网络/限流）时本地兜底截断，防止 Token 溢出
+                    let trimmed = local_trim(ctx.history, limit, fixed_extra);
+                    if trimmed.len() < ctx.history.len() {
+                        emit_text(
+                            ctx.app,
+                            ctx.session_id,
+                            EV_NOTICE,
+                            "上下文接近上限，摘要生成失败，已截断较早的消息",
+                        );
+                        *ctx.history = trimmed;
+                        *ctx.usage_anchor = None;
+                    }
+                }
+            }
+            // 摘要或截断后若仍超阈值（单条消息过大），再次本地截断保证不溢出
+            let after = estimate_request(
+                ctx.history,
+                system_tokens,
+                tools_tokens,
+                output_reserve,
+                None,
+                &active_provider,
+                &active_model,
+            );
+            if after.total_tokens >= threshold {
+                let trimmed = local_trim(ctx.history, limit, fixed_extra);
+                if trimmed.len() < ctx.history.len() {
+                    *ctx.history = trimmed;
+                    *ctx.usage_anchor = None;
+                }
+            }
+        }
+        let mut messages = build_request_messages(&system, ctx.history);
         let mut waiting = is_local;
         if waiting {
             emit_waiting(ctx.app, ctx.session_id, true, "本地模型思考中…");
         }
 
         let llm_started = Instant::now();
-        let fb = match ctx
-            .router
-            .stream_with_fallback(*ctx.model_idx, &messages, native_tools.as_deref())
-            .await
-        {
-            Ok(fb) => fb,
-            Err(e) => {
-                if waiting {
-                    emit_waiting(ctx.app, ctx.session_id, false, "");
+        let mut overflow_retried = false;
+        let fb = loop {
+            match ctx
+                .router
+                .stream_with_fallback(*ctx.model_idx, &messages, native_tools.as_deref())
+                .await
+            {
+                Ok(fb) => break fb,
+                Err(e) => {
+                    if should_retry_overflow(&e, overflow_retried) {
+                        overflow_retried = true;
+                        if waiting {
+                            waiting = false;
+                            emit_waiting(ctx.app, ctx.session_id, false, "");
+                        }
+                        write_diag_log(&format!(
+                            "context overflow; session={}; model={}; compressing and retrying",
+                            ctx.session_id, model_id
+                        ));
+                        let recovered = recover_after_overflow(
+                            ctx.router,
+                            *ctx.model_idx,
+                            ctx.history,
+                            &system,
+                            limit,
+                            tools_tokens,
+                            output_reserve,
+                            &active_provider,
+                            &active_model,
+                        )
+                        .await;
+                        if let Some(new_history) = recovered {
+                            *ctx.history = new_history;
+                            *ctx.usage_anchor = None;
+                            messages = build_request_messages(&system, ctx.history);
+                            emit_text(
+                                ctx.app,
+                                ctx.session_id,
+                                EV_NOTICE,
+                                "对话超出模型上下文窗口，已自动压缩较早上下文并重试",
+                            );
+                            if is_local {
+                                waiting = true;
+                                emit_waiting(
+                                    ctx.app,
+                                    ctx.session_id,
+                                    true,
+                                    "本地模型思考中…",
+                                );
+                            }
+                            continue;
+                        }
+                    }
+                    if waiting {
+                        emit_waiting(ctx.app, ctx.session_id, false, "");
+                    }
+                    write_diag_log(&format!(
+                        "llm request failed; session={}; model={}; error={}",
+                        ctx.session_id, model_id, e
+                    ));
+                    emit_text(ctx.app, ctx.session_id, EV_ERROR, &format!("请求失败：{}", e));
+                    return Err(format!("api error: {}", e));
                 }
-                write_diag_log(&format!(
-                    "llm request failed; session={}; model={}; error={}",
-                    ctx.session_id, model_id, e
-                ));
-                emit_text(ctx.app, ctx.session_id, EV_ERROR, &format!("请求失败：{}", e));
-                return Err(format!("api error: {}", e));
             }
         };
         *ctx.model_idx = fb.model_idx;
+        if let Some((provider, model)) = ctx.router.model_identity_at(*ctx.model_idx) {
+            active_provider = provider;
+            active_model = model;
+        }
         // 探测后的有效上下文窗口（本地优先 /props 的 n_ctx）同步给前端；
         // 水位条、压缩阈值、token 预算与后端共用同一上限。
         if let Some(model_key) = ctx.router.model_key_at(*ctx.model_idx) {
@@ -1331,6 +1427,19 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
             usage.input += u.input;
             usage.output += u.output;
             usage.total += u.total;
+            // 记录最近一次实测锚点：下轮请求估算以它为准，仅锚点后的新增
+            // 消息走 CJK 估算。锚点下标指向本次响应写入 history 之后的位置。
+            if u.input > 0 {
+                *ctx.usage_anchor = Some(UsageAnchor {
+                    provider: active_provider.clone(),
+                    model: active_model.clone(),
+                    input_tokens: u.input as usize,
+                    output_tokens: u.output as usize,
+                    total_tokens: u.total.max(u.input + u.output) as usize,
+                    at_len: ctx.history.len() + 1,
+                    overhead_tokens: system_tokens + tools_tokens,
+                });
+            }
         }
 
         if was_cancelled {
@@ -1492,7 +1601,10 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                 Ok((name, args)) => {
                     let norm = normalize_tool_name(&name);
                     match tool_permitted(ctx.mode, ctx.app_mode, &norm, &active_skills) {
-                        Ok(()) => Next::Tool(norm, args),
+                        Ok(()) => match crate::tools::args::check_tool_args(&norm, args) {
+                            Ok(args) => Next::Tool(norm, args),
+                            Err(msg) => Next::Reject(msg),
+                        },
                         Err(msg) => {
                             // 模式闸门的拒绝要留痕：用户切到 Chat 模式后
                             // 模型仍在试着写文件，这件事界面上看不出来。
@@ -2406,6 +2518,31 @@ mod event_batch_tests {
         // 256 个中文字符是 768 字节；按字符计数才符合「输出长度」的语义
         assert!(b.push(&"中".repeat(BATCH_MAX_CHARS)));
         assert_eq!(b.take().unwrap().chars().count(), BATCH_MAX_CHARS);
+    }
+
+    #[test]
+    fn overflow_triggers_exactly_one_recovery_retry() {
+        use crate::api::ModelError;
+        assert!(should_retry_overflow(&ModelError::ContextOverflow, false));
+        assert!(
+            !should_retry_overflow(&ModelError::ContextOverflow, true),
+            "overflow 只能压缩重试一次，不能无限循环"
+        );
+        assert!(!should_retry_overflow(
+            &ModelError::InvalidRequest("bad".into()),
+            false
+        ));
+        assert!(!should_retry_overflow(&ModelError::RateLimited, false));
+    }
+
+    #[test]
+    fn request_messages_put_system_first_and_preserve_history() {
+        let history = vec![json!({"role":"user","content":"hi"})];
+        let messages = build_request_messages("sys", &history);
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0]["role"], "system");
+        assert_eq!(messages[0]["content"], "sys");
+        assert_eq!(messages[1]["content"], "hi");
     }
 }
 

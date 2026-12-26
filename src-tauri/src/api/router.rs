@@ -208,6 +208,17 @@ impl Router {
             .map(|m| m.key())
     }
 
+    /// 指定索引模型的 `(provider, model id)`（实测锚点与用量归属用）。
+    pub fn model_identity_at(&self, idx: usize) -> Option<(String, String)> {
+        let cfg = self.config.read().ok()?;
+        if cfg.models.is_empty() {
+            return None;
+        }
+        cfg.models
+            .get(idx.min(cfg.models.len() - 1))
+            .map(|m| (m.provider.clone(), m.id.clone()))
+    }
+
     /// 判断指定索引的模型是否为本地模型（Ollama / llama.cpp 等）。
     pub fn is_local_model(&self, idx: usize) -> bool {
         let Ok(cfg) = self.config.read() else {

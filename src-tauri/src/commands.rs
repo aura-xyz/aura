@@ -24,6 +24,8 @@ use crate::providers::ListQuery;
 pub struct Session {
     pub history: Vec<Value>,
     pub model_idx: usize,
+    /// 最近一次带 usage 的响应锚点（实测 token，估算与压缩触发用）。
+    pub usage_anchor: Option<crate::agent::context::UsageAnchor>,
 }
 
 impl Session {
@@ -31,6 +33,7 @@ impl Session {
         Self {
             history: Vec::new(),
             model_idx,
+            usage_anchor: None,
         }
     }
 }
@@ -252,6 +255,7 @@ pub async fn send_message(
                 // 本地模型（索引通常 != 0）根本不参与请求，首条消息误发到
                 // 索引 0 的云端模型。这里以当前选中索引为准。
                 model_idx: default_model,
+                usage_anchor: None,
             })
             .unwrap_or_else(|| Session::new(default_model))
     });
@@ -293,6 +297,7 @@ pub async fn send_message(
             global_rules: &global_rules,
             history: &mut session.history,
             model_idx: &mut session.model_idx,
+            usage_anchor: &mut session.usage_anchor,
             session_id: &session_id,
             cancelled: &state.cancelled,
             mode,
@@ -556,6 +561,7 @@ pub async fn truncate_history(
 
     let (kept, plan) = crate::history::apply_truncation(&session.history, keep_through_user);
     session.history = kept;
+    session.usage_anchor = None;
 
     // DB 侧：save_history 是「只 UPDATE、覆盖写」，正好用来落盘截断结果。
     // 会话行由前端 save_session 创建；若行不存在，UPDATE 影响 0 行，
@@ -640,6 +646,7 @@ pub async fn compact_session(
     let (trimmed, result) = plan_compaction(&session.history, context_limit);
     if result.changed {
         session.history = trimmed;
+        session.usage_anchor = None;
         let db = state.db.lock().map_err(lock_err)?;
         db::save_history(&db, &session_id, &session.history, session.model_idx)
             .map_err(|e| e.to_string())?;
