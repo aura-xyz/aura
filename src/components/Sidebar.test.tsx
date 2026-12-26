@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -286,14 +286,16 @@ describe("Sidebar", () => {
     }
   });
 
-  /// 设置按钮与导航项同构，同样要居中
-  it("折叠态设置按钮也居中", async () => {
+  /// 设置收成图标按钮：折叠态在 56px 列内居中，不再渲染「设置」文字
+  it("折叠态设置图标按钮居中且只有图标", async () => {
     localStorage.setItem("aura-sidebar-collapsed", "1");
     const { container } = await mount();
     const btn = container.querySelector("footer button");
     expect(btn?.className).toContain("justify-center");
-    expect(btn?.className).toContain("gap-0");
-    expect(btn?.className).toContain("px-0");
+    expect(btn?.getAttribute("aria-label")).toBe("设置");
+    expect(btn?.textContent).toBe("");
+    expect(btn?.querySelector("svg")).not.toBeNull();
+    expect(screen.queryByText("设置")).toBeNull();
   });
 
   /// 折叠时列表 DOM 瞬间从分组切到圆点（变短），设置按钮必须靠 mt-auto
@@ -449,5 +451,65 @@ describe("Sidebar", () => {
     expect(btn).toHaveAttribute("aria-current", "page");
     const skills = screen.getByRole("button", { name: "Skills" });
     expect(skills).not.toHaveAttribute("aria-current");
+  });
+
+  /// 用户区（v0.10.0 第 7 批）：底部显示本地头像 + 昵称，设置收成图标，
+  /// 不放通知图标；昵称只显示在本地界面。
+  it("底部展示头像与昵称，设置是图标按钮且没有通知入口", async () => {
+    const onOpenSettings = vi.fn();
+    const { container } = await mount({ onOpenSettings });
+    // 默认资料：Aura 用户 + 纯色首字头像
+    expect(screen.getByText("Aura 用户")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Aura 用户 的头像" })).toBeTruthy();
+    // 无通知图标/按钮
+    expect(screen.queryByRole("button", { name: /通知/ })).toBeNull();
+    expect(container.querySelector(".lucide-bell")).toBeNull();
+    // 设置收成图标按钮：aria-label 设置、无文字，点击仍打开设置
+    const footer = container.querySelector("footer") as HTMLElement;
+    const settings = within(footer).getByRole("button", { name: "设置" });
+    expect(settings.textContent).toBe("");
+    expect(settings.querySelector(".lucide-settings")).not.toBeNull();
+    await userEvent.click(settings);
+    expect(onOpenSettings).toHaveBeenCalled();
+  });
+
+  it("长昵称截断显示，hover（title）可见全名", async () => {
+    const longName = "这是一个刚好二十个字的长昵称测试甲乙丙丁";
+    localStorage.setItem(
+      "aura.profile.v1",
+      JSON.stringify({ nickname: longName, avatar: null }),
+    );
+    const { container } = await mount();
+    const nameEl = screen.getByText(longName);
+    expect(nameEl.className).toContain("truncate");
+    const titleHost = nameEl.closest("[title]");
+    expect(titleHost?.getAttribute("title")).toBe(longName);
+    // 昵称不会进入任何按钮（仅本地展示）
+    expect(container.querySelector("footer button")?.textContent).toBe("");
+  });
+
+  it("上传过头像时显示图片头像（本地 data URL）", async () => {
+    localStorage.setItem(
+      "aura.profile.v1",
+      JSON.stringify({
+        nickname: "小明",
+        avatar: "data:image/png;base64,iVBORw0KGgo=",
+      }),
+    );
+    await mount();
+    const img = screen.getByRole("img", { name: "小明 的头像" });
+    expect(img.tagName).toBe("IMG");
+    expect(img.getAttribute("src")).toContain("data:image/png;base64,");
+  });
+
+  it("折叠态只留头像与设置图标，不输出昵称文字", async () => {
+    localStorage.setItem("aura-sidebar-collapsed", "1");
+    const { container } = await mount();
+    expect(screen.queryByText("Aura 用户")).toBeNull();
+    expect(screen.getByRole("img", { name: "Aura 用户 的头像" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "设置" })).toBeTruthy();
+    // 折叠时纵向排布，不撑破 56px
+    const row = container.querySelector("footer > div");
+    expect(row?.className).toContain("flex-col");
   });
 });

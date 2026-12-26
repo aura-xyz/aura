@@ -32,6 +32,7 @@ vi.mock("@tauri-apps/api/path", () => ({
 }));
 
 import AboutSection from "./AboutSection";
+import { resetProfileForTests } from "../lib/profile";
 import UpdateSection from "../components/UpdateSection";
 
 beforeEach(() => {
@@ -162,6 +163,23 @@ describe("AboutSection 更新", () => {
     await waitFor(() =>
       expect(openPathMock).toHaveBeenCalledWith("C:/Users/me/AppData/Roaming/com.aura.app"),
     );
+  });
+
+  it("显示本地昵称与头像（仅本机展示）", () => {
+    localStorage.setItem(
+      "aura.profile.v1",
+      JSON.stringify({ nickname: "小明", avatar: null }),
+    );
+    resetProfileForTests();
+    try {
+      render(<AboutSection />);
+      expect(screen.getByText("小明")).toBeInTheDocument();
+      expect(screen.getByText("· 仅保存在本机")).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "小明 的头像" })).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem("aura.profile.v1");
+      resetProfileForTests();
+    }
   });
 
   it("「第三方组件声明」打开应用内许可清单，不跳转仓库主页", async () => {

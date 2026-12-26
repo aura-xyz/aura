@@ -17,6 +17,8 @@ import { useOverlay } from "../hooks/useOverlay";
 import ConfirmDialog from "./ConfirmDialog";
 import Input from "./ui/Input";
 import ModeSwitcher from "./ModeSwitcher";
+import UserAvatar from "./UserAvatar";
+import { useProfile } from "../lib/profile";
 
 const COLLAPSE_KEY = "aura-sidebar-collapsed";
 
@@ -87,6 +89,8 @@ export default function Sidebar({
 
   // 设置页可关闭的会话行时间戳（默认开启）。关闭只影响显示，不影响排序。
   const showSessionTime = useShowSessionTime();
+  // 本地用户资料（昵称/头像）：仅界面展示，不进任何 API 请求
+  const profile = useProfile();
 
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   // 删除是唯一不可撤销的动作，误触一下整个对话就没了（实测反馈）。
@@ -457,37 +461,48 @@ const isOpen = expanded.has(w);
         )}
       </div>
 
-      {/* mt-auto：列表 flex-1 已占满中段，这里只是兜底，保证设置按钮
-          在任何异常布局下都贴住底边。 */}
+      {/* mt-auto：列表 flex-1 已占满中段，这里只是兜底，保证用户区与设置
+          图标在任何异常布局下都贴住底边。 */}
       <footer
         className={`mt-auto shrink-0 pb-3 transition-[padding] duration-200 ease-in-out ${
           collapsed ? "px-1.5" : "px-3"
         }`}
       >
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-current={view === "settings" ? "page" : undefined}
-          title={collapsed ? `设置 · ${shortcuts.openSettings}` : undefined}
-          className={`flex w-full items-center rounded-tag py-1.5 text-base transition-colors hover:bg-bubble hover:text-primary ${
-            collapsed ? "justify-center gap-0 px-0" : "gap-2.5 pl-1 pr-2"
-          } ${
-            view === "settings"
-              ? "bg-bubble-user font-medium text-primary"
-              : "text-secondary"
+        <div
+          className={`flex items-center ${
+            collapsed ? "flex-col gap-1.5" : "gap-1"
           }`}
         >
-          {!collapsed && (
-            <span
-              aria-hidden="true"
-              className={`ml-1 h-4 w-0.5 shrink-0 rounded-full ${
-                view === "settings" ? "bg-brand" : "bg-transparent"
-              }`}
-            />
-          )}
-          <Settings size={14} className="shrink-0" />
-          <span className={`${label} ${collapsed ? labelOff : labelOn}`}>设置</span>
-        </button>
+          {/* 用户区：头像 + 昵称（仅本地展示）；过长截断，hover 显示全名 */}
+          <div
+            className={`flex min-w-0 items-center ${
+              collapsed ? "justify-center" : "flex-1 gap-2 pl-1"
+            }`}
+            title={profile.nickname}
+          >
+            <UserAvatar name={profile.nickname} avatar={profile.avatar} size={24} />
+            {!collapsed && (
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-primary">
+                {profile.nickname}
+              </span>
+            )}
+          </div>
+          {/* 设置收成图标放旁边；不放通知图标（系统通知开关在设置 → 通知里） */}
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="设置"
+            aria-current={view === "settings" ? "page" : undefined}
+            title={`设置 · ${shortcuts.openSettings}`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-tag transition-colors hover:bg-bubble hover:text-primary ${
+              view === "settings"
+                ? "bg-bubble-user text-primary"
+                : "text-secondary"
+            }`}
+          >
+            <Settings size={14} aria-hidden className="shrink-0" />
+          </button>
+        </div>
       </footer>
     </aside>
     {wsOpen &&

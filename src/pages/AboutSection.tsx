@@ -26,6 +26,8 @@ import { quitApp } from "../lib/api";
 import { notify } from "../lib/notices";
 import Button from "../components/ui/Button";
 import ThirdPartyNoticesDialog from "../components/ThirdPartyNoticesDialog";
+import UserAvatar from "../components/UserAvatar";
+import { useProfile } from "../lib/profile";
 
 const REPO_URL = "https://github.com/aura-xyz/aura";
 const SITE_URL = "https://aura-xyz.github.io/";
@@ -119,6 +121,7 @@ export default function AboutSection({
 } = {}) {
   const [version, setVersion] = useState("");
   const [noticesOpen, setNoticesOpen] = useState(false);
+  const profile = useProfile();
 
   useEffect(() => {
     getVersion()
@@ -153,6 +156,11 @@ export default function AboutSection({
             </p>
             <p className="mt-1 font-mono text-xs font-normal leading-4 text-tertiary">
               Apache-2.0 · © 2026 Aura contributors
+            </p>
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-secondary">
+              <UserAvatar name={profile.nickname} avatar={profile.avatar} size={16} />
+              <span className="truncate">{profile.nickname}</span>
+              <span className="text-tertiary">· 仅保存在本机</span>
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 self-center">

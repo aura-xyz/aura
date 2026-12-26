@@ -18,10 +18,13 @@ vi.mock("../lib/api", async () => {
 });
 
 import StartScreen from "./StartScreen";
+import { resetProfileForTests } from "../lib/profile";
 
 beforeEach(() => {
   skillsMock.mockReset();
   skillsMock.mockResolvedValue([]);
+  localStorage.removeItem("aura.profile.v1");
+  resetProfileForTests();
 });
 
 describe("StartScreen", () => {
@@ -184,5 +187,27 @@ describe("StartScreen", () => {
     ).toBeNull();
     expect(screen.queryByText("文档总结")).toBeNull();
     expect(skillsMock).toHaveBeenCalledTimes(1);
+  });
+  /// 空状态问候用本地昵称（不进任何请求）；默认「Aura 用户」，可随资料变化
+  it("空状态问候显示本地昵称", async () => {
+    const { unmount } = render(
+      <StartScreen onPick={() => {}}>
+        <textarea aria-label="输入" />
+      </StartScreen>,
+    );
+    expect(screen.getByText("Hi，Aura 用户")).toBeTruthy();
+    unmount();
+
+    localStorage.setItem(
+      "aura.profile.v1",
+      JSON.stringify({ nickname: "小明", avatar: null }),
+    );
+    resetProfileForTests();
+    render(
+      <StartScreen onPick={() => {}}>
+        <textarea aria-label="输入" />
+      </StartScreen>,
+    );
+    expect(screen.getByText("Hi，小明")).toBeTruthy();
   });
 });

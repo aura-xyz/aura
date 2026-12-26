@@ -9,6 +9,7 @@ import {
 import { listSkills } from "../lib/api";
 import { CONTENT_WIDTH } from "../lib/layout";
 import SkillCard from "./ui/SkillCard";
+import { useProfile } from "../lib/profile";
 
 /**
  * 空状态首页（v0.9.0 改造，见《Aura Code 空状态主页改造设计文档》）。
@@ -34,6 +35,8 @@ export default function StartScreen({
   appMode?: AppMode;
 }) {
   const isWork = appMode === "work";
+  // 本地昵称：只做问候（不进任何请求/会话标题）
+  const profile = useProfile();
   const [cards, setCards] = useState<ExampleCard[]>(() =>
     isWork ? WORK_EXAMPLE_CARDS : [],
   );
@@ -75,6 +78,9 @@ export default function StartScreen({
           {isWork
             ? "本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"
             : "Minimal surface. Maximum logic."}
+        </p>
+        <p className="mt-1.5 text-sm text-secondary">
+          Hi，{profile.nickname}
         </p>
 
         {/* 复合输入体：紧跟在副标题下方 28px */}
