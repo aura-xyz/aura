@@ -20,6 +20,8 @@ interface Props {
   setRules: (rules: string) => void;
   saved: boolean;
   setSaved: (saved: boolean) => void;
+  /** 重新打开首次运行向导（App 提供覆盖层入口） */
+  onRerunOnboarding?: () => void;
 }
 
 export default function GeneralSection({
@@ -27,6 +29,7 @@ export default function GeneralSection({
   setRules,
   saved,
   setSaved,
+  onRerunOnboarding,
 }: Props) {
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
@@ -84,6 +87,25 @@ export default function GeneralSection({
           重置
         </Button>
       </div>
+
+      {onRerunOnboarding && (
+        <div className="mt-5 flex items-center justify-between gap-3 border-b border-subtle pb-5">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">首次运行向导</p>
+            <p className="mt-0.5 text-xs text-secondary">
+              重新打开引导：设置模式偏好、昵称与头像、模型、插件市场与外观
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onRerunOnboarding}
+            className="shrink-0"
+          >
+            重新运行
+          </Button>
+        </div>
+      )}
 
       <SkillMirrorSetting />
 

@@ -94,7 +94,7 @@ import RightSidebar from "./components/RightSidebar";
 import { refreshPlugins, usePluginRuntimeState } from "./lib/pluginRegistry";
 import { navEntries, pluginPath } from "./lib/plugin";
 import { pluginIcon } from "./lib/pluginIcons";
-import { needsOnboarding } from "./lib/onboarding";
+import { fetchOnboardingCompleted } from "./lib/onboarding";
 import { StoreProvider, useStore } from "./store";
 import {
   START_CONTENT_ID,
@@ -199,9 +199,20 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [view, setView] = useState<View>("chat");
   // 已启用插件（动态注册侧栏/命令/设置入口）：未安装或禁用时为空，入口不存在。
   const { runtimes: pluginRuntimes, loaded: pluginsLoaded } = usePluginRuntimeState();
-  const [wizardOpen, setWizardOpen] = useState(() => needsOnboarding());
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardRun, setWizardRun] = useState(0);
   useEffect(() => {
     void refreshPlugins();
+  }, []);
+  // 首次运行向导：读后端 onboarding_completed（失败回退本地镜像）后再决定弹不弹
+  useEffect(() => {
+    let cancelled = false;
+    void fetchOnboardingCompleted().then((done) => {
+      if (!cancelled && !done) setWizardOpen(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   // 模式切换后同步窗口标题与根节点上下文；命令面板/模式菜单共享同一状态。
   useEffect(() => {
@@ -1228,6 +1239,10 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
                 onClose={() => setView("chat")}
                 theme={theme}
                 onOpenPlugin={(entry) => setView(pluginPath(entry))}
+                onRerunOnboarding={() => {
+                  setWizardRun((n) => n + 1);
+                  setWizardOpen(true);
+                }}
               />
             </div>
           ) : pluginEntry && PluginRenderer && pluginAvailable ? (
@@ -1385,9 +1400,12 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
         />
       )}
 
-      {/* 首次运行向导（占位）：未完成过则弹出，完成/跳过后写入 localStorage */}
+      {/* 首次运行向导（应用内覆盖层）：读 onboarding_completed 决定是否弹出，
+          重跑时用 key 重新挂载以回到第 1 步 */}
       {wizardOpen && (
         <OnboardingWizard
+          key={wizardRun}
+          theme={theme}
           onClose={() => {
             setWizardOpen(false);
             // 向导里可能刚装了插件市场，重拉一次让侧栏入口立即出现

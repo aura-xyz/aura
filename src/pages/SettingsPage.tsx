@@ -64,9 +64,16 @@ interface Props {
   theme: ReturnType<typeof useTheme>;
   /** 打开插件页（由 App 切视图）；未传时设置里的「打开插件市场」按钮隐藏 */
   onOpenPlugin?: (entry: string) => void;
+  /** 重新运行首次运行向导（由 App 打开覆盖层） */
+  onRerunOnboarding?: () => void;
 }
 
-export default function SettingsPage({ onClose, theme, onOpenPlugin }: Props) {
+export default function SettingsPage({
+  onClose,
+  theme,
+  onOpenPlugin,
+  onRerunOnboarding,
+}: Props) {
   // Esc 统一交给全局浮层栈：设置页下面可能还压着确认框，只关最上层
   useOverlay("settings", true, onClose);
   const [section, setSection] = useState<string>(
@@ -183,6 +190,7 @@ export default function SettingsPage({ onClose, theme, onOpenPlugin }: Props) {
                 setRules={setRules}
                 saved={saved}
                 setSaved={setSaved}
+                onRerunOnboarding={onRerunOnboarding}
               />
             )}
             {section === "notifications" && <NotificationSection />}

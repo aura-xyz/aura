@@ -1,59 +1,66 @@
 /**
- * 首次运行向导状态（v0.10.0，占位版）。
+ * 首次运行向导完成状态（v0.10.0 第 7 批）。
  *
- * 本轮只记录「是否完成」与「是否选择启用插件」两个选择，后续版本的完整
- * 向导步骤（模型服务、工作区等）会复用同一份状态，不必迁移数据。
+ * 真相在后端 SQLite `settings` 表的 `onboarding_completed` 键
+ * （命令 `get_onboarding_completed` / `set_onboarding_completed`）；
+ * 同时在 localStorage 写一份同名镜像 `onboarding_completed`，后端不可用
+ * （浏览器预览 / 单测）时回退读取，避免向导反复弹出。
  */
-export const ONBOARDING_KEY = "aura.onboarding.v1";
+import { invoke } from "@tauri-apps/api/core";
 
-export interface OnboardingState {
-  version: 1;
-  /** 向导是否已结束（点了完成或跳过） */
-  done: boolean;
-  /** 用户在「插件」一步是否勾选了启用插件市场 */
-  enablePlugins: boolean;
-}
+/** 后端 settings 表的键名，同时也是本地镜像键。 */
+export const ONBOARDING_COMPLETED_KEY = "onboarding_completed";
 
-export const DEFAULT_ONBOARDING: OnboardingState = {
-  version: 1,
-  done: false,
-  enablePlugins: false,
-};
-
-/** 读取状态；从未运行过向导（无存储）返回 null。 */
-export function loadOnboarding(): OnboardingState | null {
+function readMirror(): boolean {
   try {
-    const raw = localStorage.getItem(ONBOARDING_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<OnboardingState>;
-    return {
-      version: 1,
-      done: parsed.done === true,
-      enablePlugins: parsed.enablePlugins === true,
-    };
+    return localStorage.getItem(ONBOARDING_COMPLETED_KEY) === "1";
   } catch {
-    return null;
+    return false;
   }
 }
 
-export function saveOnboarding(state: OnboardingState): void {
+function writeMirror(done: boolean): void {
   try {
-    localStorage.setItem(ONBOARDING_KEY, JSON.stringify(state));
+    if (done) localStorage.setItem(ONBOARDING_COMPLETED_KEY, "1");
+    else localStorage.removeItem(ONBOARDING_COMPLETED_KEY);
   } catch {
-    // localStorage 不可用（隐私模式）：本次会话仍按完成处理，下次再问
+    // localStorage 不可用：仅依赖后端
   }
 }
 
-/** 是否需要弹出向导：没跑过，或跑完但还没标记完成。 */
-export function needsOnboarding(): boolean {
-  const s = loadOnboarding();
-  return s === null || !s.done;
+/** 同步读取本地镜像（只作兜底；启动判断走 `fetchOnboardingCompleted`）。 */
+export function localOnboardingCompleted(): boolean {
+  return readMirror();
 }
 
-export function clearOnboarding(): void {
+/**
+ * 读取是否已完成向导：优先后端，失败回退本地镜像。
+ * 后端成功返回时顺手刷新镜像，保证离线/异常时判断一致。
+ */
+export async function fetchOnboardingCompleted(): Promise<boolean> {
   try {
-    localStorage.removeItem(ONBOARDING_KEY);
+    const done = await invoke<boolean>("get_onboarding_completed");
+    writeMirror(done === true);
+    return done === true;
   } catch {
-    // 忽略
+    return readMirror();
   }
+}
+
+/**
+ * 写完成标记：先写镜像再落库。落库失败不抛错——本地镜像已确保本次
+ * 会话后不再自动弹出，下次启动后端恢复时再以镜像结果覆盖。
+ */
+export async function markOnboardingCompleted(completed = true): Promise<void> {
+  writeMirror(completed);
+  try {
+    await invoke("set_onboarding_completed", { completed });
+  } catch {
+    // 后端不可用：localStorage 镜像兜底
+  }
+}
+
+/** 清空本地镜像（测试隔离用）。 */
+export function clearOnboardingMirrorForTests(): void {
+  writeMirror(false);
 }
