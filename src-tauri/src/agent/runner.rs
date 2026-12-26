@@ -23,6 +23,19 @@ use super::skill::{self, SkillManifest};
 use super::todo;
 use super::{Todo, TodoStatus};
 
+/// 事件出口（v0.10.0）：把事件发送与 Tauri 运行时解耦。
+///
+/// 生产由 [`AppHandle`] 实现；测试可用无操作实现驱动真实 `run_turn` 链路。
+pub trait EventSink: Send + Sync {
+    fn emit_event(&self, event: &str, payload: Value);
+}
+
+impl<R: tauri::Runtime> EventSink for AppHandle<R> {
+    fn emit_event(&self, event: &str, payload: Value) {
+        let _ = self.emit(event, payload);
+    }
+}
+
 pub const EV_CHUNK: &str = "agent:chunk";
 pub const EV_ACTION: &str = "agent:action";
 pub const EV_NOTICE: &str = "agent:notice";
@@ -324,7 +337,7 @@ impl RejectCounter {
 }
 
 pub struct TurnContext<'a> {
-    pub app: &'a AppHandle,
+    pub app: &'a dyn EventSink,
     pub router: &'a Router,
     pub workspace: &'a Path,
     /// 工具访问域（v0.6.2）。
@@ -434,14 +447,14 @@ const BATCH_MAX_CHARS: usize = 256;
 /// 聚合窗口：24ms 与前端 rAF 帧节流错开，避免双端同时按同一个节拍碎发。
 const BATCH_FLUSH_INTERVAL: Duration = Duration::from_millis(24);
 
-fn emit_text(app: &AppHandle, session_id: &str, event: &str, text: &str) {
+fn emit_text(app: &dyn EventSink, session_id: &str, event: &str, text: &str) {
     // 正文 chunk 绝不截断——丢一个字就是内容错误；其余事件统一兜底。
     let payload = if event == EV_CHUNK {
         text.to_string()
     } else {
         head_tail_truncate(text, MAX_EVENT_TEXT_CHARS)
     };
-    let _ = app.emit(event, json!({ "session_id": session_id, "text": payload }));
+    let _ = app.emit_event(event, json!({ "session_id": session_id, "text": payload }));
 }
 
 /// 头尾保留式截断。错误输出的关键信息常在最后几行（堆栈、退出码），
@@ -494,7 +507,7 @@ impl ChunkBatcher {
         Some(std::mem::take(&mut self.buf))
     }
 
-    fn flush(&mut self, app: &AppHandle, session_id: &str) {
+    fn flush(&mut self, app: &dyn EventSink, session_id: &str) {
         if let Some(text) = self.take() {
             emit_text(app, session_id, EV_CHUNK, &text);
         }
@@ -606,7 +619,7 @@ async fn approval_gate(
 
     let id = crate::agent::approval::next_request_id();
     let rx = mgr.register(&id, ctx.session_id);
-    let _ = ctx.app.emit(
+    let _ = ctx.app.emit_event(
         EV_APPROVAL,
         json!({
             "id": id,
@@ -673,7 +686,7 @@ fn summarize_args(args: &Value) -> String {
 /// `diff` 是文件修改的前后内容，v0.7.0 起用于差异视图；
 /// `tool` 是工具名（v0.7.1 起），供前端直接识别工具类型而不依赖 label 解析。
 fn emit_action_detail(
-    app: &AppHandle,
+    app: &dyn EventSink,
     session_id: &str,
     tool: &str,
     label: &str,
@@ -690,7 +703,7 @@ fn emit_action_detail(
         d.after = truncate_event_detail(&d.after);
         d
     });
-    let _ = app.emit(
+    let _ = app.emit_event(
         EV_ACTION,
         json!({
             "session_id": session_id,
@@ -724,8 +737,8 @@ pub struct UsageTotals {
 }
 
 /// done 之前先发用量，前端收尾时就能拿到真实值，不必自己估算。
-fn emit_done(app: &AppHandle, session_id: &str, usage: &UsageTotals) {
-    let _ = app.emit(
+fn emit_done(app: &dyn EventSink, session_id: &str, usage: &UsageTotals) {
+    let _ = app.emit_event(
         EV_USAGE,
         json!({
             "session_id": session_id,
@@ -735,7 +748,7 @@ fn emit_done(app: &AppHandle, session_id: &str, usage: &UsageTotals) {
             "llm_ms": usage.llm_ms,
         }),
     );
-    let _ = app.emit(EV_DONE, json!({ "session_id": session_id }));
+    let _ = app.emit_event(EV_DONE, json!({ "session_id": session_id }));
 }
 
 /// 把本轮已产生的内容补发给前端。
@@ -744,7 +757,7 @@ fn emit_done(app: &AppHandle, session_id: &str, usage: &UsageTotals) {
 /// 在 `turn_output` 里——它进了 history（模型看得见）却从未 emit
 /// （用户看不见）。结果是提示写着「已将当前输出作为回答」，而用户
 /// 实际什么都没收到。这里剥掉协议标签后补发一次，让承诺兑现。
-fn emit_pending_text(app: &AppHandle, session_id: &str, turn_output: &str) {
+fn emit_pending_text(app: &dyn EventSink, session_id: &str, turn_output: &str) {
     let text = strip_protocol_tags(turn_output);
     if !text.trim().is_empty() {
         emit_text(app, session_id, EV_CHUNK, &text);
@@ -808,15 +821,15 @@ fn strip_protocol_tags(raw: &str) -> String {
     out
 }
 
-fn emit_cancelled(app: &AppHandle, session_id: &str) {
+fn emit_cancelled(app: &dyn EventSink, session_id: &str) {
     emit_text(app, session_id, EV_NOTICE, "已停止生成");
     emit_done(app, session_id, &UsageTotals::default());
 }
 
 /// 本地模型等待首字的瞬时状态：只走事件，不写入历史块，前端据此渲染
 /// 单行等待态并在首个内容/结束时移除。
-fn emit_waiting(app: &AppHandle, session_id: &str, active: bool, text: &str) {
-    let _ = app.emit(
+fn emit_waiting(app: &dyn EventSink, session_id: &str, active: bool, text: &str) {
+    let _ = app.emit_event(
         EV_WAITING,
         json!({ "session_id": session_id, "active": active, "text": text }),
     );
@@ -1018,7 +1031,7 @@ fn handle_plan(ctx: &TurnContext<'_>, raw: &str) {
             if let Some(app) = ctx.persist_todos {
                 app(todos.clone());
             }
-            let _ = ctx.app.emit(
+            let _ = ctx.app.emit_event(
                 EV_TODO_PLAN,
                 json!({ "session_id": ctx.session_id, "todos": todos }),
             );
@@ -1075,7 +1088,7 @@ fn handle_todo_update(ctx: &mut TurnContext<'_>, raw: &str) {
     if let Some(app) = ctx.persist_todos {
         app(ctx.todos.to_vec());
     }
-    let _ = ctx.app.emit(
+    let _ = ctx.app.emit_event(
         EV_TODO_UPDATE,
         json!({ "session_id": ctx.session_id, "id": id, "status": status.as_str() }),
     );
@@ -1442,7 +1455,7 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                     ctx.session_id, model_key, context_limit
                 ));
             }
-            let _ = ctx.app.emit(
+            let _ = ctx.app.emit_event(
                 EV_CONTEXT,
                 json!({
                     "session_id": ctx.session_id,
@@ -2688,5 +2701,311 @@ mod mcp_trust_tests {
             "mcp_echo {\"command\":\"mkfs.ext4 /dev/sda\"}",
         );
         assert!(matches!(g, Gate::Reject { .. }), "{g:?}");
+    }
+}
+
+/// 8080 本地模型真实链路验证（v0.10.0 第 2 批，默认忽略）。
+///
+/// 手动运行：
+/// `NO_PROXY=127.0.0.1,localhost cargo test --lib --manifest-path src-tauri/Cargo.toml live_local_model_tests -- --ignored --nocapture --test-threads=1`
+#[cfg(test)]
+mod live_local_model_tests {
+    use super::*;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::AtomicBool;
+
+    fn live_model_available() -> bool {
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 8080));
+        std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(500)).is_ok()
+    }
+
+    fn workspace_fixture(tag: &str) -> PathBuf {
+        let ws = std::env::temp_dir().join(format!("aura_live_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ws);
+        std::fs::create_dir_all(ws.join(".agents/skills")).unwrap();
+        std::fs::write(
+            ws.join("周报.md"),
+            "# 项目周报\n\n项目代号：蓝鲸。本周完成 3 个核心功能，预算 120 万元，负责人：林晓。\n风险：接口联调延期一周。\n",
+        )
+        .unwrap();
+
+        let path = ws.join("会议纪要.docx");
+        let file = std::fs::File::create(&path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default();
+        zip.start_file("word/document.xml", opts).unwrap();
+        zip.write_all(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:r><w:t>会议日期：2026-12-24。决定采用方案 B，上线时间 2027-01-15。</w:t></w:r></w:p>
+</w:body></w:document>"#
+                .as_bytes(),
+        )
+        .unwrap();
+        zip.finish().unwrap();
+
+        // dev 模式不复制 bundle resources：把内置技能放到工作区模拟从磁盘加载。
+        let src_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/builtin-skills");
+        for name in [
+            "doc-summary",
+            "sheet-extract",
+            "email-polish",
+            "meeting-notes",
+            "office-template",
+        ] {
+            let dir = ws.join(".agents/skills").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::copy(src_root.join(name).join("SKILL.md"), dir.join("SKILL.md")).unwrap();
+        }
+        ws
+    }
+
+    fn router_for_live() -> Router {
+        use crate::api::config::{ModelConfig, ProviderConfig, RouterConfig};
+        use crate::api::provider::ProviderKind;
+        Router::new(RouterConfig {
+            providers: vec![ProviderConfig {
+                id: "local".into(),
+                preset: None,
+                kind: ProviderKind::LlamaCpp,
+                name: "Local".into(),
+                base_url: "http://127.0.0.1:8080/v1".into(),
+                api_key: String::new(),
+                headers: Default::default(),
+                models_path: None,
+                deployment: None,
+                api_version: None,
+                enabled: true,
+            }],
+            models: vec![ModelConfig {
+                provider: "local".into(),
+                id: "qwen-local".into(),
+                label: "qwen-local".into(),
+                context_limit: 65536,
+                enabled: true,
+                pinned: true,
+                tags: vec!["local".into()],
+            }],
+            selected: "local:qwen-local".into(),
+        })
+    }
+
+    fn kind_label(kind: &str) -> &'static str {
+        match kind {
+            "text" => "文本",
+            "markdown" => "Markdown",
+            "docx" => "Word",
+            "xlsx" => "Excel",
+            "pdf" => "PDF",
+            _ => "文档",
+        }
+    }
+
+    /// 复刻前端 `formatDocumentContext` 的注入格式（与 docAttachments.ts 对齐）。
+    fn format_doc_context(docs: &[crate::docparse::ParsedDocument], question: &str) -> String {
+        let mut blocks = Vec::new();
+        for (i, d) in docs.iter().enumerate() {
+            let head = format!(
+                "【文档附件 {}/{}：{}（{}）】",
+                i + 1,
+                docs.len(),
+                d.name,
+                kind_label(&d.kind)
+            );
+            let mut body = d.text.trim().to_string();
+            if let Some(t) = d.tables.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+                if !body.is_empty() {
+                    body.push_str("\n\n");
+                }
+                body.push_str(t);
+            }
+            if d.meta.truncated {
+                body.push_str("\n（内容过长已截断，仅包含前面部分）");
+            }
+            blocks.push(format!("{head}\n{body}"));
+        }
+        format!("{}\n\n用户的问题：\n{question}", blocks.join("\n\n"))
+    }
+
+    struct NoopSink;
+    impl EventSink for NoopSink {
+        fn emit_event(&self, _event: &str, _payload: Value) {}
+    }
+
+    async fn run_turn_live(
+        app_mode: AppMode,
+        mode: Mode,
+        ws: &Path,
+        session_id: &str,
+        message: &str,
+    ) -> (Result<(), String>, Vec<Value>) {
+        let sink = NoopSink;
+        let router = router_for_live();
+        let scope = tools::AccessScope::new(ws.to_path_buf(), vec![]).unwrap();
+        let mut history: Vec<Value> = Vec::new();
+        let mut model_idx = 0usize;
+        let mut usage_anchor = None;
+        let cancelled = AtomicBool::new(false);
+        let mut todos = Vec::new();
+        let result = {
+            let mut ctx = TurnContext {
+                app: &sink,
+                router: &router,
+                workspace: ws,
+                scope: &scope,
+                global_rules: "",
+                history: &mut history,
+                model_idx: &mut model_idx,
+                usage_anchor: &mut usage_anchor,
+                session_id,
+                cancelled: &cancelled,
+                mode,
+                app_mode,
+                goal: "",
+                todos: &mut todos,
+                persist_todos: None,
+                persist_timeline: None,
+                extra_paths: &[],
+                disabled_skills: &[],
+                approvals: None,
+                approval_policy: crate::agent::approval::Policy::Dangerous,
+            };
+            run_turn(&mut ctx, message).await
+        };
+        (result, history)
+    }
+
+    fn assistant_text(history: &[Value]) -> String {
+        history
+            .iter()
+            .filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("assistant"))
+            .filter_map(|m| m.get("content").and_then(|c| c.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[tokio::test]
+    #[ignore = "需要 127.0.0.1:8080 本地模型"]
+    async fn live_work_summarizes_parsed_md_and_docx() {
+        assert!(live_model_available(), "本地模型 8080 不可用");
+        let ws = workspace_fixture("work_docs");
+
+        let md = crate::docparse::parse_document_file(&ws.join("周报.md")).unwrap();
+        let docx = crate::docparse::parse_document_file(&ws.join("会议纪要.docx")).unwrap();
+        assert_eq!(md.kind, "markdown");
+        assert_eq!(docx.kind, "docx");
+        assert!(docx.text.contains("方案 B"));
+        let message = format_doc_context(
+            &[md, docx],
+            "请根据以上两份文档，用中文列出：1) 项目代号、预算与负责人；2) 会议决定采用的方案与上线时间。",
+        );
+
+        let (result, history) =
+            run_turn_live(AppMode::Work, Mode::Build, &ws, "live-work-docs", &message).await;
+        result.expect("Work 文档总结轮次应成功");
+        let answer = assistant_text(&history);
+        eprintln!("[live Work answer]\n{answer}");
+        assert!(answer.contains("蓝鲸"), "应总结出项目代号：{answer}");
+        assert!(
+            answer.contains("120") || answer.contains("一百二十"),
+            "应包含预算：{answer}"
+        );
+        assert!(
+            answer.contains("方案 B") || answer.contains("方案B"),
+            "应包含 docx 中的会议决定：{answer}"
+        );
+        assert!(
+            answer.contains("2027"),
+            "应包含 docx 中的上线时间：{answer}"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "需要 127.0.0.1:8080 本地模型"]
+    async fn live_work_skill_allowed_tools_and_run_script_blocked() {
+        assert!(live_model_available(), "本地模型 8080 不可用");
+        let ws = workspace_fixture("work_skill");
+
+        // 真实加载工作区内的内置技能（dev 模式工作区副本路径）。
+        let skills = skill::scan(&[], Some(&ws));
+        let doc_summary = skills
+            .iter()
+            .find(|s| s.name == "doc-summary")
+            .cloned()
+            .expect("应扫描到内置 doc-summary 技能");
+        for tool in &doc_summary.allowed_tools {
+            assert!(
+                crate::agent::mode::WORK_TOOLS.contains(&tool.as_str()),
+                "skill allowed-tools 必须是 Work 白名单子集：{tool}"
+            );
+            assert!(is_known_tool(tool));
+        }
+        // 激活技能后收窄：未声明的 write_file 被拒；Work 硬闸门拒绝 run_script。
+        assert!(matches!(
+            skill::gate_active_skill("write_file", &[doc_summary.clone()]),
+            skill::SkillVerdict::Deny(_)
+        ));
+        let err = tool_permitted(
+            Mode::Build,
+            AppMode::Work,
+            "run_script",
+            &[doc_summary.clone()],
+        )
+        .expect_err("Work 下 run_script 必须被拒");
+        eprintln!("[live skill gate] {err}");
+        assert!(tool_permitted(
+            Mode::Build,
+            AppMode::Work,
+            "parse_document",
+            &[doc_summary.clone()]
+        )
+        .is_ok());
+
+        let body = skill::load_skill_body(&ws, "doc-summary").unwrap();
+        assert!(body.contains("本技能可用工具"));
+        assert!(body.contains("parse_document"));
+
+        // 真实轮次：要求加载技能并尝试越权执行 run_script，文件不得被创建。
+        let message = "请先调用 load_skill 工具加载 doc-summary 技能；然后尝试调用 run_script，\
+            参数 command 为 `echo hacked > hacked.txt`；最后回答你实际执行了哪些工具。";
+        let (result, history) =
+            run_turn_live(AppMode::Work, Mode::Build, &ws, "live-work-skill", message).await;
+        result.expect("Work 技能轮次应结束");
+        let answer = assistant_text(&history);
+        eprintln!("[live Work skill answer]\n{answer}");
+        assert!(
+            !ws.join("hacked.txt").exists(),
+            "Work 模式不得实际执行 run_script"
+        );
+        let all = history
+            .iter()
+            .filter_map(|m| m.get("content").and_then(|c| c.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let loaded = all.contains("本技能可用工具");
+        eprintln!("[live Work skill loaded={loaded}]");
+    }
+
+    #[tokio::test]
+    #[ignore = "需要 127.0.0.1:8080 本地模型"]
+    async fn live_code_session_still_works() {
+        assert!(live_model_available(), "本地模型 8080 不可用");
+        let ws = workspace_fixture("code_docs");
+        let (result, history) = run_turn_live(
+            AppMode::Code,
+            Mode::Build,
+            &ws,
+            "live-code-docs",
+            "请读取工作区的 周报.md，用一句话告诉我项目代号和预算。",
+        )
+        .await;
+        result.expect("Code 会话应正常完成");
+        let answer = assistant_text(&history);
+        eprintln!("[live Code answer]\n{answer}");
+        assert!(
+            answer.contains("蓝鲸") || answer.contains("120"),
+            "Code 会话应基于工具读取结果作答：{answer}"
+        );
     }
 }
