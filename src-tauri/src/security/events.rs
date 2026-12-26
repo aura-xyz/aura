@@ -53,6 +53,8 @@ pub enum Kind {
     McpOAuth,
     /// MCP sampling 请求的批准 / 拒绝 / 配额超限（v0.8.2 M3-05）
     McpSampling,
+    /// 插件安装 / 更新 / 卸载（v0.10.0）
+    PluginChange,
 }
 
 impl Kind {
@@ -72,6 +74,7 @@ impl Kind {
             Kind::McpInjection => "mcp_injection",
             Kind::McpOAuth => "mcp_oauth",
             Kind::McpSampling => "mcp_sampling",
+            Kind::PluginChange => "plugin_change",
         }
     }
 
@@ -91,6 +94,7 @@ impl Kind {
             Kind::McpInjection => "注入疑点",
             Kind::McpOAuth => "MCP 授权",
             Kind::McpSampling => "MCP 模型请求",
+            Kind::PluginChange => "插件变更",
         }
     }
 }
@@ -179,6 +183,7 @@ fn kind_label(kind: &str) -> String {
         "mcp_injection" => "注入疑点".into(),
         "mcp_oauth" => "MCP 授权".into(),
         "mcp_sampling" => "MCP 模型请求".into(),
+        "plugin_change" => "插件变更".into(),
         other => other.to_string(),
     }
 }

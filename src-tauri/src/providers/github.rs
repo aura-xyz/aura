@@ -92,7 +92,7 @@ pub fn repo_label(input: &str) -> Result<String, String> {
 /// 给「raw 与 CDN 都不通」准备的第三条路：`api.github.com` 是另一台主机，
 /// 国内加速规则基本都覆盖它，而 raw 与 jsDelivr 未必。
 /// 代价是 60 次/小时的无鉴权限额，所以**只当兜底**。
-fn api_contents_url(raw_base: &str) -> Option<String> {
+pub(crate) fn api_contents_url(raw_base: &str) -> Option<String> {
     let rest = raw_base.strip_prefix("https://raw.githubusercontent.com/")?;
     let mut parts = rest.split('/');
     let owner = parts.next().filter(|s| !s.is_empty())?;
@@ -131,7 +131,7 @@ fn push_mirrors(urls: &mut Vec<String>, primary: &str, official: bool) {
 /// 某来源的**快线**候选地址：并发抢答。
 ///
 /// Contents API 不在其中——它有 60 次/小时的无鉴权限额，不能每次开市场都打一遍。
-fn registry_urls(src: &RegistrySource, official: bool) -> Vec<String> {
+pub(crate) fn registry_urls(src: &RegistrySource, official: bool) -> Vec<String> {
     let mut urls = vec![format!("{}{}", src.url, REGISTRY_JSON)];
     if src.url.ends_with("/HEAD/") {
         // HEAD 是默认分支的别名；个别代理会改写它，补一条 main 兜底
@@ -150,7 +150,7 @@ fn registry_urls(src: &RegistrySource, official: bool) -> Vec<String> {
 }
 
 /// Contents API 把文件内容 base64 塞在 JSON 里，这里还原成原始字节。
-fn decode_contents_api(bytes: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn decode_contents_api(bytes: &[u8]) -> Result<Vec<u8>, String> {
     #[derive(serde::Deserialize)]
     struct Contents {
         content: String,
@@ -268,6 +268,47 @@ pub fn resolve_source(base: &str, source: &str) -> Result<String, String> {
     Ok(format!("{base}{s}"))
 }
 
+/// 拉取清单原始字节：快线并发抢答，全挂才动 Contents API 兜底。
+///
+/// Contents API 返回的是 `{encoding, content(base64)}` 包装，**必须解码**
+/// 才能交给 serde 解析——原先只换地址不解码，第三条路必然报「清单格式不对」，
+/// 等于只有两条路。插件注册表复用同一路径。
+pub(crate) async fn fetch_registry_bytes(
+    src: &RegistrySource,
+    official: bool,
+) -> Result<Vec<u8>, String> {
+    let urls = registry_urls(src, official);
+    match http::fetch_race(&urls).await {
+        Ok(b) => Ok(b),
+        Err(first) => match api_contents_url(&src.url) {
+            Some(api) => match http::fetch_first(&[api]).await {
+                Ok(b) => decode_contents_api(&b),
+                Err(second) => Err(format!("{first} / {second}")),
+            },
+            None => Err(first),
+        },
+    }
+}
+
+/// 清单里包的下载地址候选：镜像在前、直连最后。
+///
+/// 镜像排在直连前面：raw 在国内可能极慢或不通，而包完整性最终由清单里的
+/// sha256 兜底，走镜像不影响安全性。
+pub(crate) fn download_urls(
+    src: &RegistrySource,
+    official: bool,
+    source: &str,
+) -> Result<Vec<String>, String> {
+    let primary = resolve_source(&src.url, source)?;
+    let mut urls: Vec<String> = Vec::new();
+    push_mirrors(&mut urls, &primary, official);
+    if let Some(m) = mirror(&primary) {
+        urls.push(m);
+    }
+    urls.push(primary);
+    Ok(dedupe(urls))
+}
+
 /// GitHub registry 源。
 pub struct GitHubProvider {
     src: RegistrySource,
@@ -283,36 +324,15 @@ impl GitHubProvider {
 
     /// 拉取并解析清单（原始 registry 条目，保留 `source` 供下载用）。
     async fn fetch_registry(&self) -> Result<Vec<RegistryEntry>, String> {
-        let urls = registry_urls(&self.src, self.official);
-        // 清单只有几 KB，直接并发抢答；失败原因汇总成「连接超时 / HTTP 404」这种短句
-        let bytes = match http::fetch_race(&urls).await {
-            Ok(b) => b,
-            // 快线全挂才动 Contents API：它是另一台主机（国内加速多覆盖），
-            // 但有限额，不能当常规通道用
-            Err(first) => match api_contents_url(&self.src.url) {
-                Some(api) => match http::fetch_first(&[api]).await {
-                    Ok(b) => b,
-                    Err(second) => return Err(format!("{first} / {second}")),
-                },
-                None => return Err(first),
-            },
-        };
+        let bytes = fetch_registry_bytes(&self.src, self.official).await?;
         let parsed: Registry =
             serde_json::from_slice(&bytes).map_err(|e| format!("清单格式不对：{e}"))?;
         Ok(parsed.skills)
     }
 
-    /// 条目的包下载地址。镜像排在直连前面：raw 在国内可能极慢或不通，
-    /// 而包完整性最终由清单里的 sha256 兜底，走镜像不影响安全性。
+    /// 条目的包下载地址候选。
     fn download_urls(&self, entry: &RegistryEntry) -> Result<Vec<String>, String> {
-        let primary = resolve_source(&self.src.url, &entry.source)?;
-        let mut urls: Vec<String> = Vec::new();
-        push_mirrors(&mut urls, &primary, self.official);
-        if let Some(m) = mirror(&primary) {
-            urls.push(m);
-        }
-        urls.push(primary);
-        Ok(dedupe(urls))
+        download_urls(&self.src, self.official, &entry.source)
     }
 }
 

@@ -75,6 +75,25 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
              url TEXT PRIMARY KEY,
              name TEXT NOT NULL
          );
+         -- v0.10.0：插件系统。插件实体在磁盘（plugins/{market,local}/<id> 或
+         -- 本地开发目录），库里只存元信息与启停状态——与技能表分开，避免
+         -- 技能扫描/启停逻辑把插件混进去。
+         CREATE TABLE IF NOT EXISTS plugins (
+             id TEXT PRIMARY KEY,
+             name TEXT NOT NULL,
+             version TEXT NOT NULL,
+             path TEXT NOT NULL,
+             source TEXT NOT NULL,
+             enabled INTEGER NOT NULL DEFAULT 1,
+             installed_at INTEGER NOT NULL DEFAULT 0,
+             updated_at INTEGER NOT NULL DEFAULT 0
+         );
+         -- 插件自定义源（与 skill_sources 独立管理）。官方源写死在代码里，
+         -- 永远排第一且不可删；这里只存用户添加的 GitHub 仓库 raw 基址。
+         CREATE TABLE IF NOT EXISTS plugin_sources (
+             url TEXT PRIMARY KEY,
+             name TEXT NOT NULL
+         );
          -- v0.6.2：操作时间线。记录模型在一次会话里的全部操作。
          -- session_id 实现「对话级隔离」：查某会话只取它的行。
          CREATE TABLE IF NOT EXISTS timeline (
@@ -319,6 +338,132 @@ pub fn add_skill_source(conn: &Connection, url: &str, name: &str) -> Result<(), 
 
 pub fn remove_skill_source(conn: &Connection, url: &str) -> Result<(), rusqlite::Error> {
     conn.execute("DELETE FROM skill_sources WHERE url = ?1", params![url])?;
+    Ok(())
+}
+
+// ── 插件（v0.10.0）────────────────────────────────────────────
+
+/// 插件元信息行。`path` / `source` 是安装落盘时的快照，供运行时重新读
+/// 磁盘上的 `plugin.json` 校验；`enabled` 是用户显式开关（安装即启用）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginRow {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub path: String,
+    pub source: String,
+    pub enabled: bool,
+    pub installed_at: i64,
+    pub updated_at: i64,
+}
+
+pub fn load_plugin_rows(conn: &Connection) -> Result<Vec<PluginRow>, rusqlite::Error> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, name, version, path, source, enabled, installed_at, updated_at
+         FROM plugins ORDER BY installed_at, id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(PluginRow {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            version: r.get(2)?,
+            path: r.get(3)?,
+            source: r.get(4)?,
+            enabled: r.get::<_, i64>(5)? != 0,
+            installed_at: r.get(6)?,
+            updated_at: r.get(7)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn load_plugin_row(conn: &Connection, id: &str) -> Result<Option<PluginRow>, rusqlite::Error> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, name, version, path, source, enabled, installed_at, updated_at
+         FROM plugins WHERE id = ?1",
+    )?;
+    let mut rows = stmt.query(params![id])?;
+    match rows.next()? {
+        Some(r) => Ok(Some(PluginRow {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            version: r.get(2)?,
+            path: r.get(3)?,
+            source: r.get(4)?,
+            enabled: r.get::<_, i64>(5)? != 0,
+            installed_at: r.get(6)?,
+            updated_at: r.get(7)?,
+        })),
+        None => Ok(None),
+    }
+}
+
+/// 写入/覆盖插件行。重装保留原始 `installed_at`。
+pub fn upsert_plugin_row(
+    conn: &Connection,
+    id: &str,
+    name: &str,
+    version: &str,
+    path: &str,
+    source: &str,
+    enabled: bool,
+) -> Result<(), rusqlite::Error> {
+    let now = now();
+    conn.execute(
+        "INSERT INTO plugins (id, name, version, path, source, enabled, installed_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+         ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             version = excluded.version,
+             path = excluded.path,
+             source = excluded.source,
+             enabled = excluded.enabled,
+             updated_at = excluded.updated_at",
+        params![id, name, version, path, source, enabled as i64, now],
+    )?;
+    Ok(())
+}
+
+/// 只改启停状态。插件不存在返回 `false`（不凭空插行）。
+pub fn set_plugin_enabled_row(
+    conn: &Connection,
+    id: &str,
+    enabled: bool,
+) -> Result<bool, rusqlite::Error> {
+    let n = conn.execute(
+        "UPDATE plugins SET enabled = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, enabled as i64, now()],
+    )?;
+    Ok(n > 0)
+}
+
+pub fn remove_plugin_row(conn: &Connection, id: &str) -> Result<(), rusqlite::Error> {
+    conn.execute("DELETE FROM plugins WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
+pub fn load_plugin_sources(conn: &Connection) -> Result<Vec<SourceRow>, rusqlite::Error> {
+    let mut stmt = conn.prepare_cached("SELECT name, url FROM plugin_sources ORDER BY name")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(SourceRow {
+            name: r.get(0)?,
+            url: r.get(1)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn add_plugin_source(conn: &Connection, url: &str, name: &str) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "INSERT INTO plugin_sources (url, name) VALUES (?1, ?2)
+         ON CONFLICT(url) DO UPDATE SET name = excluded.name",
+        params![url, name],
+    )?;
+    Ok(())
+}
+
+pub fn remove_plugin_source(conn: &Connection, url: &str) -> Result<(), rusqlite::Error> {
+    conn.execute("DELETE FROM plugin_sources WHERE url = ?1", params![url])?;
     Ok(())
 }
 
@@ -1432,6 +1577,60 @@ mod tests {
 
         remove_skill_source(&conn, "https://raw.githubusercontent.com/other/kit/HEAD/").unwrap();
         assert_eq!(load_skill_sources(&conn).unwrap().len(), 1);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn plugin_tables_round_trip() {
+        let dir = std::env::temp_dir().join(format!("aura-db-test-{}-plugins", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let conn = open(&dir.join("plugins.db")).unwrap();
+
+        assert!(load_plugin_rows(&conn).unwrap().is_empty());
+        upsert_plugin_row(
+            &conn,
+            "plugin-market",
+            "插件市场",
+            "1.0.0",
+            "E:/data/plugins/market/plugin-market",
+            "official",
+            true,
+        )
+        .unwrap();
+        let rows = load_plugin_rows(&conn).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].enabled);
+
+        // 启停只改状态，不插新行
+        assert!(set_plugin_enabled_row(&conn, "plugin-market", false).unwrap());
+        assert!(!set_plugin_enabled_row(&conn, "missing", true).unwrap());
+        assert!(!load_plugin_row(&conn, "plugin-market").unwrap().unwrap().enabled);
+
+        // 更新覆盖元信息并保留行
+        upsert_plugin_row(
+            &conn,
+            "plugin-market",
+            "插件市场",
+            "1.1.0",
+            "E:/data/plugins/market/plugin-market",
+            "official",
+            true,
+        )
+        .unwrap();
+        let row = load_plugin_row(&conn, "plugin-market").unwrap().unwrap();
+        assert_eq!(row.version, "1.1.0");
+        assert!(row.enabled);
+
+        remove_plugin_row(&conn, "plugin-market").unwrap();
+        assert!(load_plugin_rows(&conn).unwrap().is_empty());
+
+        // 自定义源：独立于 skill_sources
+        add_plugin_source(&conn, "https://raw.githubusercontent.com/a/b/HEAD/", "b").unwrap();
+        assert_eq!(load_plugin_sources(&conn).unwrap().len(), 1);
+        assert!(load_skill_sources(&conn).unwrap().is_empty());
+        remove_plugin_source(&conn, "https://raw.githubusercontent.com/a/b/HEAD/").unwrap();
 
         std::fs::remove_dir_all(&dir).ok();
     }

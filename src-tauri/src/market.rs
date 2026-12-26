@@ -27,15 +27,21 @@
 //! | 更新 | 保留用户自己加的文件，见 [`preserved_paths`] |
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::agent::skill;
 use crate::audit::{self, Audit};
+use crate::package_install::{
+    atomic_swap, ensure_acceptable as audit_acceptable, extract_zip, rel_files, sha256_of,
+    unique_work_dir, verify_sha256,
+};
 use crate::providers::registry::ProviderRegistry;
 use crate::providers::{Integrity, UnifiedSkill};
 
+pub use crate::package_install::InstallRecord;
+
 // 源相关的常量与逻辑已迁到 `providers/`（v0.6.2）：
-// 本模块只保留**安装管线**——integrity 校验 → 安全解压 → 审查 → 原子安装 → 保留集。
+// 本模块只保留**技能专用的安装编排**——找 SKILL.md、校验 allowed-tools、
+// 审查确认、记录版本与保留集；与插件共用的安全落盘内核在 `package_install.rs`。
 // 各源的清单拉取、格式解析、id 规范化、下载都由 Provider 负责，
 // 两条链路在这里汇合。
 
@@ -43,227 +49,36 @@ use crate::providers::{Integrity, UnifiedSkill};
 /// 更新时据此区分「包内文件该被替换」与「用户自己加的文件要保留」。
 pub const INSTALL_RECORD: &str = ".aura-install.json";
 
-/// 单个技能包解压后的大小上限。技能是纯文本 + 少量脚本，20MB 已很宽松。
-const MAX_UNPACKED: u64 = 20 * 1024 * 1024;
-
 // ── 清单（已迁至 providers/）──────────────────────────────────
 //
 // 各源的清单拉取与格式解析由 Provider 负责，本模块只接收
 // 统一结构 [`UnifiedSkill`]。合并规则（官方优先、同 slug 先到先得）
 // 在 `providers::registry` 里。
 
-// ── 哈希与 id ─────────────────────────────────────────────────
-
-fn hex(bytes: &[u8]) -> String {
-    let mut s = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        s.push(char::from_digit((b >> 4) as u32, 16).unwrap());
-        s.push(char::from_digit((b & 0x0f) as u32, 16).unwrap());
-    }
-    s
-}
-
-/// 计算内容的 sha256（十六进制）。
-///
-/// 用于「上游没给哈希」的场景：把**首次下载**的哈希记进安装记录，
-/// 下次更新时与之比对，从而能发现「第一次装的是 A，第二次变成了 B」。
-fn sha256_of(bytes: &[u8]) -> String {
-    use sha2::Digest;
-    hex(&sha2::Sha256::digest(bytes))
-}
-
-/// 校验 zip 哈希。清单没给哈希一律拒绝——装进来的东西必须有据可查。
-fn verify_sha256(bytes: &[u8], expected: &str) -> Result<(), String> {
-    use sha2::Digest;
-    let expected = expected.trim().to_ascii_lowercase();
-    if expected.is_empty() {
-        return Err("市场清单缺少 sha256，拒绝安装".into());
-    }
-    let actual = hex(&sha2::Sha256::digest(bytes));
-    if actual != expected {
-        return Err(format!(
-            "技能包校验失败（sha256 不匹配）：期望 {expected}，实际 {actual}"
-        ));
-    }
-    Ok(())
-}
-
-/// id 同时是目录名，必须严格：小写字母/数字开头，只含 `[a-z0-9._-]`，≤64。
-fn valid_id(id: &str) -> bool {
-    if id.is_empty() || id.len() > 64 {
-        return false;
-    }
-    let first = id.chars().next().unwrap();
-    if !first.is_ascii_lowercase() && !first.is_ascii_digit() {
-        return false;
-    }
-    id.chars()
-        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
-}
-
-// ── 解包 ──────────────────────────────────────────────────────
-
-/// 解包到 `dest`。每条路径都过 `enclosed_name()`，越界条目直接整体失败。
-fn extract_zip(bytes: &[u8], dest: &Path) -> Result<(), String> {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-        .map_err(|e| format!("技能包不是有效的 zip：{e}"))?;
-
-    // 先核总量，避免解压炸弹把磁盘写满
-    let mut total: u64 = 0;
-    for i in 0..archive.len() {
-        let file = archive
-            .by_index_raw(i)
-            .map_err(|e| format!("读取技能包条目失败：{e}"))?;
-        total = total.saturating_add(file.size());
-    }
-    if total > MAX_UNPACKED {
-        return Err(format!(
-            "技能包解压后过大（{} MB），已拒绝",
-            total / 1024 / 1024
-        ));
-    }
-
-    for i in 0..archive.len() {
-        let mut file = archive
-            .by_index(i)
-            .map_err(|e| format!("读取技能包条目失败：{e}"))?;
-        // zip slip：`../x`、绝对路径、盘符跳转都在这里被拒
-        let Some(rel) = file.enclosed_name() else {
-            return Err(format!("技能包包含非法路径：{}", file.name()));
-        };
-        let out = dest.join(&rel);
-        if file.is_dir() {
-            std::fs::create_dir_all(&out).map_err(|e| format!("创建目录失败：{e}"))?;
-            continue;
-        }
-        if let Some(parent) = out.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
-        }
-        let mut f = std::fs::File::create(&out).map_err(|e| format!("写入文件失败：{e}"))?;
-        std::io::copy(&mut file, &mut f).map_err(|e| format!("写入文件失败：{e}"))?;
-    }
-    Ok(())
-}
-
-/// 找到技能根目录：`SKILL.md` 在本层，或**唯一**一层包装目录里有它。
-///
-/// 很多打包工具会套一层 `<name>/`，两种布局都要认；出现多个子目录却都
-/// 没有 SKILL.md 时直接判失败，不猜。
-fn skill_root(dir: &Path) -> Option<PathBuf> {
-    if dir.join("SKILL.md").is_file() {
-        return Some(dir.to_path_buf());
-    }
-    let mut dirs = std::fs::read_dir(dir)
-        .ok()?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.is_dir());
-    let first = dirs.next()?;
-    if dirs.next().is_some() {
-        return None;
-    }
-    if first.join("SKILL.md").is_file() {
-        Some(first)
-    } else {
-        None
-    }
-}
-
-/// 目录下所有文件的相对路径（`/` 分隔，已排序）。不跟符号链接、跳过 `.git`。
-fn rel_files(root: &Path) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
-            let Ok(meta) = entry.metadata() else { continue };
-            if meta.is_symlink() {
-                continue;
-            }
-            if meta.is_dir() {
-                if name != ".git" {
-                    stack.push(path);
-                }
-                continue;
-            }
-            out.push(
-                path.strip_prefix(root)
-                    .unwrap_or(&path)
-                    .to_string_lossy()
-                    .replace('\\', "/"),
-            );
-        }
-    }
-    out.sort();
-    out
-}
-
 // ── 安装记录与用户文件保留 ────────────────────────────────────
 
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
-pub struct InstallRecord {
-    pub id: String,
-    pub version: String,
-    pub sha256: String,
-    /// 包内自带文件的相对路径，用于更新时区分包内文件与用户文件
-    pub files: Vec<String>,
-}
-
 pub fn read_record(dir: &Path) -> Option<InstallRecord> {
-    let raw = std::fs::read_to_string(dir.join(INSTALL_RECORD)).ok()?;
-    serde_json::from_str(&raw).ok()
+    crate::package_install::read_record(dir, INSTALL_RECORD)
 }
 
 fn write_record(dir: &Path, record: &InstallRecord) -> Result<(), String> {
-    let json =
-        serde_json::to_string_pretty(record).map_err(|e| format!("序列化安装记录失败：{e}"))?;
-    std::fs::write(dir.join(INSTALL_RECORD), json).map_err(|e| format!("写入安装记录失败：{e}"))
+    crate::package_install::write_record(dir, INSTALL_RECORD, record)
 }
 
-/// 更新时应当保留的旧文件：**既不在旧包清单里、也不在新包清单里**。
-///
-/// - 旧包清单来自 `.aura-install.json`。v0.6.1 装的技能没有这份记录，
-///   此时 `old_pkg` 为空 → 保留「新包不含的一切」，宁可多留不少删。
-/// - 新包同名文件一律以新包为准（那是升级的意义），所以要从保留集里剔掉。
-///
-/// 故意不保留「旧包有、新包没有」的文件：那是上游删掉的过时内容。
+/// 更新时应当保留的旧文件（技能记录名固定，见 [`crate::package_install::preserved_paths`]）。
 pub fn preserved_paths(
     old_files: &[String],
     old_pkg: &[String],
     new_pkg: &[String],
 ) -> Vec<String> {
-    old_files
-        .iter()
-        .filter(|p| *p != INSTALL_RECORD)
-        .filter(|p| !old_pkg.contains(p) && !new_pkg.contains(p))
-        .cloned()
-        .collect()
+    crate::package_install::preserved_paths(old_files, old_pkg, new_pkg, INSTALL_RECORD)
 }
 
 // ── 静态审查闸门 ──────────────────────────────────────────────
 
 /// 高危内容未经确认不得安装。返回可读的拒绝原因。
 pub fn ensure_acceptable(audit_result: &Audit, accept_risky: bool) -> Result<(), String> {
-    let high = audit_result.high();
-    if high == 0 || accept_risky {
-        return Ok(());
-    }
-    let mut causes: Vec<&str> = Vec::new();
-    for f in audit_result.findings.iter().filter(|f| {
-        matches!(f.severity, crate::audit::Severity::High)
-    }) {
-        if !causes.contains(&f.note) {
-            causes.push(f.note);
-        }
-    }
-    Err(format!(
-        "检测到 {high} 条高危内容（{}），确认后才会安装",
-        causes.join("；")
-    ))
+    audit_acceptable(audit_result, accept_risky)
 }
 
 // ── allowed-tools 校验 ─────────────────────────────────────────
@@ -392,6 +207,30 @@ async fn download(
     Ok(bytes)
 }
 
+/// 找到技能根目录：`SKILL.md` 在本层，或**唯一**一层包装目录里有它。
+///
+/// 很多打包工具会套一层 `<name>/`，两种布局都要认；出现多个子目录却都
+/// 没有 SKILL.md 时直接判失败，不猜。
+fn skill_root(dir: &Path) -> Option<PathBuf> {
+    if dir.join("SKILL.md").is_file() {
+        return Some(dir.to_path_buf());
+    }
+    let mut dirs = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.is_dir());
+    let first = dirs.next()?;
+    if dirs.next().is_some() {
+        return None;
+    }
+    if first.join("SKILL.md").is_file() {
+        Some(first)
+    } else {
+        None
+    }
+}
+
 /// 解包并解析 SKILL.md。解析一遍是必须的：格式不对的技能装进去也只会被
 /// 扫描器静默跳过，用户只会看到「装完不显示」。
 fn prepare(bytes: &[u8], tmp: &Path) -> Result<(PathBuf, skill::SkillManifest), String> {
@@ -436,8 +275,7 @@ pub async fn inspect(
     let bytes = download(registry, entry).await?;
 
     std::fs::create_dir_all(market_root).map_err(|e| format!("创建市场目录失败：{e}"))?;
-    let tmp = market_root.join(format!(".inspect-{}", entry.slug));
-    let _ = std::fs::remove_dir_all(&tmp);
+    let tmp = unique_work_dir(market_root, "inspect", &entry.slug);
     std::fs::create_dir_all(&tmp).map_err(|e| format!("创建临时目录失败：{e}"))?;
 
     let result = (|| -> Result<Inspection, String> {
@@ -459,8 +297,8 @@ pub async fn inspect(
             },
             version: display_version(&manifest, entry),
             registry: entry.provider_label.clone(),
-            /// 上游是否提供完整性校验。**没提供时界面必须明确告知**——
-            /// 用户有权知道自己装的东西没被验证过。
+            // 上游是否提供完整性校验。没提供时界面必须明确告知——
+            // 用户有权知道自己装的东西没被验证过。
             integrity_verified: entry.integrity.is_verified(),
             integrity_note: entry.integrity.describe(),
             already_installed: target.is_dir(),
@@ -503,8 +341,7 @@ pub async fn install(
 
     std::fs::create_dir_all(market_root).map_err(|e| format!("创建市场目录失败：{e}"))?;
     // 先解到临时目录：中途失败不会在 market/ 里留下半个技能
-    let tmp = market_root.join(format!(".tmp-{slug}"));
-    let _ = std::fs::remove_dir_all(&tmp);
+    let tmp = unique_work_dir(market_root, "tmp", &slug);
     std::fs::create_dir_all(&tmp).map_err(|e| format!("创建临时目录失败：{e}"))?;
 
     let result = (|| -> Result<InstallSummary, String> {
@@ -542,26 +379,10 @@ pub async fn install(
             let old_files = rel_files(&target);
             let old_pkg = read_record(&target).map(|r| r.files).unwrap_or_default();
             kept = preserved_paths(&old_files, &old_pkg, &new_files);
-
-            let backup = market_root.join(format!(".bak-{slug}"));
-            let _ = std::fs::remove_dir_all(&backup);
-            std::fs::rename(&target, &backup).map_err(|e| format!("备份旧版本失败：{e}"))?;
-            if let Err(e) = std::fs::rename(&root, &target) {
-                // 换不上去就得把旧的放回去，否则等于把用户装好的技能弄丢
-                let _ = std::fs::rename(&backup, &target);
-                return Err(format!("更新失败：{e}"));
-            }
-            for rel in &kept {
-                let to = target.join(rel);
-                if let Some(parent) = to.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                // 复制失败不致命：文件留在备份里，最后一步删备份前不再重试
-                let _ = std::fs::copy(backup.join(rel), &to);
-            }
-            let _ = std::fs::remove_dir_all(&backup);
+            let backup = unique_work_dir(market_root, "bak", &slug);
+            atomic_swap(&target, &root, &backup, &kept)?;
         } else {
-            std::fs::rename(&root, &target).map_err(|e| format!("安装失败：{e}"))?;
+            atomic_swap(&target, &root, &unique_work_dir(market_root, "bak", &slug), &[])?;
         }
 
         // 记录写不进去不致命：下次更新会退化成「保留新包之外的一切」，更保守
@@ -585,6 +406,7 @@ pub async fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::package_install::hex;
 
         /// v0.6.2：allowed-tools 校验。
     ///

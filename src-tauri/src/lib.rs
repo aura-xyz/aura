@@ -9,8 +9,10 @@ pub mod history;
 pub mod market;
 pub mod mcp;
 pub mod mirrors;
+pub mod package_install;
 pub mod pagemeta;
 pub mod paths;
+pub mod plugins;
 pub mod proc_group;
 pub mod power;
 pub mod providers;
@@ -50,6 +52,12 @@ use commands::{
 };
 use docparse::parse_document;
 use pagemeta::fetch_page_meta;
+use plugins::{
+    add_plugin_source, check_plugin_updates, get_plugin_dev_dir, get_plugin_runtime,
+    inspect_plugin, install_plugin, list_plugin_market, list_plugin_sources, list_plugins,
+    reload_plugins, remove_plugin_source, set_plugin_dev_dir, set_plugin_enabled,
+    uninstall_plugin,
+};
 use terminal::{
     get_terminal_shell, list_shells, set_terminal_shell, terminal_close, terminal_create,
     terminal_resize, terminal_write, TerminalManager,
@@ -231,6 +239,13 @@ pub fn run() {
             let skills_dir = dir.join("skills");
             let _ = std::fs::create_dir_all(&skills_dir.join("market"));
             let _ = std::fs::create_dir_all(&skills_dir.join("local"));
+
+            // v0.10.0：插件根目录（市场安装与本地自建分开）并登记全局路径；
+            // 本地开发目录不在这里创建——它是仓库同级目录，由 store 按需扫描。
+            let plugins_dir = dir.join("plugins");
+            let _ = std::fs::create_dir_all(plugins_dir.join("market"));
+            let _ = std::fs::create_dir_all(plugins_dir.join("local"));
+            plugins::store::set_root(plugins_dir);
 
             // v0.7.2-rc.2：更新日志目录。日志写不进去不致命（`log_event`
             // 全程静默），但目录得有个地方——先建，省得第一次写的时候再判断。
@@ -593,7 +608,21 @@ pub fn run() {
             terminal_create,
             terminal_write,
             terminal_resize,
-            terminal_close
+            terminal_close,
+            get_plugin_runtime,
+            list_plugins,
+            list_plugin_market,
+            inspect_plugin,
+            install_plugin,
+            uninstall_plugin,
+            set_plugin_enabled,
+            reload_plugins,
+            check_plugin_updates,
+            list_plugin_sources,
+            add_plugin_source,
+            remove_plugin_source,
+            get_plugin_dev_dir,
+            set_plugin_dev_dir
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
