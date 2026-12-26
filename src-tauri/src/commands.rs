@@ -227,7 +227,9 @@ pub async fn send_message(
         allowlist_paths(&db)
     };
     let scope = crate::tools::AccessScope::new(workspace.clone(), allowlist)
-        .map_err(|e| format!("{e}"))?;
+        .map_err(|e| format!("{e}"))?
+        // 工具完整输出目录：只读访问，供模型按路径回看被裁剪的大输出
+        .with_read_root(crate::agent::tool_result::default_output_dir());
 
     // 展示给模型的授权路径（正斜杠绝对路径）。
     let extra_paths: Vec<String> = scope
@@ -260,6 +262,24 @@ pub async fn send_message(
             .unwrap_or_else(|| Session::new(default_model))
     });
     let session = &mut *session;
+
+    // 旧会话里可能残留升级前的大工具结果：发消息前做一次可逆裁剪并同步落库
+    // （幂等），避免每轮重复占用上下文；新结果在 runner 回填前已统一治理。
+    let old_pruned = crate::agent::tool_result::prune_history_tool_results(
+        &mut session.history,
+        &crate::agent::tool_result::default_output_dir(),
+    );
+    if old_pruned > 0 {
+        if let Ok(db) = state.db.lock() {
+            let _ = db::save_history(&db, &session_id, &session.history, session.model_idx);
+            let _ = db::truncate_agent_history(&db, &session_id, 0);
+            let _ = db::append_history(&db, &session_id, 0, &session.history);
+        }
+        crate::update_log::log_event(
+            "tool_output",
+            &format!("session={session_id} pruned {old_pruned} legacy tool results"),
+        );
+    }
 
     // 清单的运行时副本。每轮开始时从库中读取，保证重开应用后
     // Build 模式仍能接着上次的进度往下走。

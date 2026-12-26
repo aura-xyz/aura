@@ -177,6 +177,13 @@ fn record_tool_outcome(
 ) -> String {
     match exec {
         Ok(out) => {
+            // 工具返回完整文本；回填前统一治理：超过行/字节阈值时保留头尾、
+            // 完整内容落盘到应用目录，并把可读路径写进 marker。
+            let governed = crate::agent::tool_result::govern_tool_output(
+                name,
+                &out.result,
+                &crate::agent::tool_result::default_output_dir(),
+            );
             record_timeline(
                 ctx,
                 *tl_seq,
@@ -186,7 +193,7 @@ fn record_tool_outcome(
                 Some(format!(
                     "参数：{}\n结果：{}",
                     truncate_tail(&args.to_string(), 400),
-                    truncate_tail(&out.result, 600)
+                    truncate_tail(&governed, 600)
                 )),
                 true,
                 Some(tool_ms),
@@ -194,7 +201,7 @@ fn record_tool_outcome(
             *tl_seq += 1;
             // Exec 类工具的结果是命令输出，交给前端折叠展示
             let detail = if name.starts_with("run_script") {
-                Some(out.result.clone())
+                Some(governed.clone())
             } else {
                 None
             };
@@ -208,7 +215,7 @@ fn record_tool_outcome(
                 Some(tool_ms),
                 out.diff.clone(),
             );
-            out.result
+            governed
         }
         Err(fail) => {
             record_timeline(
@@ -1135,6 +1142,18 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
     let _keep_awake = KeepAwake::new();
     ctx.history
         .push(json!({ "role": "user", "content": user_message }));
+    // 历史中旧的大工具结果做一次可逆裁剪（幂等）：避免加载旧会话或长会话
+    // 每轮重复把完整大输出计入 64K 上下文。新结果在回填前已治理。
+    let old_pruned = crate::agent::tool_result::prune_history_tool_results(
+        ctx.history,
+        &crate::agent::tool_result::default_output_dir(),
+    );
+    if old_pruned > 0 {
+        write_diag_log(&format!(
+            "history tool results pruned; session={}; blocks={}",
+            ctx.session_id, old_pruned
+        ));
+    }
     // 时间线序号：会话内严格递增（主键）
     let mut tl_seq: i64 = 0;
     record_timeline(

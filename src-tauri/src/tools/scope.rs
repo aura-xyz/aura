@@ -46,6 +46,9 @@ pub struct AccessScope {
     pub workspace: PathBuf,
     /// 允许访问的根（已 canonicalize）：工作区 + 用户授权目录。
     roots: Vec<PathBuf>,
+    /// 仅允许读取的根（已 canonicalize）：例如应用自己的工具完整输出目录。
+    /// 不参与 `allows`（写入/执行仍被拒），只供只读工具按需读取完整输出。
+    read_only_roots: Vec<PathBuf>,
 }
 
 impl AccessScope {
@@ -71,7 +74,25 @@ impl AccessScope {
                 }
             }
         }
-        Ok(Self { workspace, roots })
+        Ok(Self {
+            workspace,
+            roots,
+            read_only_roots: Vec::new(),
+        })
+    }
+
+    /// 附加一个只读根：只允许读工具访问，写入与执行路径判定不认它。
+    ///
+    /// 目录不存在/无法规范化时静默跳过（例如首次运行尚未写入完整输出），
+    /// 不影响工作区访问。
+    pub fn with_read_root(mut self, dir: PathBuf) -> Self {
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(c) = dir.canonicalize() {
+            if !self.roots.contains(&c) && !self.read_only_roots.contains(&c) {
+                self.read_only_roots.push(c);
+            }
+        }
+        self
     }
 
     /// 只含工作区。等价于 v0.6.1 的行为。
@@ -84,6 +105,15 @@ impl AccessScope {
     /// 唯一判定入口。任何绕过它的路径检查都是 bug。
     pub fn allows(&self, canonical: &Path) -> bool {
         self.roots.iter().any(|r| canonical.starts_with(r))
+    }
+
+    /// 只读访问判定：常规根或只读根（如工具完整输出目录）之一。
+    pub fn allows_read(&self, canonical: &Path) -> bool {
+        self.allows(canonical)
+            || self
+                .read_only_roots
+                .iter()
+                .any(|r| canonical.starts_with(r))
     }
 
     /// 允许访问的根（已 canonicalize）。仅用于展示与测试。
@@ -110,6 +140,30 @@ pub fn is_drive_absolute(path: &str) -> bool {
 #[cfg(test)]
 pub(crate) mod testutil {
     use super::*;
+
+    /// 只读根（工具完整输出目录）可被只读工具读取，但写入判定不认它。
+    #[test]
+    fn read_only_root_is_readable_but_not_writable() {
+        let ws = std::env::temp_dir().join(format!("aura_scope_ro_ws_{}", std::process::id()));
+        let ro = std::env::temp_dir().join(format!("aura_scope_ro_dir_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ws);
+        let _ = std::fs::remove_dir_all(&ro);
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&ro).unwrap();
+        let file = ro.join("full-output.txt");
+        std::fs::write(&file, "完整输出").unwrap();
+
+        let scope = AccessScope::workspace_only(ws.clone())
+            .unwrap()
+            .with_read_root(ro.clone());
+        let c = file.canonicalize().unwrap();
+        assert!(scope.allows_read(&c), "只读根应允许读取");
+        assert!(!scope.allows(&c), "写入/通用判定不得放行只读根");
+        assert!(scope.roots().len() == 1, "只读根不应出现在授权根列表");
+
+        let _ = std::fs::remove_dir_all(&ws);
+        let _ = std::fs::remove_dir_all(&ro);
+    }
 
     /// 构造只含工作区的访问域；目录不存在时先创建。
     ///

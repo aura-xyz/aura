@@ -179,16 +179,11 @@ pub fn run_script(scope: &AccessScope, args: &Value) -> Result<ToolOutput, Strin
                     group.terminate(&mut child);
                     let _ = child.wait();
                     let partial = drain.join();
-                    let (out, truncated) = truncate_output(&partial, MAX_OUTPUT);
                     return Ok(ToolOutput {
                         label: format!("Exec '{}'（已取消）", first_line(command)),
                         result: format!(
                             "命令已被用户取消，已终止整棵进程树。\n--- 部分输出 ---\n{}",
-                            if truncated {
-                                format!("{}\n（输出已截断）", out)
-                            } else {
-                                out
-                            }
+                            partial
                         ),
                         diff: None,
                     });
@@ -199,17 +194,12 @@ pub fn run_script(scope: &AccessScope, args: &Value) -> Result<ToolOutput, Strin
                     group.terminate(&mut child);
                     let _ = child.wait();
                     let partial = drain.join();
-                    let (out, truncated) = truncate_output(&partial, MAX_OUTPUT);
                     return Ok(ToolOutput {
                         label: format!("Exec '{}'（超时）", first_line(command)),
                         result: format!(
                             "命令执行超时（{} 秒）已终止。\n--- 部分输出 ---\n{}",
                             timeout_ms / 1000,
-                            if truncated {
-                                format!("{}\n（输出已截断）", out)
-                            } else {
-                                out
-                            }
+                            partial
                         ),
                     
                         diff: None,});
@@ -220,14 +210,13 @@ pub fn run_script(scope: &AccessScope, args: &Value) -> Result<ToolOutput, Strin
         }
     };
 
+    // 返回完整输出（超时/取消的部分输出同样完整返回）：超过约 2000 行 /
+    // 50 KiB 时由 runner 统一裁剪头尾并把完整内容落盘，工具本身不提前截断。
     let raw_output = drain.join();
-    let (out, truncated) = truncate_output(&raw_output, MAX_OUTPUT);
-    let body = if out.trim().is_empty() {
+    let body = if raw_output.trim().is_empty() {
         "（命令无输出）".to_string()
-    } else if truncated {
-        format!("{}\n（输出已截断，仅保留头尾）", out)
     } else {
-        out
+        raw_output
     };
 
     // 退出码必须回填：模型据此判断构建/测试是否通过
@@ -455,13 +444,17 @@ mod tests {
             &out.result[..out.result.len().min(300)]
         );
         assert!(
-            out.result.contains("输出已截断"),
-            "52KB 输出应触发截断，实际返回：{}",
-            &out.result[..out.result.len().min(200)]
+            out.result.contains("AURA_TAIL_MARKER"),
+            "完整输出必须保留尾部标记，否则 runner 裁剪后模型看不到最后的输出"
         );
         assert!(
-            out.result.contains("AURA_TAIL_MARKER"),
-            "截断后必须保留尾部标记，否则模型看不到最后的输出"
+            !out.result.contains("输出已截断"),
+            "工具层不再提前截断，统一交给 runner 治理"
+        );
+        assert!(
+            out.result.len() > crate::agent::tool_result::MAX_BYTES,
+            "52KB 输出应完整返回以触发 runner 落盘裁剪，实际 {} 字节",
+            out.result.len()
         );
     }
 

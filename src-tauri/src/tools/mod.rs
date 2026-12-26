@@ -187,6 +187,25 @@ pub fn ensure_allowed(scope: &AccessScope, target: &Path) -> Result<PathBuf, Str
     Ok(target_c)
 }
 
+/// 只读工具的路径校验：在常规允许根之外，允许读取应用自己的只读根
+/// （工具完整输出目录）。写入路径仍只走 [`ensure_allowed`]。
+pub fn ensure_read_allowed(scope: &AccessScope, target: &Path) -> Result<PathBuf, String> {
+    let target_c = target
+        .canonicalize()
+        .map_err(|e| format!("路径不可访问: {}", e))?;
+    if !scope.allows_read(&target_c) {
+        crate::security::log_simple(
+            crate::security::Kind::PathDenied,
+            "",
+            &target_c.to_string_lossy(),
+            "路径越出允许访问的范围（工作区与已授权目录）",
+            "path_scope",
+        );
+        return Err("路径越出允许访问的范围（工作区与已授权目录），已拦截".into());
+    }
+    Ok(target_c)
+}
+
 /// 写入场景的路径解析：目标文件/目录可能**尚不存在**。
 ///
 /// [`ensure_allowed`] 依赖 `canonicalize()`，对不存在的路径直接失败，

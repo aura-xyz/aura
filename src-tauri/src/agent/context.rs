@@ -260,24 +260,104 @@ fn truncate_for_summary(content: &str, cap: usize) -> String {
     format!("{}\n…（此处省略 {} 字符）…\n{}", head, omitted, tail)
 }
 
+/// 结构化摘要固定小节（顺序即输出顺序）。
+pub const SUMMARY_SECTIONS: [&str; 8] = [
+    "目标",
+    "约束",
+    "已做决策",
+    "关键文件与代码",
+    "错误与修复",
+    "待办",
+    "下一步",
+    "关键上下文",
+];
+
+/// 小写数字接口便于外部展示/测试核对固定模板；`build_summary_prompt` 使用它。
+pub fn summary_prompt_template() -> String {
+    let mut s = String::from("# 摘要\n");
+    for section in SUMMARY_SECTIONS {
+        s.push_str("## ");
+        s.push_str(section);
+        s.push('\n');
+    }
+    s
+}
+
+/// 固定 Markdown 模板的结构化摘要 prompt。
+///
+/// 明确要求不要复述系统指令/环境（它们另行注入），保留关键文件、错误、
+/// 待办与工具调用-结果对应结论；长度受控以便本地 64K 模型完成压缩。
+pub fn build_summary_prompt(transcript: &str) -> String {
+    format!(
+        "请将以下历史对话压缩为结构化 Markdown 摘要。严格按下面小节标题与顺序输出，\
+         没有内容的小节写「无」，只输出摘要正文，不要额外解释：\n\
+         {}\n\
+         要求：\n\
+         - 使用中文，简洁具体，总长控制在 400 字以内（各小节 1~3 条要点即可）。\n\
+         - 保留关键文件路径、函数/类型名、关键结论、报错原因与修复结果、未完成事项。\n\
+         - 不要复述系统指令、角色设定、环境说明或工具调用协议（它们会由系统另行注入）。\n\
+         - 保留工具调用与结果的关键结论及对应关系，不要丢掉仍在生效的改动或待办。\n\
+         - 不要编造未出现的信息。\n\
+         --- 对话内容（{} 字符）---\n{}",
+        summary_prompt_template().trim_end(),
+        transcript.chars().count(),
+        transcript
+    )
+}
+
 /// 构建摘要 prompt 的 transcript。
 ///
 /// v0.3.2 之前这里是逐字拼接完整内容——写入任务下 `read_file` 的结果
 /// 动辄数百行，逐条累积会让**摘要请求本身**就撑爆上下文，压缩彻底失效。
-/// 这里对每条消息预截断，并对总量设上限。
+/// 这里对每条消息先按头尾策略预截断，总量再按头尾保留：中间大段省略，
+/// 同时保住最早的目标/约束与最近的路径/报错/待办。
 fn build_transcript(old: &[Value]) -> String {
-    let mut transcript = String::new();
-    for msg in old {
-        let role = msg.get("role").and_then(|v| v.as_str()).unwrap_or("");
-        let content = msg.get("content").and_then(|v| v.as_str()).unwrap_or("");
-        if transcript.chars().count() >= SUMMARY_TOTAL_CAP {
-            transcript.push_str("…（更早的内容因长度限制未纳入摘要）…\n");
+    let pieces: Vec<String> = old
+        .iter()
+        .map(|msg| {
+            let role = msg.get("role").and_then(|v| v.as_str()).unwrap_or("");
+            let content = msg.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            let piece = truncate_for_summary(content, SUMMARY_ITEM_CAP);
+            format!("[{role}]\n{piece}\n\n")
+        })
+        .collect();
+    let total: usize = pieces.iter().map(|p| p.chars().count()).sum();
+    if total <= SUMMARY_TOTAL_CAP {
+        return pieces.concat();
+    }
+
+    let head_budget = SUMMARY_TOTAL_CAP * 2 / 3;
+    let tail_budget = SUMMARY_TOTAL_CAP - head_budget;
+    let mut head = String::new();
+    let mut head_chars = 0usize;
+    let mut head_end = 0usize;
+    for (i, piece) in pieces.iter().enumerate() {
+        let n = piece.chars().count();
+        if head_chars + n > head_budget {
             break;
         }
-        let piece = truncate_for_summary(content, SUMMARY_ITEM_CAP);
-        transcript.push_str(&format!("[{role}]\n{piece}\n\n"));
+        head.push_str(piece);
+        head_chars += n;
+        head_end = i + 1;
     }
-    transcript
+    let mut tail_parts: Vec<&str> = Vec::new();
+    let mut tail_chars = 0usize;
+    for piece in pieces[head_end..].iter().rev() {
+        let n = piece.chars().count();
+        if tail_chars + n > tail_budget {
+            break;
+        }
+        tail_chars += n;
+        tail_parts.push(piece);
+    }
+    tail_parts.reverse();
+    let omitted = total.saturating_sub(head_chars + tail_chars);
+    format!(
+        "{}…（中间 {} 字符因长度限制未纳入摘要）…\n{}",
+        head,
+        omitted,
+        tail_parts.concat()
+    )
 }
 
 pub async fn compress(
@@ -300,15 +380,7 @@ async fn compress_with_budget(
     let (old, recent) = split_for_compression_with_budget(messages, message_budget)?;
     let transcript = build_transcript(old);
 
-    let prompt = format!(
-        "请将以下历史对话压缩为简明的前情提要。要求：\n\
-         1. 使用中文；\n\
-         2. 保留关键结论、已读文件路径、已修改的文件、未完成的任务；\n\
-         3. 300 字以内，直接输出提要正文。\n\
-         --- {} ---\n{}",
-        transcript.chars().count(),
-        transcript
-    );
+    let prompt = build_summary_prompt(&transcript);
 
     let summary = router
         .complete_with_fallback(model_idx, &[json!({ "role": "user", "content": prompt })])
@@ -1020,5 +1092,73 @@ mod tests {
         }
         let est = estimate_request(&recovered, 100, 0, 0, None, "mock", "m");
         assert!(est.total_tokens <= (4000.0 * OVERFLOW_SHRINK_RATIOS[0]) as usize);
+    }
+
+    // ---- 结构化摘要模板 ----
+
+    #[test]
+    fn summary_prompt_uses_fixed_markdown_template_and_forbids_restating_system() {
+        let transcript = "[user]\n读取 src/lib.rs 并修复编译错误\n[assistant]\n<tool_result name=\"run_script\">E0425</tool_result>\n";
+        let prompt = build_summary_prompt(transcript);
+
+        assert!(prompt.contains("# 摘要"));
+        let mut last = 0usize;
+        for section in SUMMARY_SECTIONS {
+            let heading = format!("## {section}");
+            let at = prompt
+                .find(&heading)
+                .unwrap_or_else(|| panic!("摘要模板缺少小节: {heading}"));
+            assert!(at >= last, "摘要小节顺序错误: {heading}");
+            last = at;
+        }
+        assert!(prompt.contains("不要复述系统指令"));
+        assert!(prompt.contains("另行注入"));
+        assert!(prompt.contains("工具调用与结果"));
+        assert!(prompt.contains("保留关键文件路径"));
+        assert!(prompt.contains("报错原因与修复结果"));
+        assert!(prompt.contains("未完成事项"));
+        assert!(prompt.contains(transcript));
+    }
+
+    #[test]
+    fn transcript_keeps_head_and_tail_key_context_under_large_input() {
+        let mut old = Vec::new();
+        old.push(msg(
+            "user",
+            "目标：完成登录模块；约束：不改数据库结构；关键文件 src/auth.rs",
+        ));
+        for i in 0..60 {
+            old.push(msg(
+                "assistant",
+                &format!("中间过程{i}：{}", "填充内容".repeat(300)),
+            ));
+        }
+        old.push(msg(
+            "assistant",
+            "错误：cargo test 失败 E0425；已修复；待办：补单测；下一步：提交",
+        ));
+
+        let transcript = build_transcript(&old);
+        assert!(
+            transcript.chars().count() < SUMMARY_TOTAL_CAP + 300,
+            "总量必须受控: {}",
+            transcript.chars().count()
+        );
+        assert!(transcript.contains("目标：完成登录模块"), "头部目标必须保留");
+        assert!(transcript.contains("src/auth.rs"), "关键路径必须保留");
+        assert!(
+            transcript.contains("错误：cargo test 失败 E0425"),
+            "尾部错误与待办必须保留"
+        );
+        assert!(transcript.contains("待办：补单测"));
+        assert!(transcript.contains("因长度限制未纳入摘要"));
+
+        let prompt = build_summary_prompt(&transcript);
+        assert!(prompt.contains("## 目标"));
+        assert!(prompt.contains("## 待办"));
+        assert!(prompt.contains("src/auth.rs"));
+        assert!(prompt.contains("E0425"));
+        // 必须仍可被本地 64K 模型容纳（模板 + transcript 不超过约 16K 字符）
+        assert!(prompt.chars().count() < 16_000);
     }
 }

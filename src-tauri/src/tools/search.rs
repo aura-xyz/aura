@@ -25,7 +25,6 @@ const MAX_FILES: usize = 5000;
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 const TOP_K: usize = 5;
 const CONTEXT_LINES: usize = 1;
-const MAX_OUTPUT: usize = 6000;
 
 struct Hit {
     path: String,
@@ -76,8 +75,7 @@ pub fn search_workspace(scope: &AccessScope, args: &Value) -> Result<ToolOutput,
     });
 
     let mut segments: Vec<Segment> = Vec::new();
-    let mut budget = 0usize;
-    'outer: for hit in &hits {
+    for hit in &hits {
         if segments.len() >= TOP_K {
             break;
         }
@@ -101,11 +99,6 @@ pub fn search_workspace(scope: &AccessScope, args: &Value) -> Result<ToolOutput,
         for i in start..=end {
             body.push_str(&format!("{}: {}\n", i + 1, all[i]));
         }
-        let header = format!("{}:{}-{}\n", hit.path, start + 1, end + 1);
-        if budget + header.len() + body.len() > MAX_OUTPUT {
-            break 'outer;
-        }
-        budget += header.len() + body.len();
         segments.push(Segment {
             path: hit.path.clone(),
             start,

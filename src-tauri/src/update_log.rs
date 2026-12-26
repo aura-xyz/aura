@@ -48,6 +48,14 @@ pub fn init(dir: PathBuf) {
     let _ = LOG_DIR.set(dir);
 }
 
+/// 当前应用日志目录（已由启动流程登记时返回）。
+///
+/// 工具完整输出等附属文件落在其子目录，避免污染工作区；
+/// 未登记（单测/早期调用）时调用方回退到临时目录。
+pub fn log_dir() -> Option<PathBuf> {
+    LOG_DIR.get().cloned()
+}
+
 /// 记一条更新事件。`kind` 见模块文档里的三类：`probe` / `chosen` / `check_failed`。
 pub fn log_event(kind: &str, msg: &str) {
     let Some(dir) = LOG_DIR.get() else {

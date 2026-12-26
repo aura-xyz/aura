@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-use super::{display_path, ensure_allowed, resolve_path, scope::AccessScope, ToolOutput};
+use super::{display_path, ensure_read_allowed, resolve_path, scope::AccessScope, ToolOutput};
 
 /// `parse_document` 的工具执行体。
 pub fn parse_document(scope: &AccessScope, args: &Value) -> Result<ToolOutput, String> {
@@ -19,7 +19,7 @@ pub fn parse_document(scope: &AccessScope, args: &Value) -> Result<ToolOutput, S
         return Err("缺少参数 `path` 或类型错误".into());
     }
     let resolved = resolve_path(scope, path)?;
-    let allowed = ensure_allowed(scope, &resolved)?;
+    let allowed = ensure_read_allowed(scope, &resolved)?;
     let doc = crate::docparse::parse_document_file(&allowed)?;
 
     let mut result = format!(

@@ -8,6 +8,7 @@ pub mod runner;
 pub mod skill;
 pub mod todo;
 pub mod tool_batch;
+pub mod tool_result;
 
 pub use mode::Mode;
 pub use parser::{Event, Finish, Parser};

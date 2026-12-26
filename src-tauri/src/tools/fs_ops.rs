@@ -2,9 +2,7 @@ use std::fs;
 
 use serde_json::Value;
 
-use super::{display_path, ensure_allowed, resolve_path, scope::AccessScope, ToolOutput};
-
-const MAX_LINES: usize = 500;
+use super::{display_path, ensure_read_allowed, resolve_path, scope::AccessScope, ToolOutput};
 
 enum EndLine {
     ToEnd,
@@ -20,7 +18,7 @@ fn read_args<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
 pub fn list_files(scope: &AccessScope, args: &Value) -> Result<ToolOutput, String> {
     let path = read_args(args, "path")?;
     let target = resolve_path(scope, path)?;
-    let target = ensure_allowed(scope, &target)?;
+    let target = ensure_read_allowed(scope, &target)?;
     let meta = fs::metadata(&target).map_err(|_| format!("目录不存在: {}", path))?;
     if !meta.is_dir() {
         return Err(format!("不是目录: {}", path));
@@ -80,7 +78,7 @@ pub fn read_file(scope: &AccessScope, args: &Value) -> Result<ToolOutput, String
     }
 
     let target = resolve_path(scope, path)?;
-    let target = ensure_allowed(scope, &target)?;
+    let target = ensure_read_allowed(scope, &target)?;
     let meta = fs::metadata(&target).map_err(|_| format!("文件不存在: {}", path))?;
     if meta.is_dir() {
         return Err(format!("是目录，请使用 list_files: {}", path));
@@ -97,17 +95,11 @@ pub fn read_file(scope: &AccessScope, args: &Value) -> Result<ToolOutput, String
         EndLine::Line(n) => n.min(total),
     };
 
+    // 返回请求区间内的完整文本：超过约 2000 行 / 50 KiB 时由 runner 统一
+    // 裁剪头尾、保存完整输出到应用目录，工具本身不再提前截断。
     let mut out = String::new();
-    let mut truncated = false;
     for (idx, line) in lines[start - 1..to].iter().enumerate() {
-        if idx >= MAX_LINES {
-            truncated = true;
-            break;
-        }
         out.push_str(&format!("{}: {}\n", start + idx, line));
-    }
-    if truncated {
-        out.push_str("... (输出已截断，请缩小行范围，或改用 search_workspace)\n");
     }
 
     let label = match end {
@@ -165,6 +157,21 @@ mod tests {
         let out = read_file(&test_scope(root.clone()), &json!({ "path": "README.md", "start_line": 1, "end_line": "end" })).unwrap();
         assert_eq!(out.label, "Read README.md");
         assert!(out.result.starts_with("1: # Title"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn reads_large_file_without_tool_side_truncation() {
+        // 工具层不再按 500 行提前截断：完整区间返回，由 runner 统一治理
+        let root = fixture("large");
+        let mut content = String::new();
+        for i in 0..600 {
+            content.push_str(&format!("line {i}\n"));
+        }
+        fs::write(root.join("big.txt"), &content).unwrap();
+        let out = read_file(&test_scope(root.clone()), &json!({ "path": "big.txt" })).unwrap();
+        assert!(out.result.contains("600: line 599"));
+        assert!(!out.result.contains("输出已截断"));
         let _ = fs::remove_dir_all(&root);
     }
 
