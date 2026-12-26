@@ -698,6 +698,26 @@ mod tests {
     }
 
     #[test]
+    fn list_documents_covers_office_artifacts_and_skips_heavy_dirs() {
+        let ws = temp_dir("office");
+        std::fs::create_dir_all(ws.join("node_modules")).unwrap();
+        std::fs::write(ws.join("report.pdf"), "%PDF-1.4").unwrap();
+        std::fs::write(ws.join("memo.docx"), "PK").unwrap();
+        std::fs::write(ws.join("slides.pptx"), "PK").unwrap();
+        std::fs::write(ws.join("image.png"), "png").unwrap();
+        std::fs::write(ws.join("node_modules/hidden.md"), "code").unwrap();
+
+        let docs = list_documents_blocking(ws.clone(), vec![], 50).unwrap();
+        let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
+        assert!(names.contains(&"report.pdf"));
+        assert!(names.contains(&"memo.docx"));
+        assert!(names.contains(&"slides.pptx"));
+        assert!(!names.contains(&"image.png"));
+        assert!(!names.contains(&"hidden.md"));
+        let _ = std::fs::remove_dir_all(ws);
+    }
+
+    #[test]
     fn approval_timeout_is_reject() {
         // 只验证超时常量语义存在；真实等待由命令层覆盖
         assert!(Duration::from_millis(1) < APPROVAL_TIMEOUT);

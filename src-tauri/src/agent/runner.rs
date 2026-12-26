@@ -2923,6 +2923,64 @@ mod live_local_model_tests {
 
     #[tokio::test]
     #[ignore = "需要 127.0.0.1:8080 本地模型"]
+    async fn live_work_parses_generates_and_reuses_artifact() {
+        assert!(live_model_available(), "本地模型 8080 不可用");
+        let ws = workspace_fixture("work_artifact");
+
+        // 1) 解析本地 docx（模拟附件解析链路）
+        let docx = crate::docparse::parse_document_file(&ws.join("会议纪要.docx")).unwrap();
+        assert_eq!(docx.kind, "docx");
+        let first = format_doc_context(
+            &[docx],
+            "第一步只调用一次 write_file 工具，不要提前给出最终答复：把会议纪要（包含会议日期、\
+             决定采用的方案、上线时间）保存到 /纪要产物.md。工具调用必须严格写成\
+             <tool>{\"name\":\"write_file\",\"args\":{...}}</tool>，结束标签只能是 </tool>，不要写 </tool_call>。\
+             等待工具结果后再继续。",
+        );
+        let (result1, history1) =
+            run_turn_live(AppMode::Work, Mode::Build, &ws, "live-work-artifact-1", &first).await;
+        result1.expect("Work 生成产物轮次应成功");
+        let artifact = ws.join("纪要产物.md");
+        assert!(
+            artifact.exists(),
+            "模型应通过 write_file 生成文档产物；回复：{}",
+            assistant_text(&history1)
+        );
+
+        // 2) 产物列表能扫到这份 md
+        let docs = crate::workbench::list_documents_blocking(ws.clone(), vec![], 50).unwrap();
+        let artifact_doc = docs
+            .iter()
+            .find(|d| d.name == "纪要产物.md")
+            .expect("文档产物列表应包含生成的 md");
+        assert_eq!(artifact_doc.ext, "md");
+        assert_eq!(artifact_doc.status, "ready");
+
+        // 3) 再次解析产物并作为附件附加到新对话，验证模型基于产物继续处理
+        let parsed = crate::docparse::parse_document_file(&artifact).unwrap();
+        assert_eq!(parsed.kind, "markdown");
+        let second = format_doc_context(
+            &[parsed],
+            "请只根据以上文档产物，用一句中文回答：会议决定采用哪个方案？上线时间是哪天？",
+        );
+        let (result2, history2) =
+            run_turn_live(AppMode::Work, Mode::Build, &ws, "live-work-artifact-2", &second).await;
+        result2.expect("Work 基于产物继续处理应成功");
+        let answer = assistant_text(&history2);
+        eprintln!("[live Work artifact answer]\n{answer}");
+        assert!(
+            answer.contains("方案 B") || answer.contains("方案B"),
+            "应基于产物回答方案：{answer}"
+        );
+        assert!(answer.contains("2027"), "应基于产物回答上线时间：{answer}");
+
+        // Work 白名单不含终端/脚本工具
+        assert!(!crate::agent::mode::WORK_TOOLS.contains(&"run_script"));
+        assert!(!crate::agent::mode::WORK_TOOLS.contains(&"terminal"));
+    }
+
+    #[tokio::test]
+    #[ignore = "需要 127.0.0.1:8080 本地模型"]
     async fn live_work_skill_allowed_tools_and_run_script_blocked() {
         assert!(live_model_available(), "本地模型 8080 不可用");
         let ws = workspace_fixture("work_skill");
