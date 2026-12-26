@@ -13,7 +13,11 @@ interface CapturedCall {
   args: Record<string, unknown> | undefined;
 }
 
-const captured: { calls: CapturedCall[]; fixture: SavedSession[] } = {
+const captured: {
+  calls: CapturedCall[];
+  fixture: SavedSession[];
+  parseDoc?: (path: string) => Promise<Record<string, unknown>>;
+} = {
   calls: [],
   fixture: [],
 };
@@ -76,6 +80,7 @@ function fixtureSessions(): SavedSession[] {
 beforeEach(() => {
   captured.calls = [];
   captured.fixture = fixtureSessions();
+  captured.parseDoc = undefined;
   localStorage.clear();
   localStorage.setItem("aura-markdown-live", "0");
   vi.resetModules();
@@ -93,6 +98,8 @@ beforeEach(() => {
           return "";
         case "set_workspace":
           return args?.path;
+        case "parse_document":
+          return captured.parseDoc ? captured.parseDoc(String(args?.path ?? "")) : null;
         default:
           return null;
       }
@@ -232,5 +239,57 @@ describe("Store 会话级模式隔离", () => {
     act(() => setAppMode("work"));
     await waitFor(() => expect(mounted.api.appMode).toBe("work"));
     expect(mounted.api.sessions.map((s) => s.id)).toContain("w-shared");
+  });
+});
+
+describe("Store Work 文档附件", () => {
+  it("解析成功/失败回填附件状态，支持去重、移除与清空", async () => {
+    localStorage.setItem("aura-mode", "work");
+    captured.parseDoc = async (path) => {
+      if (path.endsWith("broken.docx")) {
+        throw new Error("文档结构损坏或不是有效的 Word 文档");
+      }
+      return {
+        kind: "markdown",
+        name: "plan.md",
+        size: 2048,
+        text: "# 计划\n本周完成本地解析",
+        meta: { truncated: true, original_chars: 50_000 },
+      };
+    };
+    const mounted = await mountStore();
+
+    act(() => {
+      mounted.api.addDocAttachments([
+        "E:/docs/plan.md",
+        "E:/docs/plan.md",
+        "E:/docs/broken.docx",
+        "E:/docs/ignore.exe",
+      ]);
+    });
+    expect(mounted.api.docAttachments.map((d) => d.name)).toEqual([
+      "plan.md",
+      "broken.docx",
+    ]);
+    expect(mounted.api.docAttachments.every((d) => d.status === "parsing")).toBe(true);
+
+    await waitFor(() => {
+      expect(mounted.api.docAttachments.every((d) => d.status !== "parsing")).toBe(true);
+    });
+    const [ok, bad] = mounted.api.docAttachments;
+    expect(ok.status).toBe("ready");
+    expect(ok.kind).toBe("markdown");
+    expect(ok.size).toBe(2048);
+    expect(ok.text).toContain("本周完成本地解析");
+    expect(ok.truncated).toBe(true);
+    expect(ok.originalChars).toBe(50_000);
+    expect(bad.status).toBe("error");
+    expect(bad.error).toContain("损坏");
+
+    act(() => mounted.api.removeDocAttachment(bad.id));
+    expect(mounted.api.docAttachments.map((d) => d.name)).toEqual(["plan.md"]);
+
+    act(() => mounted.api.clearDocAttachments());
+    expect(mounted.api.docAttachments).toEqual([]);
   });
 });

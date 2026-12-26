@@ -431,10 +431,10 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     saveWorkbenchState(workbench);
   }, [workbench]);
 
-  // 切换会话时清空 Work 文档附件草稿，避免附件串到别的对话
+  // 切换会话或应用模式时清空 Work 文档附件草稿，避免附件串到别的对话/模式
   useEffect(() => {
     clearDocAttachments();
-  }, [activeId, clearDocAttachments]);
+  }, [activeId, appMode, clearDocAttachments]);
 
   const activateSidebarTab = useCallback(
     (tabId: string) => {

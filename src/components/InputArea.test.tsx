@@ -657,4 +657,32 @@ describe("InputArea（Aura Work 办公模式）", () => {
     await userEvent.click(screen.getByText("/docx"));
     expect(box).toHaveValue("/docx ");
   });
+
+  it("Code 模式忽略传入的文档附件：不展示附件条、不注入正文、不因附件启用发送", async () => {
+    const onSend = vi.fn();
+    mount({
+      appMode: "code",
+      onSend,
+      docAttachments: [
+        {
+          id: "d1",
+          path: "E:/a/plan.docx",
+          name: "plan.docx",
+          status: "ready",
+          kind: "docx",
+          size: 1024,
+          text: "不应注入的办公文档正文",
+        },
+      ],
+    });
+    expect(screen.queryByLabelText("文档附件")).toBeNull();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+
+    await userEvent.type(screen.getByRole("textbox"), "普通提问");
+    await userEvent.click(screen.getByRole("button", { name: "发送" }));
+    expect(onSend).toHaveBeenCalledWith("普通提问");
+    const sent = onSend.mock.calls[0][0] as string;
+    expect(sent).not.toContain("文档附件");
+    expect(sent).not.toContain("不应注入的办公文档正文");
+  });
 });

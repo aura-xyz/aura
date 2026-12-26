@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DOC_QUESTION,
+  MAX_DOC_CONTEXT_CHARS,
   basenameOf,
   docKindLabel,
   formatDocSize,
@@ -85,5 +86,38 @@ describe("docAttachments", () => {
     expect(hasReadyDoc(docs)).toBe(true);
     expect(hasReadyDoc([])).toBe(false);
     expect(formatDocumentContext([], "只有文字")).toBe("只有文字");
+  });
+
+  it("多附件总长超过上下文预算时按总预算截断并保留用户问题", () => {
+    const docs = [
+      doc({
+        id: "a",
+        name: "a.txt",
+        kind: "text",
+        text: "甲".repeat(15_000),
+      }),
+      doc({
+        id: "b",
+        name: "b.txt",
+        kind: "text",
+        text: "乙".repeat(15_000),
+      }),
+    ];
+    const out = formatDocumentContext(docs, "请对比两份文档");
+    expect(out).toContain("【文档附件 1/2：a.txt（文本）】");
+    expect(out).toContain("【文档附件 2/2：b.txt（文本）】");
+    expect(out).toContain("附件内容总长超出上下文上限");
+    expect(out).toContain("用户的问题：\n请对比两份文档");
+    expect(out).not.toContain("乙".repeat(15_000));
+    const attachmentPart = out.split("\n\n用户的问题：")[0];
+    expect(Array.from(attachmentPart).length).toBeLessThanOrEqual(
+      MAX_DOC_CONTEXT_CHARS + 200,
+    );
+  });
+
+  it("总长未超预算时不做额外截断", () => {
+    const out = formatDocumentContext([doc({ id: "a", text: "短正文" })], "总结");
+    expect(out).not.toContain("附件内容总长超出上下文上限");
+    expect(out).toContain("短正文");
   });
 });

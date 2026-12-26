@@ -235,6 +235,8 @@ export default function InputArea({
   onClearDocuments,
 }: Props) {
   const isWork = appMode === "work";
+  // Code 模式不展示也不注入文档附件；即使 store 里残留也绝不串入 Code 消息
+  const docs = isWork ? docAttachments : [];
   const [value, setValueState] = useState(() => loadInputDraft(sessionId));
   const valueRef = useRef(value);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -563,7 +565,6 @@ export default function InputArea({
   function submit() {
     const text = valueRef.current.trim();
     if (busy) return;
-    const docs = docAttachments;
     const parsingDoc = docs.some((d) => d.status === "parsing");
     if (parsingDoc) return;
     const hasDocs = hasReadyDoc(docs);
@@ -1026,7 +1027,7 @@ export default function InputArea({
         />
       )}
       {/* Work 文档附件条：解析中 / 已解析（类型·大小 / 截断）/ 失败 与移除 */}
-      {docAttachments.length > 0 && (
+      {isWork && docAttachments.length > 0 && (
         <div
           aria-label="文档附件"
           className={`mx-auto mb-2 flex flex-wrap gap-2 ${CONTENT_WIDTH}`}
@@ -1197,17 +1198,17 @@ export default function InputArea({
                 disabled={
                   (!value.trim() &&
                     attachments.length === 0 &&
-                    !hasReadyDoc(docAttachments)) ||
+                    !hasReadyDoc(docs)) ||
                   !workspace ||
-                  docAttachments.some((d) => d.status === "parsing")
+                  docs.some((d) => d.status === "parsing")
                 }
                 aria-label={workspace ? "发送" : "请先选择工作区"}
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
                   workspace &&
-                  !docAttachments.some((d) => d.status === "parsing") &&
+                  !docs.some((d) => d.status === "parsing") &&
                   (value.trim().length > 0 ||
                     attachments.length > 0 ||
-                    hasReadyDoc(docAttachments))
+                    hasReadyDoc(docs))
                     ? "bg-primary-500 text-inverse hover:bg-primary-600"
                     : "bg-muted text-tertiary"
                 }`}
