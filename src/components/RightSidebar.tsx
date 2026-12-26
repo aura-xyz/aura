@@ -105,6 +105,7 @@ export function RightSidebar({
   return (
     <aside
       data-workbench
+      data-spotlight="right-workbench"
       data-state={closing ? "closing" : shown ? "open" : "hidden"}
       className={`relative flex shrink-0 flex-col overflow-hidden border-l border-subtle bg-sidebar ${
         closing ? "rightbar-leave" : "rightbar-enter"

@@ -22,6 +22,8 @@ interface Props {
   setSaved: (saved: boolean) => void;
   /** 重新打开首次运行向导（App 提供覆盖层入口） */
   onRerunOnboarding?: () => void;
+  /** 重新查看界面引导 Spotlight（App 提供覆盖层入口） */
+  onReplaySpotlight?: () => void;
 }
 
 export default function GeneralSection({
@@ -30,6 +32,7 @@ export default function GeneralSection({
   saved,
   setSaved,
   onRerunOnboarding,
+  onReplaySpotlight,
 }: Props) {
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
@@ -103,6 +106,25 @@ export default function GeneralSection({
             className="shrink-0"
           >
             重新运行
+          </Button>
+        </div>
+      )}
+
+      {onReplaySpotlight && (
+        <div className="mt-5 flex items-center justify-between gap-3 border-b border-subtle pb-5">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">界面引导</p>
+            <p className="mt-0.5 text-xs text-secondary">
+              重新播放主界面重点入口的轻量提示（模式切换、输入区、工作台、命令面板、设置）
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onReplaySpotlight}
+            className="shrink-0"
+          >
+            重新查看界面引导
           </Button>
         </div>
       )}

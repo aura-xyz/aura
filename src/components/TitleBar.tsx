@@ -66,6 +66,7 @@ export default function TitleBar({ onSearch }: { onSearch?: () => void }) {
         <button
           type="button"
           onClick={onSearch}
+          data-spotlight="command-palette"
           title="搜索会话 · Ctrl + K"
           className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm text-secondary transition-colors hover:border-brand hover:text-primary md:flex"
         >

@@ -86,6 +86,7 @@ import CommandPalette from "./components/CommandPalette";
 import SettingsPage from "./pages/SettingsPage";
 import PluginMarketPage from "./pages/PluginMarketPage";
 import OnboardingWizard from "./components/OnboardingWizard";
+import Spotlight from "./components/Spotlight";
 import McpPage from "./pages/McpPage";
 import SkillsPage from "./pages/SkillsPage";
 import TimelinePage from "./pages/TimelinePage";
@@ -95,6 +96,7 @@ import { refreshPlugins, usePluginRuntimeState } from "./lib/pluginRegistry";
 import { navEntries, pluginPath } from "./lib/plugin";
 import { pluginIcon } from "./lib/pluginIcons";
 import { fetchOnboardingCompleted } from "./lib/onboarding";
+import { fetchSpotlightCompleted } from "./lib/spotlight";
 import { StoreProvider, useStore } from "./store";
 import {
   START_CONTENT_ID,
@@ -201,15 +203,31 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const { runtimes: pluginRuntimes, loaded: pluginsLoaded } = usePluginRuntimeState();
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardRun, setWizardRun] = useState(0);
+  const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [spotlightRun, setSpotlightRun] = useState(0);
+  // 引导是否已完成（true = 不再自动弹；由启动读取与引导关闭时更新）
+  const spotlightDoneRef = useRef(true);
   useEffect(() => {
     void refreshPlugins();
   }, []);
-  // 首次运行向导：读后端 onboarding_completed（失败回退本地镜像）后再决定弹不弹
+  /**
+   * 首次体验两步：先首次运行向导，完成（或已完成后）若界面引导还没看过，
+   * 自动触发一次 Spotlight；各自读后端完成标记，失败回退本地镜像。
+   */
   useEffect(() => {
     let cancelled = false;
-    void fetchOnboardingCompleted().then((done) => {
-      if (!cancelled && !done) setWizardOpen(true);
-    });
+    void Promise.all([fetchOnboardingCompleted(), fetchSpotlightCompleted()]).then(
+      ([onboarded, spotlight]) => {
+        if (cancelled) return;
+        spotlightDoneRef.current = spotlight;
+        if (!onboarded) {
+          // 向导关闭后再决定是否放引导（见 OnboardingWizard onClose）
+          setWizardOpen(true);
+          return;
+        }
+        if (!spotlight) setSpotlightOpen(true);
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -1243,6 +1261,12 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
                   setWizardRun((n) => n + 1);
                   setWizardOpen(true);
                 }}
+                onReplaySpotlight={() => {
+                  // 引导的目标多在对话界面，先切回对话再重放
+                  setView("chat");
+                  setSpotlightRun((n) => n + 1);
+                  setSpotlightOpen(true);
+                }}
               />
             </div>
           ) : pluginEntry && PluginRenderer && pluginAvailable ? (
@@ -1410,6 +1434,19 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
             setWizardOpen(false);
             // 向导里可能刚装了插件市场，重拉一次让侧栏入口立即出现
             void refreshPlugins();
+            // 首次向导完成后自动触发一次界面引导（已看过/重跑向导不打扰）
+            if (!spotlightDoneRef.current) setSpotlightOpen(true);
+          }}
+        />
+      )}
+
+      {/* 轻量多步界面引导（Spotlight）：重放时用 key 重新挂载回到第 1 步 */}
+      {spotlightOpen && (
+        <Spotlight
+          key={spotlightRun}
+          onClose={() => {
+            spotlightDoneRef.current = true;
+            setSpotlightOpen(false);
           }}
         />
       )}

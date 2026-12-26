@@ -66,6 +66,8 @@ interface Props {
   onOpenPlugin?: (entry: string) => void;
   /** 重新运行首次运行向导（由 App 打开覆盖层） */
   onRerunOnboarding?: () => void;
+  /** 重新查看界面引导 Spotlight（由 App 打开覆盖层） */
+  onReplaySpotlight?: () => void;
 }
 
 export default function SettingsPage({
@@ -73,6 +75,7 @@ export default function SettingsPage({
   theme,
   onOpenPlugin,
   onRerunOnboarding,
+  onReplaySpotlight,
 }: Props) {
   // Esc 统一交给全局浮层栈：设置页下面可能还压着确认框，只关最上层
   useOverlay("settings", true, onClose);
@@ -191,6 +194,7 @@ export default function SettingsPage({
                 saved={saved}
                 setSaved={setSaved}
                 onRerunOnboarding={onRerunOnboarding}
+                onReplaySpotlight={onReplaySpotlight}
               />
             )}
             {section === "notifications" && <NotificationSection />}

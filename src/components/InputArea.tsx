@@ -943,7 +943,10 @@ export default function InputArea({
   }, [cmd]);
 
   return (
-    <div className={variant === "inline" ? "w-full" : "px-6 pb-5 pt-3"}>
+    <div
+      data-spotlight="input-area"
+      className={variant === "inline" ? "w-full" : "px-6 pb-5 pt-3"}
+    >
       {/* 编辑历史消息时的提示条 */}
       {editing && (
         <AlertBar

@@ -464,6 +464,7 @@ const isOpen = expanded.has(w);
       {/* mt-auto：列表 flex-1 已占满中段，这里只是兜底，保证用户区与设置
           图标在任何异常布局下都贴住底边。 */}
       <footer
+        data-spotlight="sidebar-footer"
         className={`mt-auto shrink-0 pb-3 transition-[padding] duration-200 ease-in-out ${
           collapsed ? "px-1.5" : "px-3"
         }`}

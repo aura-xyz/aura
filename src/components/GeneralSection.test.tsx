@@ -47,4 +47,22 @@ describe("通用设置 · 首次运行向导入口", () => {
     expect(screen.queryByText("首次运行向导")).toBeNull();
     expect(screen.queryByRole("button", { name: "重新运行" })).toBeNull();
   });
+
+  it("传入回调时显示「界面引导」与「重新查看界面引导」按钮", async () => {
+    const onReplaySpotlight = vi.fn();
+    render(<GeneralSection {...props({ onReplaySpotlight })} />);
+    expect(screen.getByText("界面引导")).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "重新查看界面引导" }),
+    );
+    expect(onReplaySpotlight).toHaveBeenCalledTimes(1);
+    // 互不依赖：没传向导回调时仍可单独显示引导入口
+    expect(screen.queryByText("首次运行向导")).toBeNull();
+  });
+
+  it("未传界面引导回调时不渲染入口", () => {
+    render(<GeneralSection {...props()} />);
+    expect(screen.queryByText("界面引导")).toBeNull();
+    expect(screen.queryByRole("button", { name: "重新查看界面引导" })).toBeNull();
+  });
 });

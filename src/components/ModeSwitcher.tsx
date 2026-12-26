@@ -88,7 +88,11 @@ export default function ModeSwitcher({ className = "" }: { className?: string })
   }, [open]);
 
   return (
-    <div ref={rootRef} className={`inline-flex min-w-0 items-center ${className}`}>
+    <div
+      ref={rootRef}
+      data-spotlight="mode-switcher"
+      className={`inline-flex min-w-0 items-center ${className}`}
+    >
       <button
         ref={triggerRef}
         type="button"
