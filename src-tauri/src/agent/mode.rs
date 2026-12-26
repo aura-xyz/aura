@@ -16,8 +16,7 @@ use crate::tools::registry::{self, ToolKind};
 ///
 /// 三档权限是递进关系：对话 → 规划 → 执行。
 ///
-/// - `Chat` 纯对话，只读。**刻意不注入任何模式纪律段**：
-///   它是默认路径，额外说明只会稀释既有的输出规则。
+/// - `Chat` 纯对话，只读；提示词明确只读纪律与切换执行模式的指引。
 /// - `Plan` = `Chat` + 产出任务清单，同样只读。
 /// - `Build` 全工具，按清单推进。
 ///
@@ -27,7 +26,7 @@ use crate::tools::registry::{self, ToolKind};
 /// prompt 负责「引导」，Rust 负责「兜底」，两者缺一不可。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
-    /// 纯对话：只读，不加模式纪律段。
+    /// 对话：只读，prompt 明确只读约束与不得虚构写能力。
     #[default]
     Chat,
     /// 规划：`Chat` + 产出任务清单。只读。

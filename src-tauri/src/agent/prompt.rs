@@ -1,6 +1,10 @@
 use crate::agent::mode::Mode;
 use crate::tools::{registry, ToolKind};
 
+/// 工具调用 JSON 的转义纪律：本地模型常把多行文件内容原样写进 JSON 字符串，
+/// 直接触发 `control character (\u0000-\u001F)` 解析失败。
+const JSON_ESCAPE_RULE: &str = " - 工具调用的 JSON 必须严格合法：字符串内的换行写成 \\n、制表符写成 \\t、双引号写成 \\\"，禁止在字符串中直接输出原始换行、制表符或其他控制字符。\n";
+
 pub fn build_system_prompt(
     workspace: &str,
     global_rules: &str,
@@ -10,12 +14,19 @@ pub fn build_system_prompt(
 ) -> String {
     let mut p = String::new();
     p.push_str(
-        "你是 Aura，一个在用户本地工作区中运行的 AI Agent。\
-         你可以自主使用工具探索工作区、读取文件、检索内容，最终为用户解决问题。\n\
-         当前工作区根目录：",
+        "# 身份\n\
+         你是 Aura，一个本地优先的桌面 Agent，运行在用户的本地工作区中。\n\
+         - 风格：直接、简洁、行动导向；少寒暄、少表情、少客套，不使用 emoji 或装饰性符号。\n\
+         - 不要使用「网页聊天助手」式开场白或套话（如「当然可以」「很高兴为您服务」「有什么我可以帮您的」）。\n",
     );
+
+    p.push_str("\n# 工作区上下文\n当前工作区根目录：");
     p.push_str(workspace);
-    p.push('\n');
+    p.push_str(
+        "\n\
+         - 回答要扎根本地工作区：优先查看、读取或搜索工作区中的实际内容，不凭空假设文件结构或内容。\n\
+         - 权限边界：仅可访问工作区与下方列出的已授权目录；路径用正斜杠 /，以 / 开头表示工作区根目录；禁止使用 .. 越界。\n",
+    );
 
     // v0.6.2：用户授权的额外目录。
     //
@@ -41,6 +52,16 @@ pub fn build_system_prompt(
         p.push_str(&discipline);
     }
 
+    // 能力描述规范：内部工具名/参数/JSON 协议只用于调用，对用户用自然语言
+    p.push_str(
+        "\n# 能力描述\n\
+         - 对用户只使用自然语言描述能力（例如「浏览工作区文件」「读取文件内容」「搜索工作区」「解析文档」「修改文件」），\
+         禁止向用户提及内部工具名（例如工具清单中的英文名称）、参数名、<tool> 标签或 JSON 协议。\n\
+         - 不要把「可用工具」清单原文复述给用户；调用工具是内部动作，最终回答只呈现结果与必要的行动说明。\n\
+         - 被问到「你能做什么」时，用一两句话概括当前模式允许的能力与边界；被问到无法做到的事时直接说明并给出可行建议。\n\
+         - 不得声称拥有未注入的工具或权限；不知道或做不到时直接说明。\n",
+    );
+
     // 工具清单由注册表生成并按模式过滤，新增工具无需改动此处
     p.push_str(&registry::prompt_section(mode.kinds()));
 
@@ -53,13 +74,19 @@ pub fn build_system_prompt(
 
     p.push_str(
         "\n# 输出规则\n\
+         - 桌面 Agent 风格：先给结论或下一步行动，再补充必要依据；像本地桌面助手，而不是网页聊天机器人。\n\
+         - 少寒暄、少客套，不堆砌礼貌用语与 emoji；不输出「网页聊天助手」式开场白。\n\
+         - 善用结构化 Markdown：表格、Diff、代码块与列表按需使用，信息密度高、便于直接执行。\n\
          - 可以先输出普通文本作为思考过程，无需任何标签。\n\
          - 一轮内可以给出多个工具调用，它们会**按你写出的顺序依次执行**，\
          执行完后一次性收到全部结果。\n\
          - 存在前后依赖的调用（例如先改文件再运行构建）也可以放在同一轮，\
          无需自行分批——顺序执行天然保证了依赖。\n\
-         - 每个调用单独写成 <tool>{\"name\": ..., \"args\": {...}}</tool>，可连续给出多个。\n\
-         - 每条工具结果都会带上 name 与 target，据此判断是哪个调用的返回。\n\
+         - 每个调用单独写成 <tool>{\"name\": ..., \"args\": {...}}</tool>，可连续给出多个。\n",
+    );
+    p.push_str(JSON_ESCAPE_RULE);
+    p.push_str(
+        " - 每条工具结果都会带上 name 与 target，据此判断是哪个调用的返回。\n\
          - 任务完成后输出 <answer>最终答案</answer>。一旦输出 <answer>，任务即结束；\
          答案应完整、可直接使用，并用 Markdown 排版。\n\
          - 即使没有调用任何工具，最终回答也必须用 <answer></answer> 包裹，\
@@ -122,11 +149,11 @@ p.push_str(&format!(
 
 /// Aura Work 办公系统提示词（v0.9.0 第一阶段）。
 ///
-/// 与 Code 提示词完全分开：
+/// 与 Code 提示词共用同一套身份、工作区、能力描述与输出规范：
 /// - 工具清单由 `allowed_tool_names(mode, AppMode::Work)` 生成（仅办公白名单，
 ///   不注入技能索引、不出现执行/代码改写工具名）；
 /// - 不出现终端 / 命令执行 / 编译测试等词汇，避免引导模型调用被闸门拒绝的能力；
-/// - Code 路径仍走 [`build_system_prompt`] / [`build_compact_system_prompt`]，行为不变。
+/// - Code 路径仍走 [`build_system_prompt`] / [`build_compact_system_prompt`]。
 pub fn build_work_system_prompt(
     workspace: &str,
     global_rules: &str,
@@ -136,14 +163,22 @@ pub fn build_work_system_prompt(
     use crate::agent::mode::{allowed_tool_names, AppMode};
 
     let allowed = allowed_tool_names(mode, AppMode::Work);
+    let can_write = allowed.contains(&"write_file");
     let mut p = String::new();
     p.push_str(
-        "你是 Aura Work，一个本地办公 AI 助理，擅长阅读与整理文档、提取表格数据、\
-         撰写摘要、润色邮件与生成办公文档。\n\
-         当前工作区根目录：",
+        "# 身份\n\
+         你是 Aura，一个本地优先的桌面 Agent（当前为 Aura Work 办公形态），\
+         擅长阅读与整理文档、提取表格数据、撰写摘要与生成办公文档。\n\
+         - 风格：直接、简洁、行动导向；少寒暄、少客套，不使用 emoji；不使用「网页聊天助手」式开场白。\n",
     );
+
+    p.push_str("\n# 工作区上下文\n当前工作区根目录：");
     p.push_str(workspace);
-    p.push('\n');
+    p.push_str(
+        "\n\
+         - 回答要扎根本地工作区：优先查看、读取或搜索工作区与已授权目录中的实际内容，不凭空假设。\n\
+         - 权限边界：仅可访问工作区与下方列出的已授权目录；路径用正斜杠 /，以 / 开头表示工作区根目录；禁止使用 .. 越界。\n",
+    );
 
     if !extra_paths.is_empty() {
         p.push_str("\n# 可访问路径\n\
@@ -156,18 +191,43 @@ pub fn build_work_system_prompt(
         p.push_str("访问这些目录时用上面的**绝对路径**（正斜杠）。\n");
     }
 
-    let can_write = allowed.contains(&"write_file");
+    // 办公形态下的模式硬约束
+    if can_write {
+        p.push_str(
+            "\n# 当前模式：执行（Build）\n\
+             - 可以创建与修改工作区内的办公文档；写入等敏感操作仍需用户审批，不得绕过或规避审批。\n\
+             - 只可声称当前列出的能力，不得虚构未提供的工具或权限；不知道或做不到时直接说明。\n",
+        );
+    } else {
+        p.push_str(
+            "\n# 当前模式：只读\n\
+             - 本模式严格只读：不能创建、写入、修改或删除文件，也不能执行越权操作。\n\
+             - 被问到能否改文件时，明确说明当前模式只读；如需生成或修改文档，请切换到执行模式（Build）。\n\
+             - 只可声称当前列出的能力，不得虚构未提供的工具或权限；不知道或做不到时直接说明。\n",
+        );
+    }
+
+    p.push_str(
+        "\n# 能力描述\n\
+         - 对用户只使用自然语言描述能力（例如「浏览文件」「读取内容」「搜索工作区」「解析文档」「生成文档」），\
+         禁止向用户提及内部工具名、参数名、<tool> 标签或 JSON 协议。\n\
+         - 不要把「可用工具」清单原文复述给用户；调用工具是内部动作，最终回答只呈现结果与必要的行动说明。\n\
+         - 被问到「你能做什么」时，用一两句话概括当前模式允许的能力与边界。\n",
+    );
+
+    p.push_str(&registry::prompt_section_for(&allowed));
+
     p.push_str(
         "\n# 办公任务规则\n\
          - 用户附上的文档正文会直接出现在消息里，可以直接基于这些内容总结、提取要点或生成新文档。\n\
-         - 需要读取工作区或已授权目录中的办公文档时，先用 list_files / search_workspace 定位，\
-         再用 read_file 或 parse_document 读取；parse_document 支持 txt / md / docx / xlsx / pdf。\n\
-         - Excel 表格可用 parse_document 转为 Markdown 表格；内容过长会被截断，\
+         - 需要读取工作区或已授权目录中的办公文档时，先浏览目录或搜索文件定位，再读取内容或解析文档；\
+         支持 txt / md / docx / xlsx / pdf。\n\
+         - Excel 表格可解析为 Markdown 表格；内容过长会被截断，\
          此时在 <answer> 中说明仅基于已提供部分作答。\n",
     );
     if can_write {
         p.push_str(
-            " - 生成文档产物时用 write_file 写成 .md 文件（路径以 / 开头，位于当前工作区内），\
+            " - 生成文档产物时写成 .md 文件（路径以 / 开头，位于当前工作区内），\
              内容使用清晰的 Markdown 标题、列表与表格；只创建或修改与任务相关的文件。\n",
         );
     }
@@ -176,15 +236,18 @@ pub fn build_work_system_prompt(
          若任务无法在当前工具范围内完成，在 <answer> 中说明原因并给出可行建议。\n",
     );
 
-    p.push_str(&registry::prompt_section_for(&allowed));
-
     p.push_str(
         "\n# 输出规则\n\
+         - 桌面 Agent 风格：先给结论或下一步行动，再补充必要依据；简洁、少寒暄、少客套。\n\
+         - 善用结构化 Markdown：表格、Diff、代码块与列表按需使用。\n\
          - 可以先输出普通文本作为思考过程，无需任何标签。\n\
          - 一轮内可以给出多个工具调用，它们会**按你写出的顺序依次执行**，\
          执行完后一次性收到全部结果。\n\
-         - 每个调用单独写成 <tool>{\"name\": ..., \"args\": {...}}</tool>，可连续给出多个。\n\
-         - 每条工具结果都会带上 name 与 target，据此判断是哪个调用的返回。\n\
+         - 每个调用单独写成 <tool>{\"name\": ..., \"args\": {...}}</tool>，可连续给出多个。\n",
+    );
+    p.push_str(JSON_ESCAPE_RULE);
+    p.push_str(
+        " - 每条工具结果都会带上 name 与 target，据此判断是哪个调用的返回。\n\
          - 任务完成后输出 <answer>最终答案</answer>。一旦输出 <answer>，任务即结束；\
          答案应完整、可直接使用，并用 Markdown 排版。\n\
          - 即使没有调用任何工具，最终回答也必须用 <answer></answer> 包裹，\
@@ -213,14 +276,21 @@ pub fn build_work_system_prompt(
     p
 }
 
-/// 各模式的纪律段。Chat 返回空串——它就是纯对话，不额外加任何说明。
+/// 各模式的硬约束纪律段。Chat / Plan 明确只读并禁止越权承诺；
+/// Build 可读写与执行但受审批约束。
 fn mode_section(mode: Mode) -> String {
     match mode {
-        Mode::Chat => String::new(),
-        Mode::Plan => "\n# 当前模式：规划（Plan）\n\
-             - 本模式**只读**：不可修改任何文件，不可执行任何命令。工具清单里只有只读工具。\n\
+        Mode::Chat => "\n# 当前模式：对话（Chat，只读）\n\
+             - 本模式严格只读：不能写入、修改、删除文件，也不能执行命令或改动工作区内容。\n\
+             - 禁止声称自己能够写入、修改、删除或执行；被问到「能否改文件」「你能做什么」时，\
+             明确说明当前是只读的对话模式，只能浏览、读取、搜索工作区内容。\n\
+             - 用户要求直接改动或执行时，说明需要先切换到执行模式（Build），本模式不会代为修改。\n\
+             - 只可描述当前模式实际提供的能力，不得虚构工具或权限；不知道或做不到时直接说明。\n"
+            .to_string(),
+        Mode::Plan => "\n# 当前模式：规划（Plan，只读）\n\
+             - 本模式严格只读：不可修改任何文件，不可执行任何命令；工具清单里只有只读工具。\n\
              - 你的任务是先调研清楚，再产出可执行的计划，而不是动手改。\n\
-             - 充分使用 list_files / read_file / search_workspace 了解现状后再规划，\
+             - 充分使用只读能力（浏览目录、读取文件、搜索工作区）了解现状后再规划，\
              不要凭空假设文件结构或内容。\n\
              - 计划输出格式（JSON 必须合法）：\n\
              <todo_plan>{\"todos\":[{\"id\":\"s1\",\"title\":\"步骤标题\"}]}</todo_plan>\n\
@@ -228,10 +298,12 @@ fn mode_section(mode: Mode) -> String {
              title 要具体到可验证（如「新增 config.rs 并注册路由」），禁止「优化代码」这类空话。\n\
              - 输出 <todo_plan> 后，仍须用 <answer> 简要说明计划要点与关键取舍。\n\
              - 模式由用户决定，你不会自动进入执行模式。若用户要求你直接动手，\
-             请在 <answer> 中说明：需要先切换到执行模式，你才能修改文件。\n"
+             请在 <answer> 中说明：需要先切换到执行模式（Build），你才能修改文件。\n"
             .to_string(),
         Mode::Build => "\n# 当前模式：执行（Build）\n\
-             - 本模式允许写入文件与执行命令，按既定目标把事情做完。\n\
+             - 本模式允许读写文件与执行命令，按既定目标把事情做完；但仍受用户审批与安全策略约束，\
+             需要确认的操作必须等待批准，不得绕过或规避审批。\n\
+             - 只可声称当前可用能力，不得虚构未注入的工具、联网或系统权限。\n\
              - prompt 末尾的「当前任务清单」即为待办事项，请按顺序逐步推进，\
 并在**开始或完成**某一步时更新其状态：\n\
              <todo_update>{\"id\":\"s1\",\"status\":\"in_progress\"}</todo_update>\n\
@@ -267,21 +339,31 @@ pub fn build_compact_system_prompt(
 ) -> String {
     let read_tools = registry::names_by_kind(ToolKind::Read).join("、");
     let mut p = String::new();
-    p.push_str(&format!(
-        "你是 Aura，在本地工作区运行的 AI Agent。可用工具：{}。\n工作区：",
-        read_tools
-    ));
-    p.push_str(workspace);
-    p.push('\n');
+    p.push_str(
+        "# 身份\n\
+         你是 Aura，一个本地优先的桌面 Agent；直接、简洁、行动导向，少寒暄、少客套，不使用 emoji。\n",
+    );
 
+    p.push_str("\n# 工作区与模式\n工作区：");
+    p.push_str(workspace);
+    p.push_str(
+        "\n\
+         - 回答扎根当前工作区，优先查看实际文件内容，不凭空假设。\n\
+         - 当前为只读模式：只能浏览、读取、搜索工作区内容，不能写入、修改、删除文件或执行命令；\
+         禁止声称能改动文件或执行操作，被问到时明确说明需切换到执行模式（Build）。\n\
+         - 对用户只用自然语言描述能力，不要提及内部工具名、参数名、<tool> 标签或 JSON 协议。\n",
+    );
+
+    p.push_str(&format!("内部可用工具（仅供调用，不要向用户复述）：{}。\n", read_tools));
     p.push_str(
         "工具调用格式：<tool>{\"name\": \"工具名\", \"args\": {...}}</tool>\n\
          一轮内可连续给出多个工具调用，系统会按写出的顺序依次执行，\
          随后一次性返回全部结果。\n\
          每条结果都带 name，可据此判断是哪个调用的返回。\n\
-         最终回答用 <answer>...</answer> 包裹。\n\
-         路径用 /，以 / 开头表示工作区根目录，禁 ..。\n",
+         最终回答用 <answer>...</answer> 包裹，直接用 Markdown，结论先行。\n",
     );
+    p.push_str(JSON_ESCAPE_RULE);
+    p.push_str("路径用 /，以 / 开头表示工作区根目录，禁 ..。\n");
 
     // v0.6.2：授权目录同样要在精简 prompt 里出现。
     // 精简版给小模型用，但白名单是**权限边界**——模型不知道就等于没授权。
@@ -387,10 +469,14 @@ mod tests {
     }
 
     #[test]
-    fn chat_prompt_has_no_mode_section() {
-        // Chat 必须与 v0.3.x 完全一致，不引入任何新约束
+    fn chat_prompt_has_strict_readonly_mode_section() {
         let p = build_system_prompt("/ws", "", Mode::Chat, "", &[]);
-        assert!(!p.contains("# 当前模式"));
+        assert!(p.contains("# 当前模式：对话"));
+        assert!(p.contains("只读"));
+        // 用户问「能改文件吗 / 你能做什么」时必须明确只读并指引切换 Build
+        assert!(p.contains("不能写入、修改、删除文件"));
+        assert!(p.contains("切换到执行模式（Build）"));
+        // 对话框不注入执行阶段协议
         assert!(!p.contains("<todo_plan>"));
         assert!(!p.contains("<todo_update>"));
     }
@@ -444,18 +530,18 @@ mod tests {
         assert!(compact.len() < full.len() / 2);
     }
 
-    /// Chat 就是纯对话，不注入任何模式纪律段。
-    ///
-    /// 它的只读性由 Rust 闸门与工具清单保证，无需 prompt 再啰嗦一遍。
+    /// Chat 模式明确只读：只读性由 Rust 闸门与工具清单兜底，prompt 也必须
+    /// 明确约束，避免小模型自称能改文件或暴露内部工具协议。
     #[test]
-    fn chat_has_no_mode_section() {
+    fn chat_has_readonly_mode_section() {
         let p = build_system_prompt("/ws", "", Mode::Chat, "", &[]);
-        assert!(!p.contains("# 当前模式"));
+        assert!(p.contains("# 当前模式：对话"));
+        assert!(p.contains("严格只读"));
         assert!(!p.contains("<todo_plan>"));
         assert!(!p.contains("<todo_update>"));
     }
 
-    /// Plan 相对 Chat 的唯一差别就是产出清单。
+    /// 新体系下 Chat 与 Plan 权限仍完全一致，Plan 额外带计划协议。
     #[test]
     fn plan_differs_from_chat_only_by_the_plan_protocol() {
         let chat = build_system_prompt("/ws", "", Mode::Chat, "", &[]);
@@ -641,6 +727,69 @@ mod tests {
         assert!(p.contains("可访问路径"));
         assert!(p.contains("回答保持简洁"));
         assert!(p.contains("# 全局规则"));
+    }
+
+    // ---- v0.10.0 System Prompt 体系与能力描述规范 ----
+
+    #[test]
+    fn prompt_has_identity_workspace_and_desktop_style() {
+        let p = build_system_prompt("/ws", "", Mode::Chat, "", &[]);
+        assert!(p.contains("# 身份"), "必须有身份段");
+        assert!(p.contains("Aura"), "身份必须是 Aura");
+        assert!(p.contains("本地优先的桌面 Agent"));
+        assert!(p.contains("# 工作区上下文"));
+        assert!(p.contains("/ws"));
+        assert!(p.contains("权限边界"));
+        // 禁止网页聊天助手套话，先结论/行动
+        assert!(p.contains("网页聊天助手"));
+        assert!(p.contains("少寒暄"));
+        assert!(p.contains("先给结论或下一步行动"));
+    }
+
+    #[test]
+    fn prompt_requires_natural_language_capabilities_without_internal_protocol() {
+        let p = build_system_prompt("/ws", "", Mode::Build, "", &[]);
+        assert!(p.contains("# 能力描述"));
+        assert!(p.contains("自然语言描述能力"));
+        assert!(p.contains("禁止向用户提及内部工具名"));
+        assert!(p.contains("参数名"));
+        assert!(p.contains("JSON 协议"));
+        assert!(p.contains("不要把「可用工具」清单原文复述给用户"));
+        assert!(p.contains("不得声称拥有未注入的工具或权限"));
+    }
+
+    #[test]
+    fn prompt_requires_json_escape_for_multiline_strings() {
+        for p in [
+            build_system_prompt("/ws", "", Mode::Build, "", &[]),
+            build_work_system_prompt("/ws", "", Mode::Build, &[]),
+            build_compact_system_prompt("/ws", "", "", &[]),
+        ] {
+            assert!(p.contains("工具调用的 JSON 必须严格合法"));
+            assert!(p.contains("\\n"), "需说明换行写成 \\n");
+            assert!(p.contains("\\t"), "需说明制表符写成 \\t");
+            assert!(p.contains("\\\""), "需说明双引号写成 \\\"");
+            assert!(p.contains("原始换行") || p.contains("原始换行、制表符"));
+        }
+    }
+
+    #[test]
+    fn build_prompt_mentions_approval_boundary() {
+        let p = build_system_prompt("/ws", "", Mode::Build, "", &[]);
+        assert!(p.contains("受用户审批与安全策略约束"));
+        assert!(p.contains("不得绕过或规避审批"));
+    }
+
+    #[test]
+    fn work_prompt_has_mode_discipline_and_capability_rules() {
+        let read = build_work_system_prompt("/ws", "", Mode::Chat, &[]);
+        assert!(read.contains("# 当前模式：只读"));
+        assert!(!read.contains("write_file"));
+        let build = build_work_system_prompt("/ws", "", Mode::Build, &[]);
+        assert!(build.contains("# 当前模式：执行（Build）"));
+        assert!(build.contains("仍需用户审批"));
+        assert!(build.contains("# 能力描述"));
+        assert!(build.contains("# 输出规则"));
     }
 
 }

@@ -705,6 +705,69 @@ fn normalize_tool_name(name: &str) -> String {
         .replace(' ', "_")
 }
 
+/// 把 JSON 字符串字面量内的原始控制字符转义为合法转义序列。
+///
+/// 本地模型常把多行文件内容（如 `.gitignore`）直接写进 JSON 字符串，
+/// 生成字面换行/制表符，导致 `serde_json` 报 control character 解析失败。
+/// 只处理字符串内部（双引号之间），字符串外部空白保持原样，已有转义不重复转义。
+fn escape_control_chars_in_json_strings(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 16);
+    let mut in_string = false;
+    let mut escaped = false;
+    for ch in raw.chars() {
+        if in_string {
+            if escaped {
+                out.push(ch);
+                escaped = false;
+                continue;
+            }
+            match ch {
+                '\\' => {
+                    out.push(ch);
+                    escaped = true;
+                }
+                '"' => {
+                    out.push(ch);
+                    in_string = false;
+                }
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c if (c as u32) < 0x20 => {
+                    out.push_str(&format!("\\u{:04x}", c as u32));
+                }
+                c => out.push(c),
+            }
+        } else {
+            if ch == '"' {
+                in_string = true;
+            }
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// 解析工具调用 JSON：严格解析失败且错误指向控制字符时，自动修复字符串内
+/// 原始控制字符后重试一次；仍失败才返回原解析错误。
+fn parse_tool_json(s: &str) -> Result<Value, String> {
+    match serde_json::from_str::<Value>(s) {
+        Ok(v) => Ok(v),
+        Err(first) => {
+            let msg = first.to_string();
+            if msg.to_ascii_lowercase().contains("control character") {
+                let repaired = escape_control_chars_in_json_strings(s);
+                if repaired != s {
+                    if let Ok(v) = serde_json::from_str::<Value>(&repaired) {
+                        return Ok(v);
+                    }
+                }
+            }
+            Err(format!("JSON parse failed - {}", first))
+        }
+    }
+}
+
 fn parse_tool_call(raw: &str) -> Result<(String, Value), String> {
     let mut s = raw.trim();
     if let Some(rest) = s.strip_prefix("```") {
@@ -715,8 +778,7 @@ fn parse_tool_call(raw: &str) -> Result<(String, Value), String> {
             None => rest,
         };
     }
-    let value: Value =
-        serde_json::from_str(s).map_err(|e| format!("JSON parse failed - {}", e))?;
+    let value = parse_tool_json(s)?;
     let name = value
         .get("name")
         .and_then(|v| v.as_str())
@@ -742,7 +804,7 @@ fn native_tool_json(name: &str, args_raw: &str) -> Option<String> {
     let args = if args_raw.trim().is_empty() {
         json!({})
     } else {
-        let v: Value = serde_json::from_str(args_raw).ok()?;
+        let v: Value = parse_tool_json(args_raw).ok()?;
         if !v.is_object() {
             return None;
         }
@@ -1726,6 +1788,57 @@ mod tests {
             parse_tool_call(r#"{"name": "read_file", "args": {"path": "a.md"}}"#).unwrap();
         assert_eq!(name, "read_file");
         assert_eq!(args["path"], "a.md");
+    }
+
+    #[test]
+    fn parse_tool_call_repairs_raw_newlines_tabs_in_multiline_write() {
+        // 本地模型常见错误：把 .gitignore 等多行内容直接写进 JSON 字符串，
+        // 保留原始换行/制表符 → serde_json 报 control character。
+        let raw = "{\"name\":\"write_file\",\"args\":{\"path\":\"/.gitignore\",\"content\":\"node_modules/\n.dist/\n*.log\n\t# tab\n\"}}";
+        assert!(serde_json::from_str::<Value>(raw).is_err(), "原始载荷应触发控制字符错误");
+        let (name, args) = parse_tool_call(raw).expect("控制字符应自动转义后解析成功");
+        assert_eq!(name, "write_file");
+        assert_eq!(args["path"], "/.gitignore");
+        assert_eq!(
+            args["content"],
+            "node_modules/\n.dist/\n*.log\n\t# tab\n",
+            "转义后的内容必须还原为原始多行文本"
+        );
+    }
+
+    #[test]
+    fn parse_tool_call_repairs_other_control_chars_and_preserves_escapes() {
+        let raw = "{\"name\":\"write_file\",\"args\":{\"path\":\"/a.txt\",\"content\":\"a\u{0001}b\\nc\\\"d\"}}";
+        let (name, args) = parse_tool_call(raw).expect("其他控制字符也应兜底");
+        assert_eq!(name, "write_file");
+        assert_eq!(args["content"], "a\u{0001}b\nc\"d");
+
+        // 字符串外的合法空白（换行/制表符）不能被误转义
+        let pretty = "{\n\t\"name\": \"list_files\",\n\t\"args\": {\"path\": \"/\"}\n}";
+        let (name, args) = parse_tool_call(pretty).expect("正常格式化 JSON 不受影响");
+        assert_eq!(name, "list_files");
+        assert_eq!(args["path"], "/");
+    }
+
+    #[test]
+    fn parse_tool_call_still_errors_when_repair_cannot_help() {
+        let err = parse_tool_call("{\"name\": \"x\", \"args\": }").unwrap_err();
+        assert!(err.starts_with("JSON parse failed -"), "{err}");
+        // 缺少 name 的合法 JSON 仍按原错误返回
+        let err = parse_tool_call("{\"args\": {}}").unwrap_err();
+        assert!(err.contains("missing field `name`"), "{err}");
+    }
+
+    #[test]
+    fn native_tool_json_repairs_raw_control_chars_in_args() {
+        let s = native_tool_json(
+            "write_file",
+            "{\"path\":\"/.gitignore\",\"content\":\"node_modules/\n*.log\"}",
+        )
+        .expect("原生 tool_calls 参数内的原始换行也应能恢复");
+        let v: Value = serde_json::from_str(&s).unwrap();
+        assert_eq!(v["name"], "write_file");
+        assert_eq!(v["args"]["content"], "node_modules/\n*.log");
     }
 
     // ---- 原生 tool_calls → 协议 JSON ----
