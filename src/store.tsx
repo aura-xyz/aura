@@ -60,6 +60,8 @@ import {
 } from "./lib/sessionMode";
 import { toStreamFailure, type AppErrorCode } from "./lib/apiError";
 import { waterOverflow } from "./lib/contextWater";
+import { notifyTaskEvent } from "./lib/notifications";
+import { loadStartupView } from "./lib/startup";
 import { notify } from "./lib/notices";
 
 // 统一工作区键：反斜杠转 /，并剥离 Windows 扩展路径的 //?/ 前缀，
@@ -791,6 +793,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         text: fail.message,
         detail: fail.detail || undefined,
       });
+      void notifyTaskEvent({
+        kind: "failed",
+        title: "Aura · 任务失败",
+        body: (fail.message || "任务执行失败，请查看详情").slice(0, 120),
+      });
     });
     on<{ session_id: string }>("agent:done", (p) => {
       const stream = streamRef.current;
@@ -801,6 +808,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       appendBlocks(stream.sessionId, stream.messageId, (b) =>
         b.length === 0 ? [{ kind: "text", text: "" }] : b,
       );
+      const doneSession = stateRef.current.sessions.find(
+        (x) => x.id === p.session_id,
+      );
+      const doneTitle = doneSession?.title?.trim();
+      void notifyTaskEvent({
+        kind: "done",
+        title: "Aura · 任务完成",
+        body: doneTitle
+          ? `「${doneTitle}」已完成，点击查看结果`
+          : "任务已完成，点击查看结果",
+      });
     });
 
     // 真实用量由后端在 done 之前发出；按会话累计 LLM 耗时，
@@ -964,6 +982,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .then(([rawWs, saved, models, selectedModel]) => {
         const ws = normWs(rawWs);
         const bootMode = getAppMode();
+        const startup = loadStartupView();
         hydratedRef.current = true;
         setState((s) => {
           // 过滤历史脏行（工作区为空），避免侧边栏出现空白工作区分组
@@ -993,7 +1012,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const picked =
             pickSessionInWorkspace(restored, ws, bootMode) ??
             listedSessionsForMode(restored, bootMode)[0];
-          if (picked) {
+          if (startup === "new") {
+            // 「新聊天」启动：保留历史会话与上次工作区，但激活空白草稿，
+            // 不直接把上次会话的内容铺到主界面。
+            if (picked) activeWs = picked.workspace;
+            const ns = createSession(bootMode);
+            sessions = [...sessions, ns];
+            activeId = ns.id;
+          } else if (picked) {
             activeId = picked.id;
             activeWs = picked.workspace;
           }

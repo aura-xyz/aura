@@ -17,6 +17,8 @@ const DEFAULTS: SettingsSectionDefinition[] = [
   { id: "model", label: "模型服务", order: 20 },
   { id: "shortcuts", label: "快捷键", order: 28 },
   { id: "general", label: "通用", order: 30 },
+  // v0.10.0 第 4 批：系统原生通知开关
+  { id: "notifications", label: "通知", order: 32 },
   { id: "security", label: "安全", order: 35 },
   // v0.9.0：更新检查从「关于」拆出独立分区，排在安全与关于之间
   { id: "update", label: "更新", order: 38 },

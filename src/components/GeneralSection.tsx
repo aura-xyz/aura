@@ -6,6 +6,8 @@
 import { useEffect, useState } from "react";
 import AllowlistSection from "./AllowlistSection";
 import SystemSettingsSection from "./SystemSettingsSection";
+import TerminalShellSetting from "./TerminalShellSetting";
+import StartupSetting from "./StartupSetting";
 import SettingsCard from "./ui/SettingsCard";
 import Button from "./ui/Button";
 import Input from "./ui/Input";
@@ -49,6 +51,14 @@ export default function GeneralSection({
 
       <div className="mt-4">
         <SystemSettingsSection />
+      </div>
+
+      <div className="mt-5 border-b border-subtle pb-5">
+        <TerminalShellSetting />
+      </div>
+
+      <div className="mt-5 border-b border-subtle pb-5">
+        <StartupSetting />
       </div>
 
       <div className="mt-5 border-b border-subtle pb-5">

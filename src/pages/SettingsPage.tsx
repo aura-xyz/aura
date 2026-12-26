@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowLeft,
+  Bell,
   Cpu,
   Info,
   Keyboard,
@@ -30,6 +31,7 @@ import AboutSection from "./AboutSection";
 import AppearanceSection from "../components/AppearanceSection";
 import GeneralSection from "../components/GeneralSection";
 import SecuritySection from "../components/SecuritySection";
+import NotificationSection from "../components/NotificationSection";
 import ShortcutsSection from "../components/ShortcutsSection";
 import UpdateSection from "../components/UpdateSection";
 import { useOverlay } from "../hooks/useOverlay";
@@ -41,6 +43,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   model: Cpu,
   shortcuts: Keyboard,
   general: SlidersHorizontal,
+  notifications: Bell,
   security: ShieldCheck,
   update: RefreshCw,
   about: Info,
@@ -136,6 +139,7 @@ export default function SettingsPage({ onClose, theme }: Props) {
                 setSaved={setSaved}
               />
             )}
+            {section === "notifications" && <NotificationSection />}
             {section === "security" && <SecuritySection />}
             {section === "update" && <UpdateSection />}
             {section === "about" && (

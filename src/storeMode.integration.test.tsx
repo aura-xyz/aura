@@ -223,6 +223,25 @@ describe("Store 会话级模式隔离", () => {
     for (const s of savesCode) expect(s.args?.mode).toBe("code");
   });
 
+  it("启动界面为「新聊天」时激活空白草稿，历史会话与工作区仍保留", async () => {
+    localStorage.setItem("aura-mode", "work");
+    localStorage.setItem("aura.startup.view", "new");
+    const mounted = await mountStore();
+    expect(mounted.api.activeSession?.messages).toHaveLength(0);
+    expect(mounted.api.activeSession?.id).not.toBe("w1");
+    expect(mounted.api.sessions.map((s) => s.id)).toContain("w1");
+    expect(mounted.api.workspaces).toContain("E:/docs");
+    expect(mounted.api.activeId).not.toBe("w1");
+  });
+
+  it("启动界面为「上次打开的项目」时恢复上次会话", async () => {
+    localStorage.setItem("aura-mode", "work");
+    localStorage.setItem("aura.startup.view", "last");
+    const mounted = await mountStore();
+    expect(mounted.api.activeId).toBe("w1");
+    expect(mounted.api.activeSession?.messages.length).toBeGreaterThan(0);
+  });
+
   it("移除工作区只删除当前模式的会话，不误删另一模式同目录会话", async () => {
     localStorage.setItem("aura-mode", "code");
     const mounted = await mountStore();
