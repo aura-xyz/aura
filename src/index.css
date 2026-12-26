@@ -428,7 +428,6 @@
   /* 桌面应用默认不可选中文字；仅正文、输入框、代码块等文本区域放开。 */
   input,
   textarea,
-  select,
   [contenteditable="true"],
   .md,
   .md *,
@@ -445,8 +444,7 @@
   }
 
   input,
-  textarea,
-  select {
+  textarea {
     outline: none;
     resize: none;
   }
