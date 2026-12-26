@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { __resetTerminalSessions } from "../lib/terminalSessions";
+import { noticesSnapshot, resetNotices } from "../lib/notices";
 
 /**
  * xterm 在 jsdom 里跑不起来（要 canvas 与真实排版测量），
@@ -90,6 +91,7 @@ beforeEach(() => {
   resizeTerminal.mockClear();
   closeTerminal.mockClear();
   createTerminal.mockClear();
+  resetNotices();
   localStorage.clear();
   // 会话注册表是模块级状态，跨用例残留会让「幂等创建」看起来像没创建
   __resetTerminalSessions();
@@ -163,6 +165,27 @@ describe("终端面板", () => {
     await waitFor(() => expect(cwdBtn).not.toBeDisabled());
     await userEvent.click(cwdBtn);
     expect(writeTerminal).toHaveBeenCalledWith("term1", 'cd "C:\\work"\r');
+  });
+
+  it("Shell 回退时给出可读提示且只提示一次", async () => {
+    createTerminal.mockResolvedValueOnce({
+      id: "term1",
+      shell_path: "C:////Windows////System32////cmd.exe",
+      shell_name: "cmd.exe",
+      shell_kind: "cmd",
+      cwd: "C:////work",
+      cols: 80,
+      rows: 24,
+      pid: 1,
+      shell_warning: "所选终端 Shell 不可用（shell 不存在），已回退系统默认 Shell：cmd.exe",
+    });
+    await mount();
+    await waitFor(() =>
+      expect(
+        noticesSnapshot().filter((n) => n.text.includes("已回退系统默认")).length,
+      ).toBe(1),
+    );
+    expect(screen.getAllByText("cmd.exe").length).toBeGreaterThan(0);
   });
 
   it("右键菜单可把选中输出附加到对话", async () => {

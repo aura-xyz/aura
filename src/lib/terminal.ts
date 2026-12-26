@@ -25,6 +25,8 @@ export interface TerminalInfo {
   cols: number;
   rows: number;
   pid: number | null;
+  /** 指定/保存的 Shell 不可用时回退系统默认的说明 */
+  shell_warning?: string | null;
 }
 
 /** 一段终端输出。 */
@@ -46,6 +48,16 @@ export type Unlisten = () => void;
 /** 列出本机可用的 shell。 */
 export function listShells(): Promise<ShellProfile[]> {
   return invoke<ShellProfile[]>("list_shells");
+}
+
+/** 读取设置页保存的默认 Shell（空串表示跟随系统默认）。 */
+export function getTerminalShell(): Promise<string> {
+  return invoke<string>("get_terminal_shell");
+}
+
+/** 保存默认 Shell；传空串恢复系统默认。路径无效时后端会返回可读错误。 */
+export function setTerminalShell(path: string): Promise<string> {
+  return invoke<string>("set_terminal_shell", { path });
 }
 
 /** 新建终端会话。 */
@@ -117,7 +129,8 @@ const SHELL_KEY = "aura.terminal.shell";
 export function preferredShell(): string | null {
   if (typeof localStorage === "undefined") return null;
   try {
-    return localStorage.getItem(SHELL_KEY);
+    const value = localStorage.getItem(SHELL_KEY);
+    return value && value.trim() ? value : null;
   } catch {
     return null;
   }
@@ -126,7 +139,8 @@ export function preferredShell(): string | null {
 export function rememberShell(path: string): void {
   if (typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(SHELL_KEY, path);
+    if (path.trim()) localStorage.setItem(SHELL_KEY, path);
+    else localStorage.removeItem(SHELL_KEY);
   } catch {
     // 存不下就用默认 shell
   }

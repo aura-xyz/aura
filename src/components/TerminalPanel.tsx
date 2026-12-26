@@ -148,6 +148,8 @@ export function TerminalPanel({
   /** 当前 effect 里的尺寸测量函数。标签被激活时补调一次。 */
   const measureRef = useRef<(() => void) | null>(null);
   const sawOutputRef = useRef(false);
+  /** 同一次挂载只提示一次 Shell 回退，避免状态刷新刷屏 */
+  const warnedFallbackRef = useRef(false);
 
   /**
    * 标签切回来时补一次测量。
@@ -184,6 +186,7 @@ export function TerminalPanel({
     // 组件已经卸载就别再往里写状态
     let disposed = false;
     sawOutputRef.current = false;
+    warnedFallbackRef.current = false;
     setHasOutput(false);
 
     const xterm = new Xterm({
@@ -293,6 +296,10 @@ export function TerminalPanel({
             shellPath: s.info.shell_path,
             cwd: s.info.cwd,
           });
+          if (s.info.shell_warning && !warnedFallbackRef.current) {
+            warnedFallbackRef.current = true;
+            notify("error", s.info.shell_warning);
+          }
         }
       });
       // 挂上接收端：注册表会把此前的输出回放进来，屏幕得以恢复
