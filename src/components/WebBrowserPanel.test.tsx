@@ -159,6 +159,33 @@ describe("内置浏览器面板", () => {
     expect(text).toContain("> Demo desc");
   });
 
+  it("工具栏显式附加当前页按钮可把页面附加到对话", async () => {
+    vi.mocked(fetchPageMeta).mockResolvedValueOnce({
+      url: "https://example.com",
+      final_url: "https://example.com",
+      status: 200,
+      title: "Example Title",
+      description: "Demo desc",
+      excerpt: "Body excerpt",
+      content_type: "text/html",
+    });
+    const insert = vi.fn();
+    render(<WebBrowserPanel onInsertInput={insert} />);
+    go("example.com");
+    await waitFor(() => expect(fetchPageMeta).toHaveBeenCalled());
+    const btn = screen.getByRole("button", { name: "附加当前页到对话" });
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    await userEvent.click(btn);
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(insert.mock.calls[0][0]).toContain("[Example Title](https://example.com)");
+  });
+
+  it("无输入框回调时工具栏附加当前页按钮禁用", () => {
+    render(<WebBrowserPanel />);
+    go("example.com");
+    expect(screen.getByRole("button", { name: "附加当前页到对话" })).toBeDisabled();
+  });
+
   it("主页按钮清空当前页面回到起始态", () => {
     render(<WebBrowserPanel />);
     go("example.com");

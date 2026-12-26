@@ -211,7 +211,7 @@ export function actionCommandItems(ctx: {
     },
     {
       id: "action:workbench:docs",
-      label: "打开文档 / 产物",
+      label: "打开文档产物",
       detail: "Work · 文档与产物列表",
       icon: FileText,
       group: "action",

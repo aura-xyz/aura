@@ -370,7 +370,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
             next = openTab(state, "usage", "usage", "用量");
             break;
           case "docs":
-            next = openTab(state, "docs", "docs", "文档 / 产物");
+            next = openTab(state, "docs", "docs", "文档产物");
             break;
           case "research":
             next = openTab(state, "research", "research", "网页研究");
@@ -1256,6 +1256,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           onNavigateView={(v) => setView(v)}
           workspace={activeSession?.workspace || workspace}
           onInsertInput={insertIntoInput}
+          onAddDocuments={addDocAttachments}
           onWorkspaceChange={setSessionWorkspace}
           treeExpanded={modeState.treeExpanded}
           onTreeExpandedChange={setTreeExpanded}

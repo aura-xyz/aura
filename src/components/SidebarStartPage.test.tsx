@@ -11,6 +11,12 @@ const listShells = vi.fn(async () => [
   },
 ]);
 
+const { openMock } = vi.hoisted(() => ({ openMock: vi.fn(async () => [] as string[] | string | null) }));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: (...args: unknown[]) => openMock(...(args as [])),
+}));
+
 const { getWorkspaceMock, listFilesMock, listDocsMock } = vi.hoisted(() => ({
   getWorkspaceMock: vi.fn(async () => ""),
   listFilesMock: vi.fn(async () => [] as { path: string; name: string; is_dir: boolean }[]),
@@ -49,6 +55,8 @@ beforeEach(() => {
   listFilesMock.mockResolvedValue([]);
   listDocsMock.mockReset();
   listDocsMock.mockResolvedValue([]);
+  openMock.mockReset();
+  openMock.mockResolvedValue([]);
   getWorkspaceMock.mockReset();
   getWorkspaceMock.mockResolvedValue("");
 });
@@ -118,7 +126,7 @@ describe("侧栏开始页", () => {
 
   it("Work 模式提供办公入口，更多工具里不出现终端与工作区文件", async () => {
     await mount({ appMode: "work" });
-    for (const label of ["新建文档", "文档 / 产物", "网页研究", "任务清单", "技能与模板"]) {
+    for (const label of ["解析文档", "新建文档", "文档产物", "网页研究", "任务清单", "技能与模板"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
     fireEvent.click(screen.getByRole("button", { name: "更多工具" }));
@@ -127,6 +135,22 @@ describe("侧栏开始页", () => {
     expect(screen.queryByRole("button", { name: "终端" })).toBeNull();
     expect(screen.queryByRole("button", { name: "工作区文件" })).toBeNull();
     expect(screen.queryByText("最近产物")).toBeNull();
+  });
+
+  it("Work 点解析文档选择本地文件后交给附件解析链路", async () => {
+    openMock.mockResolvedValue(["C:/docs/a.docx", "C:/docs/b.pdf"]);
+    const addDocuments = vi.fn();
+    await mount({ appMode: "work", onAddDocuments: addDocuments });
+    fireEvent.click(screen.getByRole("button", { name: "打开解析文档" }));
+    await waitFor(() =>
+      expect(addDocuments).toHaveBeenCalledWith(["C:/docs/a.docx", "C:/docs/b.pdf"]),
+    );
+  });
+
+  it("Work 点文档产物打开文档面板", async () => {
+    const props = await mount({ appMode: "work" });
+    fireEvent.click(screen.getByRole("button", { name: "打开文档产物" }));
+    expect(props.onOpenMore).toHaveBeenCalledWith("docs");
   });
 
   it("工作区路径按 Windows 反斜杠 + 等宽字体展示", async () => {

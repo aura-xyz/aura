@@ -47,6 +47,8 @@ export interface PanelContext {
   workspace?: string;
   /** 向输入框插入文本（附加文件/摘录/指令） */
   onInsertInput?: (text: string) => void;
+  /** Work：把文档路径交附件解析链路（解析完成随消息发送） */
+  onAddDocuments?: (paths: string[]) => void;
   /** 切换当前工作区（未锁定会话） */
   onWorkspaceChange?: (path: string) => void | Promise<void>;
   /** 文件面板树视图展开的目录（按模式持久化） */
@@ -59,7 +61,7 @@ const DEFINITIONS: PanelDefinition[] = [
   { id: "files", label: "文件", order: 10 },
   { id: "web", label: "网页", order: 20 },
   { id: "terminal", label: "终端", order: 25 },
-  { id: "docs", label: "文档", order: 28 },
+  { id: "docs", label: "文档产物", order: 28 },
   { id: "todo", label: "任务", order: 30 },
   { id: "research", label: "研究", order: 32 },
   { id: "usage", label: "用量", order: 40 },
@@ -88,6 +90,7 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
     sessionId,
     workspace,
     onInsertInput,
+    onAddDocuments,
     onWorkspaceChange,
   }: PanelContext) => (
     <SidebarStartPage
@@ -95,6 +98,7 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
       sessionId={sessionId}
       workspace={workspace}
       onInsertInput={onInsertInput}
+      onAddDocuments={onAddDocuments}
       onWorkspaceChange={onWorkspaceChange}
       onOpenFiles={() => onOpen("files")}
       onOpenWeb={() => onOpen("web")}
@@ -162,11 +166,20 @@ export const PANEL_BODIES: Record<string, ComponentType<PanelContext>> = {
     ) : (
       <p className="px-3 py-4 text-xs text-secondary">任务面板只在对话视图可用</p>
     ),
-  docs: ({ sessionId, workspace, onInsertInput, onOpen }: PanelContext) => (
+  docs: ({
+    sessionId,
+    workspace,
+    appMode,
+    onInsertInput,
+    onAddDocuments,
+    onOpen,
+  }: PanelContext) => (
     <WorkDocsPanel
       sessionId={sessionId}
       workspace={workspace}
+      appMode={appMode}
       onInsertInput={onInsertInput}
+      onAddDocuments={onAddDocuments}
       onOpenResearch={() => onOpen("research")}
     />
   ),

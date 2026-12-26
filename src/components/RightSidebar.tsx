@@ -41,6 +41,8 @@ export interface RightSidebarProps {
   onNavigateView?: (view: View) => void;
   workspace?: string;
   onInsertInput?: (text: string) => void;
+  /** Work：把文档路径加入附件解析链路 */
+  onAddDocuments?: (paths: string[]) => void;
   onWorkspaceChange?: (path: string) => void | Promise<void>;
   treeExpanded?: string[];
   onTreeExpandedChange?: (paths: string[]) => void;
@@ -72,6 +74,7 @@ export function RightSidebar({
   onNavigateView,
   workspace,
   onInsertInput,
+  onAddDocuments,
   onWorkspaceChange,
   treeExpanded,
   onTreeExpandedChange,
@@ -178,6 +181,7 @@ export function RightSidebar({
               onNavigateView={onNavigateView}
               workspace={workspace}
               onInsertInput={onInsertInput}
+              onAddDocuments={onAddDocuments}
               onWorkspaceChange={onWorkspaceChange}
               treeExpanded={treeExpanded}
               onTreeExpandedChange={onTreeExpandedChange}

@@ -136,7 +136,7 @@ export default function ResearchPanel({
           </div>
           <p className="text-sm font-medium text-primary">还没有研究笔记</p>
           <p className="max-w-[250px] text-sm leading-relaxed text-secondary">
-            在内置浏览器中右键页面或点「页面操作 → 摘录到网页研究」，摘录会汇总在这里。
+            在内置浏览器点「附加当前页」，或右键页面选择「附加当前页 / 附加选中文本到对话」；摘录到网页研究的要点会汇总在这里。
           </p>
           {onOpenBrowser && (
             <button
@@ -236,7 +236,7 @@ export default function ResearchPanel({
                 onClick={onOpenDocs}
                 className="mx-0.5 text-primary-500 hover:underline"
               >
-                文档 / 产物
+                文档产物
               </button>
               查看
             </p>

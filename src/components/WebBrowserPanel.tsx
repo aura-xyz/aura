@@ -18,6 +18,7 @@ import {
   Globe,
   Home,
   MoreHorizontal,
+  Paperclip,
   RotateCw,
   ShieldOff,
   X,
@@ -382,6 +383,16 @@ export function WebBrowserPanel({
             className="h-7 min-w-0 flex-1 rounded-md border border-subtle bg-elevated px-2.5 font-mono text-sm text-primary outline-none transition-colors placeholder:font-sans placeholder:text-tertiary focus:border-primary-500/45"
           />
         </form>
+        <button
+          type="button"
+          onClick={() => attachPage()}
+          disabled={!current || !onInsertInput}
+          aria-label="附加当前页到对话"
+          title="附加当前页到对话"
+          className={toolBtn}
+        >
+          <Paperclip size={13} aria-hidden />
+        </button>
         <button
           type="button"
           onClick={() => {

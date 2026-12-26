@@ -1,8 +1,9 @@
 /**
- * Work · 文档 / 产物面板（v0.9.0 P4）。
+ * Work · 文档产物面板（v0.10.0 第 3 批）。
  *
  * 扫描当前会话工作区（与授权目录）里的文档/产物：md、txt、docx、pdf、表格与网页。
- * 支持筛选、预览（文本/ Markdown）、在文件夹中显示、附加到对话与重新生成。
+ * 支持筛选、预览（文本 / Markdown / 办公格式解析）、在文件夹中显示、
+ * 附加到对话（Work 走文档附件解析链路）与重新生成。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -35,11 +36,16 @@ import {
   clearWorkbenchContext,
   publishWorkbenchContext,
 } from "../lib/workbenchContext";
+import { parseDocument } from "../lib/api";
+import type { AppMode } from "../lib/appMode";
 
 interface Props {
   sessionId: string;
   workspace?: string;
+  appMode?: AppMode;
   onInsertInput?: (text: string) => void;
+  /** Work：把产物路径交给文档附件解析链路 */
+  onAddDocuments?: (paths: string[]) => void;
   onOpenResearch?: () => void;
 }
 
@@ -52,6 +58,9 @@ const PREVIEWABLE = new Set([
   "html",
   "htm",
 ]);
+
+/** 办公格式走本地解析预览（与第 2 批 parseDocument 链路一致）。 */
+const PARSED_PREVIEWABLE = new Set(["docx", "xlsx", "pdf"]);
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -86,7 +95,9 @@ function DocIcon({ ext }: { ext: string }) {
 export default function WorkDocsPanel({
   sessionId,
   workspace,
+  appMode = "code",
   onInsertInput,
+  onAddDocuments,
   onOpenResearch,
 }: Props) {
   const [docs, setDocs] = useState<WorkspaceDocument[]>([]);
@@ -98,6 +109,10 @@ export default function WorkDocsPanel({
     content: string;
     loading: boolean;
     error: string | null;
+    /** 办公格式解析预览是否被截断 */
+    truncated?: boolean;
+    /** 是否来自 parseDocument（docx / xlsx / pdf） */
+    parsed?: boolean;
   } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -145,6 +160,11 @@ export default function WorkDocsPanel({
   }, [docs, query]);
 
   function attach(doc: WorkspaceDocument) {
+    if (appMode === "work" && onAddDocuments) {
+      onAddDocuments([doc.absolute_path || doc.path]);
+      notify("ok", `已附加 ${doc.name}，解析完成后发送即可`);
+      return;
+    }
     if (!onInsertInput) {
       notify("error", "当前面板未连接输入框");
       return;
@@ -174,7 +194,34 @@ export default function WorkDocsPanel({
 
   async function openDoc(doc: WorkspaceDocument) {
     setCopied(false);
-    if (!PREVIEWABLE.has(doc.ext.toLowerCase())) {
+    const ext = doc.ext.toLowerCase();
+    if (PARSED_PREVIEWABLE.has(ext)) {
+      setPreview({ doc, content: "", loading: true, error: null, parsed: true });
+      try {
+        const parsed = await parseDocument(doc.absolute_path || doc.path);
+        const parts: string[] = [];
+        if (parsed.text?.trim()) parts.push(parsed.text.trim());
+        if (parsed.tables?.trim()) parts.push(parsed.tables.trim());
+        setPreview({
+          doc,
+          content: parts.join("\n\n"),
+          loading: false,
+          error: null,
+          parsed: true,
+          truncated: parsed.meta?.truncated ?? false,
+        });
+      } catch (e) {
+        setPreview({
+          doc,
+          content: "",
+          loading: false,
+          error: typeof e === "string" ? e : "解析文档失败",
+          parsed: true,
+        });
+      }
+      return;
+    }
+    if (!PREVIEWABLE.has(ext)) {
       setPreview({ doc, content: "", loading: false, error: null });
       return;
     }
@@ -211,7 +258,10 @@ export default function WorkDocsPanel({
   if (preview) {
     const { doc } = preview;
     const ext = doc.ext.toLowerCase();
-    const isMarkdown = ext === "md" || ext === "markdown";
+    const isMarkdown =
+      ext === "md" || ext === "markdown" || (preview.parsed && ext === "xlsx");
+    const unsupported =
+      !PREVIEWABLE.has(ext) && !PARSED_PREVIEWABLE.has(ext);
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-subtle px-2">
@@ -289,7 +339,7 @@ export default function WorkDocsPanel({
           <p className="px-3 py-4 text-xs text-danger">
             无法预览：{preview.error}
           </p>
-        ) : !PREVIEWABLE.has(ext) ? (
+        ) : unsupported ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 py-10 text-center">
             <DocIcon ext={ext} />
             <p className="text-sm font-medium text-primary">
@@ -307,14 +357,23 @@ export default function WorkDocsPanel({
               在文件夹中显示
             </button>
           </div>
-        ) : isMarkdown ? (
-          <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            <Markdown content={preview.content} />
-          </div>
         ) : (
-          <pre className="scrollbar-thin min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-sm leading-[1.65] text-primary">
-            {preview.content}
-          </pre>
+          <div className="flex min-h-0 flex-1 flex-col">
+            {preview.truncated && (
+              <p className="shrink-0 border-b border-subtle bg-sidebar px-3 py-1.5 text-xs text-warning">
+                文档较长，仅预览前面部分内容。
+              </p>
+            )}
+            {isMarkdown ? (
+              <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 py-3">
+                <Markdown content={preview.content} />
+              </div>
+            ) : (
+              <pre className="scrollbar-thin min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-sm leading-[1.65] text-primary">
+                {preview.content}
+              </pre>
+            )}
+          </div>
         )}
       </div>
     );
@@ -360,7 +419,7 @@ export default function WorkDocsPanel({
 
       <div className="flex shrink-0 items-center gap-2 border-b border-subtle px-3 py-1.5 text-xs text-secondary">
         <FileText size={12} className="shrink-0 text-primary-500" aria-hidden />
-        <span className="font-medium text-primary">文档 / 产物</span>
+        <span className="font-medium text-primary">文档产物</span>
         <span className="tabular-nums text-tertiary">{docs.length}</span>
         {workspace && (
           <span
@@ -391,7 +450,7 @@ export default function WorkDocsPanel({
             <FileText size={20} aria-hidden />
           </div>
           <p className="text-sm font-medium text-primary">
-            {query.trim() ? "没有匹配的文档" : "还没有文档 / 产物"}
+            {query.trim() ? "没有匹配的文档" : "还没有文档产物"}
           </p>
           <p className="max-w-[250px] text-sm leading-relaxed text-secondary">
             {query.trim()

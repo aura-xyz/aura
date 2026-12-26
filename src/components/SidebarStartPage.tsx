@@ -12,6 +12,7 @@ import {
   Copy,
   ExternalLink,
   FilePlus2,
+  FileSearch,
   FileText,
   Folder,
   FolderOpen,
@@ -38,6 +39,7 @@ import {
   rememberShell,
   type ShellProfile,
 } from "../lib/terminal";
+import { formatFileAttachment } from "../lib/workbenchComposer";
 import type { AppMode } from "../lib/appMode";
 import { useShortcuts } from "../hooks/useShortcuts";
 import type { View } from "./Sidebar";
@@ -50,6 +52,8 @@ interface Props {
   workspace?: string;
   onWorkspaceChange?: (path: string) => void | Promise<void>;
   onInsertInput?: (text: string) => void;
+  /** Work：选择本地办公文档交给附件解析链路 */
+  onAddDocuments?: (paths: string[]) => void;
   onOpenFiles: () => void;
   onOpenWeb: () => void;
   onOpenTerminal: (shellPath?: string) => void;
@@ -146,6 +150,7 @@ export function SidebarStartPage({
   workspace: workspaceProp,
   onWorkspaceChange,
   onInsertInput,
+  onAddDocuments,
   onOpenFiles,
   onOpenWeb,
   onOpenTerminal,
@@ -263,6 +268,34 @@ export function SidebarStartPage({
     }
   }
 
+  async function pickDocuments() {
+    try {
+      const picked = await open({
+        multiple: true,
+        filters: [
+          {
+            name: "办公文档",
+            extensions: ["txt", "md", "markdown", "docx", "xlsx", "pdf"],
+          },
+        ],
+      });
+      const paths = Array.isArray(picked)
+        ? picked.filter((p): p is string => typeof p === "string" && !!p)
+        : typeof picked === "string" && picked
+          ? [picked]
+          : [];
+      if (paths.length === 0) return;
+      if (onAddDocuments) {
+        onAddDocuments(paths);
+        notify("ok", `已添加 ${paths.length} 份文档，解析完成后发送即可`);
+      } else if (onInsertInput) {
+        onInsertInput(formatFileAttachment(paths));
+      }
+    } catch (e) {
+      notify("error", `选择文档失败：${String(e)}`);
+    }
+  }
+
   async function copyWorkspace() {
     if (!workspace) return;
     try {
@@ -345,6 +378,12 @@ export function SidebarStartPage({
         {appMode === "work" ? (
           <>
             <GuideCard
+              icon={FileSearch}
+              title="解析文档"
+              description="选择 Word / Excel / PDF / 文本，解析后附加到对话"
+              onPick={() => void pickDocuments()}
+            />
+            <GuideCard
               icon={FilePlus2}
               title="新建文档"
               description="描述文档主题，由 Aura 生成 Markdown 文稿"
@@ -354,7 +393,7 @@ export function SidebarStartPage({
             />
             <GuideCard
               icon={FileText}
-              title="文档 / 产物"
+              title="文档产物"
               description="查看本会话与工作区生成的文档产物"
               onPick={() => onOpenMore("docs")}
             />

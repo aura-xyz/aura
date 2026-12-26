@@ -103,7 +103,7 @@ describe("右栏标签栏", () => {
   it("Work 模式的「+」菜单不提供终端与工作区文件", () => {
     mount({ appMode: "work" });
     fireEvent.click(screen.getByRole("button", { name: "新建标签" }));
-    expect(screen.getByRole("menuitem", { name: "文档 / 产物" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "文档产物" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "网页研究" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "终端" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "工作区文件" })).toBeNull();

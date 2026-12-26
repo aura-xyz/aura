@@ -23,6 +23,7 @@ interface Props {
   onNavigateView?: (view: View) => void;
   workspace?: string;
   onInsertInput?: (text: string) => void;
+  onAddDocuments?: (paths: string[]) => void;
   onWorkspaceChange?: (path: string) => void | Promise<void>;
   treeExpanded?: string[];
   onTreeExpandedChange?: (paths: string[]) => void;
@@ -40,6 +41,7 @@ export function SidebarTabBody({
   onNavigateView,
   workspace,
   onInsertInput,
+  onAddDocuments,
   onWorkspaceChange,
   treeExpanded,
   onTreeExpandedChange,
@@ -65,6 +67,7 @@ export function SidebarTabBody({
       onNavigateView={onNavigateView}
       workspace={workspace}
       onInsertInput={onInsertInput}
+      onAddDocuments={onAddDocuments}
       onWorkspaceChange={onWorkspaceChange}
       treeExpanded={treeExpanded}
       onTreeExpandedChange={onTreeExpandedChange}

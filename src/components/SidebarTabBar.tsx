@@ -48,7 +48,7 @@ const NEWABLE_BY_MODE: Record<
     { kind: "usage", label: "用量统计" },
   ],
   work: [
-    { kind: "docs", label: "文档 / 产物" },
+    { kind: "docs", label: "文档产物" },
     { kind: "research", label: "网页研究" },
     { kind: "todo", label: "任务清单" },
     { kind: "web", label: "浏览器" },

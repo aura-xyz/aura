@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../lib/api", () => ({
   listWorkspaceDocuments: vi.fn(),
   readFileStream: vi.fn(),
+  parseDocument: vi.fn(),
 }));
 
 const { revealMock } = vi.hoisted(() => ({
@@ -15,7 +16,11 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   revealItemInDir: (...args: unknown[]) => revealMock(...(args as [])),
 }));
 
-import { listWorkspaceDocuments, readFileStream } from "../lib/api";
+import {
+  listWorkspaceDocuments,
+  parseDocument,
+  readFileStream,
+} from "../lib/api";
 import WorkDocsPanel from "./WorkDocsPanel";
 
 const DOCS = [
@@ -39,6 +44,16 @@ const DOCS = [
     root: "workspace" as const,
     status: "empty" as const,
   },
+  {
+    path: "/contract.docx",
+    name: "contract.docx",
+    ext: "docx",
+    size: 8192,
+    modified_ms: 1_500_000_000_000,
+    absolute_path: "C:/work/contract.docx",
+    root: "workspace" as const,
+    status: "ready" as const,
+  },
 ];
 
 beforeEach(() => {
@@ -49,6 +64,11 @@ beforeEach(() => {
     truncated: false,
     total_bytes: 10,
     sent_bytes: 10,
+  });
+  vi.mocked(parseDocument).mockResolvedValue({
+    text: "# 解析文本\n正文",
+    tables: "| 列A | 列B |\n| --- | --- |\n| 1 | 2 |",
+    meta: { truncated: false, original_chars: 100 },
   });
 });
 
@@ -74,13 +94,67 @@ describe("WorkDocsPanel", () => {
     expect(insert).toHaveBeenCalledWith("@/reports/plan.md");
   });
 
-  it("非文本格式显示说明并可在文件夹中显示", async () => {
-    render(<WorkDocsPanel sessionId="s1" />);
+  it("Work 模式附加文档产物走附件解析链路", async () => {
+    const addDocuments = vi.fn();
+    const insert = vi.fn();
+    render(
+      <WorkDocsPanel
+        sessionId="s1"
+        appMode="work"
+        onInsertInput={insert}
+        onAddDocuments={addDocuments}
+      />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "附加 plan.md" }),
+    );
+    expect(addDocuments).toHaveBeenCalledWith(["C:/work/reports/plan.md"]);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("办公格式解析预览并展示表格与截断提示", async () => {
+    vi.mocked(parseDocument).mockResolvedValue({
+      text: "# 解析文本\n正文",
+      tables: "| 列A |\n| --- |\n| 1 |",
+      meta: { truncated: true, original_chars: 24000 },
+    });
+    render(<WorkDocsPanel sessionId="s1" appMode="work" />);
     await userEvent.click(await screen.findByText("data.xlsx"));
+    await waitFor(() =>
+      expect(parseDocument).toHaveBeenCalledWith("C:/work/data.xlsx"),
+    );
+    expect(await screen.findByText("解析文本")).toBeInTheDocument();
+    expect(screen.getByText("文档较长，仅预览前面部分内容。")).toBeInTheDocument();
     expect(readFileStream).not.toHaveBeenCalled();
+  });
+
+  it("docx 解析失败显示错误提示", async () => {
+    vi.mocked(parseDocument).mockRejectedValue(new Error("解析失败"));
+    render(<WorkDocsPanel sessionId="s1" appMode="work" />);
+    await userEvent.click(await screen.findByText("contract.docx"));
+    expect(await screen.findByText(/无法预览/)).toBeInTheDocument();
+  });
+
+  it("非文本格式显示说明并可在文件夹中显示", async () => {
+    vi.mocked(listWorkspaceDocuments).mockResolvedValue([
+      {
+        path: "/image.png",
+        name: "image.png",
+        ext: "png",
+        size: 100,
+        modified_ms: 1_500_000_000_000,
+        absolute_path: "C:/work/image.png",
+        root: "workspace" as const,
+        status: "ready" as const,
+      },
+    ]);
+    render(<WorkDocsPanel sessionId="s1" />);
+    await userEvent.click(await screen.findByText("image.png"));
+    expect(readFileStream).not.toHaveBeenCalled();
+    expect(parseDocument).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole("button", { name: "在文件夹中显示" })[0]);
     await waitFor(() =>
-      expect(revealMock).toHaveBeenCalledWith("C:/work/data.xlsx"),
+      expect(revealMock).toHaveBeenCalledWith("C:/work/image.png"),
     );
   });
 
@@ -88,7 +162,7 @@ describe("WorkDocsPanel", () => {
     vi.mocked(listWorkspaceDocuments).mockResolvedValue([]);
     const insert = vi.fn();
     render(<WorkDocsPanel sessionId="s1" onInsertInput={insert} />);
-    expect(await screen.findByText("还没有文档 / 产物")).toBeInTheDocument();
+    expect(await screen.findByText("还没有文档产物")).toBeInTheDocument();
     await userEvent.click(
       screen.getAllByRole("button", { name: /新建文档/ })[0],
     );
