@@ -160,6 +160,10 @@ beforeEach(() => {
   providersMock.mockResolvedValue([]);
 });
 
+async function openSources() {
+  await userEvent.click(await screen.findByText("技能来源（高级）"));
+}
+
 describe("SkillsPage", () => {
   it("三个分区是标签页，标签上带数量，默认停在已安装", async () => {
     listSkillsMock.mockResolvedValue([BUILTIN, LOCAL, WORKSPACE]);
@@ -673,6 +677,7 @@ describe("SkillsPage", () => {
     removeSourceMock.mockResolvedValue([OFFICIAL_SOURCE]);
     render(<><SkillsPage onClose={vi.fn()} /><NoticeStack /></>);
     await openMarket();
+    await openSources();
 
     expect(await screen.findByText("官方")).toBeInTheDocument();
     // 官方源没有移除按钮
@@ -711,6 +716,7 @@ describe("SkillsPage", () => {
     listSourcesMock.mockResolvedValue([OFFICIAL_SOURCE, custom]);
     render(<><SkillsPage onClose={vi.fn()} /><NoticeStack /></>);
     await openMarket();
+    await openSources();
 
     await userEvent.click(await screen.findByRole("button", { name: "移除来源 skills" }));
     const confirmDialog = await screen.findByRole("dialog", { name: "移除技能源" });
@@ -725,6 +731,7 @@ describe("SkillsPage", () => {
     addSourceMock.mockRejectedValue("目前只支持 GitHub 仓库，请填 github.com/owner/repo");
     render(<><SkillsPage onClose={vi.fn()} /><NoticeStack /></>);
     await openMarket();
+    await openSources();
 
     await screen.findByText("官方");
     await userEvent.click(screen.getByRole("button", { name: /添加源/ }));

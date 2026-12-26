@@ -583,9 +583,6 @@ export default function SkillsPage({ onClose }: Props) {
   const shownBuiltin = groups ? filterSkills(groups.builtin, query) : [];
   const shownInstalled = groups ? filterSkills(groups.installed, query) : [];
   const marketItems = market.kind === "ready" ? market.items : null;
-  /** 市场「提供」的总数：分页源给 total，聚合模式只能给本页条数 */
-  const marketTotal =
-    market.kind === "ready" ? market.total || market.items.length : null;
   // 判空与渲染共用同一份结果：先前两处各调一次，同一次渲染白跑两遍。
   const filteredMarket = useMemo(
     () => (marketItems ? filterMarket(marketItems, query) : []),
@@ -619,27 +616,8 @@ export default function SkillsPage({ onClose }: Props) {
 
         <h1 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.03em]">Skills</h1>
         <p className="mt-2 text-sm text-secondary">
-          技能是给模型的工作指引，模型判断场景匹配时按需加载；禁用后模型看不到它。
+          技能让 Aura 在合适的时候掌握特定任务的做法；打开开关即可启用，关闭后不再使用。
         </p>
-
-        {/* 概览条：三个数字一眼看清手里的家底，数据都是现成的 */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-          {[
-            ["内置", groups ? groups.builtin.length : null],
-            ["已安装", groups ? groups.installed.length : null],
-            ["市场提供", marketTotal],
-          ].map(([label, value]) => (
-            <span
-              key={String(label)}
-              className="flex items-center gap-1 rounded-full bg-bubble px-2 py-0.5 text-secondary"
-            >
-              {label}
-              <span className="font-medium tabular-nums text-primary">
-                {value ?? "—"}
-              </span>
-            </span>
-          ))}
-        </div>
 
         <Tabs
           tab={tab}
@@ -716,9 +694,8 @@ export default function SkillsPage({ onClose }: Props) {
                     还没有安装任何技能。
                   </span>
                   <span className="mt-1 block">
-                    把含 <span className="font-mono">SKILL.md</span> 的目录放进项目的{" "}
-                    <span className="font-mono">.agents/skills/</span>、应用数据的{" "}
-                    <span className="font-mono">skills/local/</span>，或从「市场」安装。
+                    从「市场」一键安装即可；也可以把技能文件夹放进项目的{" "}
+                    <span className="font-mono">.agents/skills/</span>。
                   </span>
                 </EmptyState>
               ) : shownInstalled.length === 0 ? (
@@ -736,8 +713,11 @@ export default function SkillsPage({ onClose }: Props) {
         {/* ---- 市场（独立数据源，不跟着本地列表的成败走） ---- */}
         {tab === "market" && (
           <div className="mt-4 flex flex-col gap-2">
-            <div className="rounded-card border border-line px-3 py-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <details className="rounded-card border border-line px-3 py-2">
+              <summary className="cursor-pointer text-xs text-secondary hover:text-primary">
+                技能来源（高级）
+              </summary>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <span className="text-xs text-secondary">来源</span>
                 {sources.map((s) => (
                   <span
@@ -803,7 +783,7 @@ export default function SkillsPage({ onClose }: Props) {
               {sourceError && (
                 <p className="mt-1.5 break-words text-xs text-danger">{sourceError}</p>
               )}
-            </div>
+            </details>
 
             {market.kind === "loading" && (
               <EmptyState>正在获取市场清单…</EmptyState>
