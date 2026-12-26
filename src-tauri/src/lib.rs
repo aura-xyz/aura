@@ -9,6 +9,7 @@ pub mod history;
 pub mod market;
 pub mod mcp;
 pub mod mirrors;
+pub mod onboarding;
 pub mod package_install;
 pub mod pagemeta;
 pub mod paths;
@@ -51,6 +52,7 @@ use commands::{
     AppState,
 };
 use docparse::parse_document;
+use onboarding::{get_onboarding_completed, set_onboarding_completed};
 use pagemeta::fetch_page_meta;
 use plugins::{
     add_plugin_source, check_plugin_updates, get_plugin_dev_dir, get_plugin_runtime,
@@ -622,7 +624,9 @@ pub fn run() {
             add_plugin_source,
             remove_plugin_source,
             get_plugin_dev_dir,
-            set_plugin_dev_dir
+            set_plugin_dev_dir,
+            get_onboarding_completed,
+            set_onboarding_completed
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
