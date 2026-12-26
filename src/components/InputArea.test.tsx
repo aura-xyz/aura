@@ -630,12 +630,31 @@ describe("InputArea（Aura Work 办公模式）", () => {
     expect(onClear).toHaveBeenCalled();
   });
 
-  it("Work 的 / 根命令不列出 mode 与 skill", async () => {
+  it("Work 的 / 根命令保留 skill，过滤 mode 与 MCP 提示词", async () => {
+    loadPromptsMock.mockResolvedValueOnce([
+      {
+        server_id: 3,
+        server_name: "fs",
+        name: "review",
+        description: "代码评审",
+        arguments: [],
+      },
+    ]);
     mount({ appMode: "work" });
     await userEvent.type(screen.getByRole("textbox"), "/");
+    expect(await screen.findByText("/skill")).toBeInTheDocument();
     expect(screen.queryByText("/mode")).toBeNull();
-    expect(screen.queryByText("/skill")).toBeNull();
+    expect(screen.queryByText("mcp:fs/review")).toBeNull();
     expect(screen.getByText("/model")).toBeInTheDocument();
     expect(screen.getByText("/export")).toBeInTheDocument();
+  });
+
+  it("Work 的 /skill 进入技能菜单并插入技能名", async () => {
+    mount({ appMode: "work" });
+    const box = screen.getByRole("textbox");
+    await userEvent.type(box, "/skill");
+    expect(await screen.findByText("/docx")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("/docx"));
+    expect(box).toHaveValue("/docx ");
   });
 });

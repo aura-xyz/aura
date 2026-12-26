@@ -887,8 +887,10 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   }, [paletteOpen]);
 
   useEffect(() => {
-    if (!paletteOpen) {
+    // Work 不暴露工作区文件树候选（v0.9.0），命令面板也不拉文件
+    if (!paletteOpen || appMode === "work") {
       setPaletteFiles([]);
+      setPaletteLoading(false);
       return;
     }
     const q = paletteQuery.trim();
@@ -915,16 +917,17 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [paletteOpen, paletteQuery, activeId]);
+  }, [paletteOpen, paletteQuery, activeId, appMode]);
 
   const paletteItems = useMemo<CommandItem[]>(() => {
     if (!paletteOpen) return [];
     const work = appMode === "work";
     return [
       ...actionCommandItems({ mode, theme: theme.theme, appMode }),
+      // sessions 由 store 按当前应用模式过滤，命令面板不串 Code / Work 会话
       ...sessionPaletteItems(sessions, paletteQuery),
-      // Work 不加载技能/代码文件树：命令面板不出现对应候选（v0.9.0）
-      ...(work ? [] : skillPaletteItems(paletteSkills, paletteQuery)),
+      // 技能在 Work 保留；仅代码文件树候选属于 Code 专属
+      ...skillPaletteItems(paletteSkills, paletteQuery),
       ...(work ? [] : filePaletteItems(paletteFiles)),
     ];
     // 只用到 theme.theme，其余主题字段变化不该重建列表

@@ -166,5 +166,23 @@ describe("StartScreen", () => {
     expect(skillsMock).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText("文档总结").closest("button")!);
     expect(onPick).toHaveBeenCalledWith("请总结我附上的文档，提炼核心要点与待办事项");
+
+    // 空状态整页不得出现 Code 语义词汇
+    const bodyText = document.body.textContent ?? "";
+    expect(bodyText).not.toMatch(/代码|终端|Git|编译|调试|仓库/);
+  });
+
+  it("Code 模式空状态保持原有标题副标题与示例卡路径", async () => {
+    render(
+      <StartScreen appMode="code" onPick={() => {}}>
+        <textarea aria-label="输入" />
+      </StartScreen>,
+    );
+    expect(screen.getByText("Minimal surface. Maximum logic.")).toBeInTheDocument();
+    expect(
+      screen.queryByText("本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"),
+    ).toBeNull();
+    expect(screen.queryByText("文档总结")).toBeNull();
+    expect(skillsMock).toHaveBeenCalledTimes(1);
   });
 });

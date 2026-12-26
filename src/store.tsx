@@ -30,7 +30,7 @@ import {
   type ImageRef,
   type ModelInfo,
 } from "./lib/api";
-import { getAppMode } from "./lib/appMode";
+import { getAppMode, useAppMode, type AppMode } from "./lib/appMode";
 import { basenameOf, isDocPath, type DocAttachment } from "./lib/docAttachments";
 import { type Mode } from "./lib/mode";
 import {
@@ -51,6 +51,13 @@ import {
   type TodoStatus,
 } from "./lib/todo";
 import { planChunk } from "./lib/streamChunks";
+import {
+  listedSessionsForMode,
+  pickSessionForMode,
+  sessionMode,
+  sessionsForMode,
+  workspacesForMode,
+} from "./lib/sessionMode";
 import { toStreamFailure, type AppErrorCode } from "./lib/apiError";
 import { waterOverflow } from "./lib/contextWater";
 import { notify } from "./lib/notices";
@@ -137,6 +144,8 @@ export interface Session {
   id: string;
   title: string;
   workspace: string;
+  /** 会话绑定的应用模式（v0.10.0）。旧会话 / 测试夹具缺省按 code 处理 */
+  mode?: AppMode;
   /** 最近更新时间（Unix 秒）。C51 起后端返回，旧库为 0 */
   updated_at: number;
   messages: ChatMessage[];
@@ -171,6 +180,8 @@ export interface StreamFailure {
 interface State {
   workspaces: string[];
   workspace: string;
+  /** 当前视图像素所属的应用模式（会话级隔离，v0.10.0） */
+  appMode: AppMode;
   sessions: Session[];
   activeId: string;
   busy: boolean;
@@ -307,11 +318,12 @@ interface StreamTarget {
  * 侧边栏工作区列表（那里只列出有消息的会话），也不会被 `save_session`
  * 写进库——`purge_empty_sessions` 同样会清理空工作区的行。
  */
-function createSession(workspace = ""): Session {
+function createSession(mode: AppMode = "code", workspace = ""): Session {
   return {
     id: crypto.randomUUID(),
     title: "新对话",
     workspace,
+    mode,
     updated_at: 0,
     messages: [],
     todos: [],
@@ -372,15 +384,12 @@ function summarizeReply(messages: ChatMessage[] | undefined): string {
 function pickSessionInWorkspace(
   sessions: Session[],
   ws: string,
+  mode: AppMode,
 ): Session | undefined {
   return sessions.find(
-    (x) => x.workspace === ws && x.messages.length > 0,
+    (x) =>
+      sessionMode(x) === mode && x.workspace === ws && x.messages.length > 0,
   );
-}
-
-/** 进侧边栏的会话：发过第一条消息才确定工作区、才归类显示。 */
-function listedSessions(sessions: Session[]): Session[] {
-  return sessions.filter((s) => s.messages.length > 0);
 }
 
 /**
@@ -406,9 +415,11 @@ export function appendText(
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const [appMode] = useAppMode();
   const [state, setState] = useState<State>({
     workspaces: [],
     workspace: "",
+    appMode: getAppMode(),
     sessions: [],
     activeId: "",
     busy: false,
@@ -422,6 +433,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  /** 首次历史水合完成前，模式切换 effect 不得抢先建草稿（会话尚未加载）。 */
+  const hydratedRef = useRef(false);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
 
@@ -546,8 +560,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   } | null>(null);
 
   const persistNow = useCallback(
-    (id: string, title: string, workspace: string, messages: ChatMessage[]) => {
-      saveSession(id, title, workspace, messages).catch(() => {});
+    (
+      id: string,
+      title: string,
+      workspace: string,
+      messages: ChatMessage[],
+      mode: AppMode,
+    ) => {
+      saveSession(id, title, workspace, messages, mode).catch(() => {});
     },
     [],
   );
@@ -562,7 +582,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...s,
         sessions: s.sessions.map((x) => (x.id === id ? { ...x, title: t } : x)),
       }));
-      persistNow(id, t, sess.workspace, sess.messages);
+      persistNow(id, t, sess.workspace, sess.messages, sessionMode(sess));
     },
     [persistNow],
   );
@@ -943,45 +963,49 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     Promise.all([getWorkspace(), loadSessions(), getModels(), getSelectedModel()])
       .then(([rawWs, saved, models, selectedModel]) => {
         const ws = normWs(rawWs);
-setState((s) => {
-   // 过滤历史脏行（工作区为空），避免侧边栏出现空白工作区分组
-   const restored: Session[] = saved
-        .map((x) => ({
-            id: x.id,
-    title: x.title,
-       workspace: normWs(x.workspace),
-            // C51：后端返回 updated_at；旧库/旧版本会话没有该字段时回落 0
-            updated_at: typeof x.updated_at === "number" ? x.updated_at : 0,
-            messages: x.messages,
-      // 旧版本会话没有 todos 字段，按空清单处理
-      todos: normalizeTodos(x.todos),
-          }))
-       .filter((r) => r.workspace !== "");
-          // 侧边栏的工作区来自「有消息的会话」去重。空对话是内存草稿，
-          // 不该凭空造出一个工作区分组。
-          const listed = listedSessions(restored);
-          const workspaces = listed
-            .map((r) => r.workspace)
-            .filter((w, i, arr) => arr.indexOf(w) === i);
-let sessions = restored;
-  let activeId = "";
-   // workspace 必须跟着实际选中的会话走。`picked` 可能来自
+        const bootMode = getAppMode();
+        hydratedRef.current = true;
+        setState((s) => {
+          // 过滤历史脏行（工作区为空），避免侧边栏出现空白工作区分组
+          const restored: Session[] = saved
+            .map((x) => ({
+              id: x.id,
+              title: x.title,
+              workspace: normWs(x.workspace),
+              // v0.10.0：会话自带的模式（旧会话默认 code）
+              mode: sessionMode(x),
+              // C51：后端返回 updated_at；旧库/旧版本会话没有该字段时回落 0
+              updated_at: typeof x.updated_at === "number" ? x.updated_at : 0,
+              messages: x.messages,
+              // 旧版本会话没有 todos 字段，按空清单处理
+              todos: normalizeTodos(x.todos),
+            }))
+            .filter((r) => r.workspace !== "");
+          // 侧边栏的工作区来自「当前模式下有消息的会话」去重。空对话是内存草稿，
+          // 不该凭空造出一个工作区分组；另一模式的会话也不进入当前列表。
+          const workspaces = workspacesForMode(restored, bootMode);
+          let sessions = restored;
+          let activeId = "";
+          // workspace 必须跟着实际选中的会话走。`picked` 可能来自
           // restored[0]（上次工作区下已无会话时的回退），此时若仍写回
           // ws，就会出现「激活的会话属于 Y、全局 workspace 却是 X」的错位。
-      let activeWs = ws;
-  const picked = pickSessionInWorkspace(restored, ws) ?? listed[0];
+          let activeWs = ws;
+          const picked =
+            pickSessionInWorkspace(restored, ws, bootMode) ??
+            listedSessionsForMode(restored, bootMode)[0];
           if (picked) {
-      activeId = picked.id;
+            activeId = picked.id;
             activeWs = picked.workspace;
           }
           if (!sessions.some((x) => x.id === activeId)) {
-     // 没有任何历史会话：开一个未定工作区的空对话，等用户在输入框旁选目录
-  const ns = createSession();
-   sessions = [...sessions, ns];
+            // 当前模式没有任何历史会话：开一个未定工作区的空对话，等用户选目录
+            const ns = createSession(bootMode);
+            sessions = [...sessions, ns];
             activeId = ns.id;
           }
           return {
             ...s,
+            appMode: bootMode,
             workspaces,
             workspace: activeWs,
             sessions,
@@ -993,6 +1017,38 @@ let sessions = restored;
       })
       .catch(() => {});
   }, []);
+
+  // 切换 Code / Work：视图切到对应模式的会话列表与激活会话。
+  // 已有其他模式会话时挑一个（优先当前工作区、有消息的）；没有就开该模式草稿。
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    setState((s) => {
+      if (s.appMode === appMode) return s;
+      const active = s.sessions.find((x) => x.id === s.activeId);
+      if (active && sessionMode(active) === appMode) {
+        return { ...s, appMode, workspaces: workspacesForMode(s.sessions, appMode) };
+      }
+      const pick = pickSessionForMode(s.sessions, appMode, s.workspace);
+      if (pick) {
+        return {
+          ...s,
+          appMode,
+          activeId: pick.id,
+          workspace: pick.workspace || s.workspace,
+          workspaces: workspacesForMode(s.sessions, appMode),
+        };
+      }
+      const ns = createSession(appMode);
+      const sessions = [...s.sessions, ns];
+      return {
+        ...s,
+        appMode,
+        sessions,
+        activeId: ns.id,
+        workspaces: workspacesForMode(sessions, appMode),
+      };
+    });
+  }, [appMode]);
 
   const setModel = useCallback(async (id: string) => {
     try {
@@ -1180,14 +1236,14 @@ let sessions = restored;
             : { ...sess, title, messages },
         ),
       }));
-      persistNow(sessionId, title, current.workspace, messages);
+      persistNow(sessionId, title, current.workspace, messages, sessionMode(current));
       try {
         await sendMessageApi(
           sessionId,
           text,
           stateRef.current.mode,
           images,
-          getAppMode(),
+          sessionMode(current),
         );
       } catch (e) {
         if (!sawErrorRef.current) {
@@ -1209,7 +1265,7 @@ let sessions = restored;
           (x) => x.id === sessionId,
         );
         if (latest) {
-          persistNow(sessionId, latest.title, latest.workspace, latest.messages);
+          persistNow(sessionId, latest.title, latest.workspace, latest.messages, sessionMode(latest));
         }
         // v0.7.0：系统通知。
         // **只在窗口不在前台时发**——用户正盯着屏幕时弹通知是打扰，
@@ -1335,7 +1391,7 @@ let sessions = restored;
           sess.id !== sessionId ? sess : { ...sess, messages: kept },
         ),
       }));
-      persistNow(sessionId, session.title, session.workspace, kept);
+      persistNow(sessionId, session.title, session.workspace, kept, sessionMode(session));
 
       // 4. 重新发送
       setEditingUserIndex(null);
@@ -1369,7 +1425,7 @@ let sessions = restored;
           sess.id !== sessionId ? sess : { ...sess, messages },
         ),
       }));
-      persistNow(sessionId, session.title, session.workspace, messages);
+      persistNow(sessionId, session.title, session.workspace, messages, sessionMode(session));
     },
     [persistNow],
   );
@@ -1419,9 +1475,9 @@ let sessions = restored;
       let activeId = s.activeId;
       const active = s.sessions.find((x) => x.id === activeId);
       if (!active || active.workspace !== canonical) {
-    const picked = pickSessionInWorkspace(s.sessions, canonical);
+        const picked = pickSessionInWorkspace(s.sessions, canonical, s.appMode);
         if (picked) activeId = picked.id;
-   }
+      }
       return { ...s, workspace: canonical, activeId };
     });
   }, []);
@@ -1429,10 +1485,12 @@ let sessions = restored;
   /** 新建空对话。工作区留空，等用户在输入框旁选目录后再定。 */
   const newSession = useCallback(async () => {
     setState((s) => {
-   // 复用当前那个还没发过消息的空对话，避免连点几次堆出多个草稿
-  const draft = s.sessions.find((x) => x.messages.length === 0);
+      // 复用当前模式下还没发过消息的空对话，避免连点几次堆出多个草稿
+      const draft = s.sessions.find(
+        (x) => sessionMode(x) === s.appMode && x.messages.length === 0,
+      );
       if (draft) return { ...s, activeId: draft.id };
- const ns = createSession();
+      const ns = createSession(s.appMode);
       return { ...s, sessions: [...s.sessions, ns], activeId: ns.id };
     });
   }, []);
@@ -1462,9 +1520,7 @@ let sessions = restored;
         sessions,
         // 选完工作区后该会话就归类显示了（即便还没发消息），
         // 与「发第一条消息才出现」略有出入，但能避免用户不知道自己选到哪了
-        workspaces: listedSessions(sessions)
-          .map((x) => x.workspace)
-          .filter((w, i, arr) => arr.indexOf(w) === i),
+        workspaces: workspacesForMode(sessions, s.appMode),
       };
     });
   }, []);
@@ -1492,25 +1548,23 @@ setState((s) => {
       let sessions = s.sessions.filter((x) => x.id !== id);
       let activeId = s.activeId;
       if (activeId === id) {
-        const picked = pickSessionInWorkspace(sessions, s.workspace);
+        const picked = pickSessionInWorkspace(sessions, s.workspace, s.appMode);
         if (picked) {
           activeId = picked.id;
         } else {
-        // 该工作区没别的对话了：开一个未定工作区的空对话，
-    // 否则 activeId 悬空，输入框会失去上下文
-     const ns = createSession();
+          // 该工作区没别的对话了：开一个当前模式的空对话，
+          // 否则 activeId 悬空，输入框会失去上下文
+          const ns = createSession(s.appMode);
           sessions = [...sessions, ns];
           activeId = ns.id;
-     }
+        }
       }
       return {
         ...s,
         sessions,
-      activeId,
+        activeId,
         // 删掉的可能正是某工作区最后一个会话，那个分组要一起消失
-    workspaces: listedSessions(sessions)
-        .map((x) => x.workspace)
-      .filter((w, i, arr) => arr.indexOf(w) === i),
+        workspaces: workspacesForMode(sessions, s.appMode),
       };
     });
   }, []);
@@ -1518,12 +1572,17 @@ setState((s) => {
   const removeWorkspace = useCallback(async (path: string) => {
     const s0 = stateRef.current;
     if (path === s0.workspace) return;
-    const ids = s0.sessions.filter((x) => x.workspace === path).map((x) => x.id);
+    // v0.10.0：只移除当前模式在该工作区的会话；另一模式同目录会话不受影响
+    const ids = s0.sessions
+      .filter((x) => sessionMode(x) === s0.appMode && x.workspace === path)
+      .map((x) => x.id);
     removeWorkspaceApi(path, ids).catch(() => {});
     setState((s) => ({
       ...s,
       workspaces: s.workspaces.filter((w) => w !== path),
-      sessions: s.sessions.filter((x) => x.workspace !== path),
+      sessions: s.sessions.filter(
+        (x) => !(sessionMode(x) === s.appMode && x.workspace === path),
+      ),
     }));
   }, []);
 
@@ -1544,6 +1603,8 @@ setState((s) => {
   const value = useMemo<StoreValue>(
     () => ({
       ...state,
+      // 对外只暴露当前模式的会话：侧栏、搜索、命令面板与开始页自动隔离
+      sessions: sessionsForMode(state.sessions, state.appMode),
       activeSession: state.sessions.find((x) => x.id === state.activeId),
       renamingId,
       startRename,

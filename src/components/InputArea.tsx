@@ -399,12 +399,11 @@ export default function InputArea({
       case "root": {
         const items = [
           ...rootCommandItems(cmd.query),
-          ...mcpPromptCommandItems(mcpPrompts, cmd.query),
+          // Work 屏蔽 MCP 能力（白名单不含 MCP 动态工具），不列出提示词命令
+          ...(isWork ? [] : mcpPromptCommandItems(mcpPrompts, cmd.query)),
         ];
-        // Work 只保留办公通用命令：模式切换/技能加载在 Work 不可用
-        return isWork
-          ? items.filter((it) => it.id !== "mode" && it.id !== "skill")
-          : items;
+        // Work 固定受限 Build 形态：隐藏模式切换命令，但保留技能加载
+        return isWork ? items.filter((it) => it.id !== "mode") : items;
       }
       case "skill": {
         const items = skillCommandItems(skills, cmd.query);
@@ -472,9 +471,8 @@ export default function InputArea({
     const dismissed = dismissedRef.current === line;
     if (slash && !dismissed) {
       const res = resolveSlashQuery(slash.query);
-      // Work 无模式分段且不加载技能：`/mode`、`/skill` 不弹二级面板
-      const blocked =
-        isWork && (res.command === "mode" || res.command === "skill");
+      // Work 固定受限 Build 形态：`/mode` 不弹二级面板；技能加载保留
+      const blocked = isWork && res.command === "mode";
       if (!blocked && (res.command || res.matches.length > 0)) {
         setCmd({
           view: res.command ?? "root",

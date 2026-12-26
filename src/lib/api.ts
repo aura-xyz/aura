@@ -7,6 +7,8 @@ export interface SavedSession {
   id: string;
   title: string;
   workspace: string;
+  /** 会话绑定的应用模式（v0.10.0）。旧会话 / 旧版本后端缺省按 code 处理 */
+  mode?: "code" | "work";
   /** 最近更新时间（Unix 秒）。C51 起后端返回，旧库为 0 */
   updated_at: number;
   messages: ChatMessage[];
@@ -75,8 +77,9 @@ export function saveSession(
   title: string,
   workspace: string,
   messages: ChatMessage[],
+  mode?: "code" | "work",
 ): Promise<void> {
-  return invoke("save_session", { id, title, workspace, messages });
+  return invoke("save_session", { id, title, workspace, messages, mode });
 }
 
 /**
