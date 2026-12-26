@@ -19,6 +19,8 @@ const DEFAULTS: SettingsSectionDefinition[] = [
   { id: "general", label: "通用", order: 30 },
   // v0.10.0 第 4 批：系统原生通知开关
   { id: "notifications", label: "通知", order: 32 },
+  // v0.10.0 插件：未装插件市场时也在这里提供补装入口
+  { id: "plugins", label: "插件", order: 33 },
   { id: "security", label: "安全", order: 35 },
   // v0.9.0：更新检查从「关于」拆出独立分区，排在安全与关于之间
   { id: "update", label: "更新", order: 38 },

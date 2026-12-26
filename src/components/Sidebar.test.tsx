@@ -6,6 +6,7 @@ import {
   MessageSquarePlus,
   Plug,
   Sparkles,
+  Store,
 } from "lucide-react";
 
 beforeEach(() => {
@@ -429,5 +430,24 @@ describe("Sidebar", () => {
     expect(btns[1]?.title).toBe("Skills");
     // 设置按钮由 Sidebar 自己从键位表读默认键位
     expect(container.querySelector("footer button")?.title).toBe("设置 · Ctrl+,");
+  });
+
+  /// 插件入口完全由 navBlocks 注入：没有已启用插件时侧栏不该出现「插件市场」。
+  it("未注入插件入口时侧栏没有插件市场按钮", async () => {
+    await mount();
+    expect(screen.queryByRole("button", { name: "插件市场" })).toBeNull();
+  });
+
+  /// 注入后按 view=plugin:<entry> 高亮，与核心视图同一套激活语义。
+  it("插件入口激活态跟随 plugin:<entry> 视图值", async () => {
+    const blocks = [
+      ...DEFAULT_NAV_BLOCKS,
+      { id: "plugin:plugin-market", label: "插件市场", icon: Store, onClick: vi.fn() },
+    ];
+    await mount({ navBlocks: blocks, view: "plugin:plugin-market" });
+    const btn = screen.getByRole("button", { name: "插件市场" });
+    expect(btn).toHaveAttribute("aria-current", "page");
+    const skills = screen.getByRole("button", { name: "Skills" });
+    expect(skills).not.toHaveAttribute("aria-current");
   });
 });

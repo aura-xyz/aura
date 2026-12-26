@@ -20,7 +20,7 @@ import ApprovalCard from "./components/ApprovalCard";
 import InputArea from "./components/InputArea";
 import MessageList from "./components/MessageList";
 import NoticeStack from "./components/NoticeStack";
-import Sidebar from "./components/Sidebar";
+import Sidebar, { type View } from "./components/Sidebar";
 import StartScreen from "./components/StartScreen";
 import TitleBar from "./components/TitleBar";
 import { useTheme } from "./hooks/useTheme";
@@ -84,11 +84,17 @@ import {
 import SessionSearch from "./components/SessionSearch";
 import CommandPalette from "./components/CommandPalette";
 import SettingsPage from "./pages/SettingsPage";
+import PluginMarketPage from "./pages/PluginMarketPage";
+import OnboardingWizard from "./components/OnboardingWizard";
 import McpPage from "./pages/McpPage";
 import SkillsPage from "./pages/SkillsPage";
 import TimelinePage from "./pages/TimelinePage";
 import OpenInMenu from "./components/OpenInMenu";
 import RightSidebar from "./components/RightSidebar";
+import { refreshPlugins, usePluginRuntimeState } from "./lib/pluginRegistry";
+import { navEntries, pluginPath } from "./lib/plugin";
+import { pluginIcon } from "./lib/pluginIcons";
+import { needsOnboarding } from "./lib/onboarding";
 import { StoreProvider, useStore } from "./store";
 import {
   START_CONTENT_ID,
@@ -127,6 +133,16 @@ import {
   clampWidth,
   computeColumns,
 } from "./lib/columns";
+
+/**
+ * 插件页渲染器：`entry` → 宿主组件。
+ *
+ * 本轮不做 JS 沙箱，渲染器随主包内置；但页面入口只由已安装且启用插件的
+ * `plugin.json` 动态注册——没装插件时这个映射不可达。
+ */
+const PLUGIN_RENDERERS: Record<string, React.ComponentType<{ onClose: () => void }>> = {
+  "plugin-market": PluginMarketPage,
+};
 
 function basename(p: string): string {
   const parts = p.split(/[\\/]/).filter(Boolean);
@@ -180,9 +196,13 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     resendFrom,
   } = useStore();
   const [appMode] = useAppMode();
-  const [view, setView] = useState<"chat" | "settings" | "skills" | "mcp" | "timeline">(
-    "chat",
-  );
+  const [view, setView] = useState<View>("chat");
+  // 已启用插件（动态注册侧栏/命令/设置入口）：未安装或禁用时为空，入口不存在。
+  const { runtimes: pluginRuntimes, loaded: pluginsLoaded } = usePluginRuntimeState();
+  const [wizardOpen, setWizardOpen] = useState(() => needsOnboarding());
+  useEffect(() => {
+    void refreshPlugins();
+  }, []);
   // 模式切换后同步窗口标题与根节点上下文；命令面板/模式菜单共享同一状态。
   useEffect(() => {
     document.documentElement.dataset.appMode = appMode;
@@ -230,8 +250,15 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
         icon: History,
         onClick: () => setView("timeline"),
       },
+      // 插件入口：只来自「已安装且启用」插件的 plugin.json 声明，主包不硬编码
+      ...navEntries(pluginRuntimes, appMode).map((n) => ({
+        id: pluginPath(n.entry),
+        label: n.label,
+        icon: pluginIcon(n.icon),
+        onClick: () => setView(pluginPath(n.entry)),
+      })),
     ],
-    [newSession, setView, shortcuts],
+    [newSession, setView, shortcuts, pluginRuntimes, appMode],
   );
   const [menu, setMenu] = useState<MenuState | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -919,6 +946,20 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     };
   }, [paletteOpen, paletteQuery, activeId, appMode]);
 
+  const pluginPaletteItems = useMemo<CommandItem[]>(
+    () =>
+      pluginRuntimes.flatMap((r) =>
+        r.commands.map((c) => ({
+          id: `plugin:${r.id}:${c.id}`,
+          label: c.label,
+          detail: `插件 · ${r.name}`,
+          icon: pluginIcon(r.sidebar?.icon),
+          group: "action" as const,
+        })),
+      ),
+    [pluginRuntimes],
+  );
+
   const paletteItems = useMemo<CommandItem[]>(() => {
     if (!paletteOpen) return [];
     const work = appMode === "work";
@@ -929,9 +970,10 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
       // 技能在 Work 保留；仅代码文件树候选属于 Code 专属
       ...skillPaletteItems(paletteSkills, paletteQuery),
       ...(work ? [] : filePaletteItems(paletteFiles)),
+      ...pluginPaletteItems,
     ];
     // 只用到 theme.theme，其余主题字段变化不该重建列表
-  }, [paletteOpen, mode, appMode, theme.theme, sessions, paletteQuery, paletteSkills, paletteFiles]);
+  }, [paletteOpen, mode, appMode, theme.theme, sessions, paletteQuery, paletteSkills, paletteFiles, pluginPaletteItems]);
 
   /** 执行面板项：按 id 前缀分派，动作项再看具体键。 */
   function runPaletteItem(item: CommandItem) {
@@ -953,6 +995,17 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     }
     if (kind === "file") {
       insertIntoInput(`@${value}`);
+      return;
+    }
+    if (kind === "plugin") {
+      // value 形如 `{pluginId}:{commandId}`；命令由已启用插件声明
+      const [pluginId] = value.split(":");
+      const runtime = pluginRuntimes.find((r) => r.id === pluginId);
+      const commandId = value.slice(pluginId.length + 1);
+      const command = runtime?.commands.find((c) => c.id === commandId);
+      if (runtime && command && command.action === "open-view") {
+        setView(pluginPath(runtime.entry));
+      }
       return;
     }
     // action:*
@@ -1116,6 +1169,18 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
   };
 
+  // 插件页视图：`plugin:<entry>`；只有已启用插件声明了该 entry 且宿主有对应
+  // 渲染器时才可达。插件被禁用/卸载后自动退回对话视图，不留失效入口。
+  const pluginEntry = view.startsWith("plugin:") ? view.slice("plugin:".length) : null;
+  const PluginRenderer = pluginEntry ? PLUGIN_RENDERERS[pluginEntry] : undefined;
+  const pluginAvailable =
+    pluginEntry !== null && pluginRuntimes.some((r) => r.entry === pluginEntry);
+  useEffect(() => {
+    if (!pluginEntry) return;
+    if (!pluginsLoaded) return;
+    if (!PluginRenderer || !pluginAvailable) setView("chat");
+  }, [pluginEntry, PluginRenderer, pluginAvailable, pluginsLoaded, setView]);
+
   return (
     <div
       className="flex h-screen flex-col overflow-hidden bg-canvas text-primary"
@@ -1159,7 +1224,15 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
         <main className="flex min-w-0 flex-1 flex-col bg-surface">
           {view === "settings" ? (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <SettingsPage onClose={() => setView("chat")} theme={theme} />
+              <SettingsPage
+                onClose={() => setView("chat")}
+                theme={theme}
+                onOpenPlugin={(entry) => setView(pluginPath(entry))}
+              />
+            </div>
+          ) : pluginEntry && PluginRenderer && pluginAvailable ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <PluginRenderer onClose={() => setView("chat")} />
             </div>
           ) : view === "skills" ? (
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -1308,6 +1381,17 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           onOpenSession={(sessionId) => {
             void openSession(sessionId);
             setSearchOpen(false);
+          }}
+        />
+      )}
+
+      {/* 首次运行向导（占位）：未完成过则弹出，完成/跳过后写入 localStorage */}
+      {wizardOpen && (
+        <OnboardingWizard
+          onClose={() => {
+            setWizardOpen(false);
+            // 向导里可能刚装了插件市场，重拉一次让侧栏入口立即出现
+            void refreshPlugins();
           }}
         />
       )}

@@ -4,7 +4,7 @@
  * 页面整体限宽约 1024px 居中：标题区 + 两栏（左导航 208px / 右内容 760px）。
  * 分区由 settingsSections 注册表派生；每个子页自带统一卡片外壳。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   Info,
   Keyboard,
   Palette,
+  Puzzle,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
@@ -21,6 +22,9 @@ import {
 import type { useTheme } from "../hooks/useTheme";
 import { getGlobalRules } from "../lib/api";
 import { settingsSections } from "../lib/settingsSections";
+import { usePluginRuntimes } from "../lib/pluginRegistry";
+import type { PluginRuntime } from "../lib/plugins";
+import { pluginIcon } from "../lib/pluginIcons";
 import {
   SETTINGS_CONTENT_WIDTH,
   SETTINGS_NAV_WIDTH,
@@ -34,6 +38,8 @@ import SecuritySection from "../components/SecuritySection";
 import NotificationSection from "../components/NotificationSection";
 import ShortcutsSection from "../components/ShortcutsSection";
 import UpdateSection from "../components/UpdateSection";
+import PluginsSettingsSection from "./PluginsSettingsSection";
+import PluginSettingPanel from "./PluginSettingPanel";
 import { useOverlay } from "../hooks/useOverlay";
 import ModelSection from "../components/ModelSection";
 
@@ -44,17 +50,23 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   shortcuts: Keyboard,
   general: SlidersHorizontal,
   notifications: Bell,
+  plugins: Puzzle,
   security: ShieldCheck,
   update: RefreshCw,
   about: Info,
 };
 
+/** 插件声明的设置分区在左栏的位置（固定排在核心分区之后）。 */
+const PLUGIN_SECTION_ORDER = 60;
+
 interface Props {
   onClose: () => void;
   theme: ReturnType<typeof useTheme>;
+  /** 打开插件页（由 App 切视图）；未传时设置里的「打开插件市场」按钮隐藏 */
+  onOpenPlugin?: (entry: string) => void;
 }
 
-export default function SettingsPage({ onClose, theme }: Props) {
+export default function SettingsPage({ onClose, theme, onOpenPlugin }: Props) {
   // Esc 统一交给全局浮层栈：设置页下面可能还压着确认框，只关最上层
   useOverlay("settings", true, onClose);
   const [section, setSection] = useState<string>(
@@ -62,6 +74,38 @@ export default function SettingsPage({ onClose, theme }: Props) {
   );
   const [rules, setRules] = useState("");
   const [saved, setSaved] = useState(false);
+  const runtimes = usePluginRuntimes();
+
+  // 核心分区 + 插件声明的分区；同 id 冲突时以核心分区为准。
+  type SectionEntry = {
+    id: string;
+    label: string;
+    order: number;
+    icon?: LucideIcon;
+    plugin?: { runtime: PluginRuntime; settingId: string };
+  };
+  const sections = useMemo<SectionEntry[]>(() => {
+    const core: SectionEntry[] = settingsSections().map((s) => ({
+      ...s,
+      icon: SECTION_ICONS[s.id],
+    }));
+    const coreIds = new Set(core.map((s) => s.id));
+    const declared: SectionEntry[] = runtimes.flatMap((r) =>
+      r.settings
+        .map((s) => {
+          const id = `plugin:${r.id}:${s.id}`;
+          return {
+            id,
+            label: s.label || r.name,
+            order: s.order ?? PLUGIN_SECTION_ORDER,
+            icon: pluginIcon(s.icon ?? r.sidebar?.icon),
+            plugin: { runtime: r, settingId: s.id },
+          };
+        })
+        .filter((s) => !coreIds.has(s.id)),
+    );
+    return [...core, ...declared].sort((a, b) => a.order - b.order);
+  }, [runtimes]);
 
   useEffect(() => {
     const un = listen<{
@@ -88,6 +132,8 @@ export default function SettingsPage({ onClose, theme }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const activeDef = sections.find((s) => s.id === section);
+
   return (
     <div className="min-h-full bg-canvas">
       <div className={SETTINGS_PAGE_WIDTH}>
@@ -107,8 +153,8 @@ export default function SettingsPage({ onClose, theme }: Props) {
         <div className="mt-6 flex gap-9">
           <nav aria-label="设置分区" className={SETTINGS_NAV_WIDTH}>
             <ul className="space-y-1">
-              {settingsSections().map((s) => {
-                const Icon = SECTION_ICONS[s.id];
+              {sections.map((s) => {
+                const Icon = s.icon ?? SECTION_ICONS[s.id];
                 return (
                   <li key={s.id}>
                     <SidebarItem
@@ -140,10 +186,17 @@ export default function SettingsPage({ onClose, theme }: Props) {
               />
             )}
             {section === "notifications" && <NotificationSection />}
+            {section === "plugins" && <PluginsSettingsSection onOpenPlugin={onOpenPlugin} />}
             {section === "security" && <SecuritySection />}
             {section === "update" && <UpdateSection />}
             {section === "about" && (
               <AboutSection onOpenUpdate={() => setSection("update")} />
+            )}
+            {activeDef?.plugin && (
+              <PluginSettingPanel
+                runtime={activeDef.plugin.runtime}
+                settingId={activeDef.plugin.settingId}
+              />
             )}
           </div>
         </div>

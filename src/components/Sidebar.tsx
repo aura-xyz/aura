@@ -20,7 +20,10 @@ import ModeSwitcher from "./ModeSwitcher";
 
 const COLLAPSE_KEY = "aura-sidebar-collapsed";
 
-export type View = "chat" | "settings" | "skills" | "mcp" | "timeline";
+export type CoreView = "chat" | "settings" | "skills" | "mcp" | "timeline";
+/** 插件页视图：`plugin:<entry>`；入口由已安装且启用的插件动态注册 */
+export type PluginView = `plugin:${string}`;
+export type View = CoreView | PluginView;
 
 /** 左侧导航区块：由外部注入，Sidebar 只负责渲染与折叠动画。 */
 export interface NavBlock {
