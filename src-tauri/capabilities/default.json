@@ -24,6 +24,7 @@
     "updater:default",
     "process:allow-restart",
     "window-state:default",
-    "os:allow-platform"
+    "os:allow-platform",
+    "notification:default"
   ]
 }

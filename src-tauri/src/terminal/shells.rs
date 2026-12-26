@@ -29,7 +29,13 @@ pub struct ShellProfile {
 
 /// 候选 shell（按平台）。
 #[cfg(windows)]
-const CANDIDATES: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe"];
+const CANDIDATES: &[&str] = &[
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "bash.exe",
+    "zsh.exe",
+];
 #[cfg(not(windows))]
 const CANDIDATES: &[&str] = &["sh", "bash", "zsh", "fish"];
 
@@ -210,6 +216,14 @@ mod tests {
     fn resolve_rejects_missing_path() {
         let err = resolve("C:/definitely/not/a/shell.exe").unwrap_err();
         assert!(err.contains("不存在"), "错误信息要说明原因：{err}");
+    }
+
+    #[test]
+    fn zsh_profile_runs_interactive() {
+        let p = profile_of("/bin/zsh");
+        assert_eq!(p.kind, "zsh");
+        assert_eq!(p.name, "zsh");
+        assert_eq!(p.args, vec!["-i".to_string()]);
     }
 
     #[test]

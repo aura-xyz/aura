@@ -37,7 +37,7 @@ use commands::{
     remove_skill_source, remove_workspace, save_session, save_todos, send_message,
     set_api_config, set_global_rules, set_pinned_models, save_provider_catalog,
     set_providers, set_selected_model, set_system_settings,
-    notify, quit_app, set_skill_enabled, set_workspace, stop_message, resolve_approval, get_keystore_status, get_approval_policy, set_approval_policy,
+    notify, notify_native, quit_app, set_skill_enabled, set_workspace, stop_message, resolve_approval, get_keystore_status, get_approval_policy, set_approval_policy,
     clear_provider_key,
     security_list_events, security_export_events, truncate_history,
     mcp_list_servers, mcp_add_server, mcp_update_server, mcp_remove_server,
@@ -51,7 +51,8 @@ use commands::{
 use docparse::parse_document;
 use pagemeta::fetch_page_meta;
 use terminal::{
-    list_shells, terminal_close, terminal_create, terminal_resize, terminal_write, TerminalManager,
+    get_terminal_shell, list_shells, set_terminal_shell, terminal_close, terminal_create,
+    terminal_resize, terminal_write, TerminalManager,
 };
 use updater::{check_update, download_update};
 use workbench::{
@@ -585,7 +586,10 @@ pub fn run() {
             mcp_market_install,
             get_skill_mirror,
             set_skill_mirror,
+            notify_native,
             list_shells,
+            get_terminal_shell,
+            set_terminal_shell,
             terminal_create,
             terminal_write,
             terminal_resize,

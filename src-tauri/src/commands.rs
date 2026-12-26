@@ -1190,6 +1190,26 @@ pub fn set_system_settings(
     Ok(get_system_settings(state))
 }
 
+/// 发送系统原生通知（Windows 走 WinRT Toast，Linux 走 freedesktop/D-Bus）。
+///
+/// 是否发送、是否只在前台外发送由前端策略决定；这里只负责调用
+/// tauri-plugin-notification 并返回可读错误，失败不抛出到业务层。
+#[tauri::command]
+pub fn notify_native(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    let title = title.trim();
+    let body = body.trim();
+    if title.is_empty() && body.is_empty() {
+        return Err("通知内容为空".into());
+    }
+    app.notification()
+        .builder()
+        .title(if title.is_empty() { "Aura" } else { title })
+        .body(body)
+        .show()
+        .map_err(|e| format!("发送系统通知失败：{e}"))
+}
+
 #[tauri::command]
 pub fn save_provider_catalog(
     state: State<'_, AppState>,

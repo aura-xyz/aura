@@ -60,6 +60,67 @@ pub struct TerminalInfo {
     pub cols: u16,
     pub rows: u16,
     pub pid: Option<u32>,
+    /// 指定的 Shell 不可用时回退系统默认的说明（供界面提示）
+    pub shell_warning: Option<String>,
+}
+
+/// 集成终端默认 Shell 的持久化键（DB settings 表）。
+pub const SETTING_SHELL: &str = "terminal_shell";
+
+/// 选择要启动的 Shell：显式指定 (标签参数) 优先，其次设置页保存的默认值；
+/// 路径缺失或失效时回退系统默认 Shell，并返回可供用户阅读的提示。
+fn select_shell(
+    explicit: Option<&str>,
+    configured: Option<&str>,
+) -> Result<(shells::ShellProfile, Option<String>), String> {
+    let wanted = explicit
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| configured.map(str::trim).filter(|s| !s.is_empty()));
+    let Some(path) = wanted else {
+        return Ok((shells::default_shell()?, None));
+    };
+    match shells::resolve(path) {
+        Ok(profile) => Ok((profile, None)),
+        Err(e) => {
+            let fallback = shells::default_shell()?;
+            Ok((
+                fallback.clone(),
+                Some(format!(
+                    "所选终端 Shell 不可用（{e}），已回退系统默认 Shell：{}",
+                    fallback.name
+                )),
+            ))
+        }
+    }
+}
+
+/// 读取设置页保存的默认 Shell（空串表示跟随系统默认）。
+#[tauri::command]
+pub fn get_terminal_shell(state: State<'_, AppState>) -> String {
+    state
+        .db
+        .lock()
+        .ok()
+        .and_then(|conn| crate::db::get_setting(&conn, SETTING_SHELL).ok().flatten())
+        .unwrap_or_default()
+}
+
+/// 保存设置页选择的默认 Shell；传空串恢复系统默认。
+/// 写入前校验路径真实存在，避免把明显无效的配置持久化下来。
+#[tauri::command]
+pub fn set_terminal_shell(state: State<'_, AppState>, path: String) -> Result<String, String> {
+    let trimmed = path.trim();
+    if !trimmed.is_empty() {
+        shells::resolve(trimmed).map_err(|e| format!("无法使用所选 Shell：{e}"))?;
+    }
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| "数据库锁已损坏".to_string())?;
+    crate::db::set_setting(&db, SETTING_SHELL, trimmed)
+        .map_err(|e| format!("保存终端 Shell 失败：{e}"))?;
+    Ok(trimmed.to_string())
 }
 
 /// 一个活着的终端会话。
@@ -120,10 +181,13 @@ pub fn terminal_create(
     cols: u16,
     rows: u16,
 ) -> Result<TerminalInfo, String> {
-    let shell = match shell_path.as_deref() {
-        Some(path) if !path.trim().is_empty() => shells::resolve(path)?,
-        _ => shells::default_shell()?,
-    };
+    let configured = state
+        .db
+        .lock()
+        .ok()
+        .and_then(|conn| crate::db::get_setting(&conn, SETTING_SHELL).ok().flatten());
+    let (shell, shell_warning) =
+        select_shell(shell_path.as_deref(), configured.as_deref())?;
 
     let cols = cols.clamp(MIN_COLS, MAX_COLS);
     let rows = rows.clamp(MIN_ROWS, MAX_ROWS);
@@ -187,6 +251,7 @@ pub fn terminal_create(
         cols,
         rows,
         pid,
+        shell_warning,
     })
 }
 
@@ -433,6 +498,40 @@ mod tests {
             resolve_cwd(missing.clone(), Some(&existing.to_string_lossy())),
             existing
         );
+    }
+
+    #[test]
+    fn select_shell_uses_explicit_then_configured() {
+        let default = shells::default_shell().unwrap();
+        let (shell, warning) = select_shell(None, None).unwrap();
+        assert_eq!(shell.path, default.path);
+        assert!(warning.is_none());
+
+        let explicit = shells::default_shell().unwrap();
+        let (shell, warning) = select_shell(Some(&explicit.path), None).unwrap();
+        assert_eq!(shell.path, explicit.path);
+        assert!(warning.is_none());
+
+        let (shell, warning) = select_shell(None, Some(&explicit.path)).unwrap();
+        assert_eq!(shell.path, explicit.path);
+        assert!(warning.is_none());
+    }
+
+    #[test]
+    fn select_shell_falls_back_with_readable_warning() {
+        let missing = std::env::temp_dir().join("aura_no_such_shell_xyz");
+        let _ = std::fs::remove_file(&missing);
+        let missing = missing.to_string_lossy().to_string();
+        let default = shells::default_shell().unwrap();
+
+        let (shell, warning) = select_shell(Some(&missing), None).unwrap();
+        assert_eq!(shell.path, default.path);
+        let warning = warning.expect("回退时必须给出可读提示");
+        assert!(warning.contains("已回退系统默认"), "{warning}");
+
+        let (shell, warning) = select_shell(None, Some(&missing)).unwrap();
+        assert_eq!(shell.path, default.path);
+        assert!(warning.expect("配置失效时也要提示").contains("不可用"));
     }
 
     #[test]
