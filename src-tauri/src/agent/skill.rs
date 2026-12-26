@@ -881,6 +881,86 @@ mod tests {
         assert!(checked >= 3, "内置技能至少三个（docx/pdf/skill-creator），实际 {checked}");
     }
 
+    /// 办公内置技能必须全部随包存在、可解析，并且 allowed-tools 只列
+    /// Work 白名单内的已注册工具——技能只能收窄权限，不能把执行类工具
+    /// 带进 Aura Work，也不能声明不存在的工具让激活闸门失真。
+    #[test]
+    fn shipped_office_skills_parse_and_use_work_whitelist() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/builtin-skills");
+        let expected = [
+            "doc-summary",
+            "sheet-extract",
+            "email-polish",
+            "meeting-notes",
+            "office-template",
+        ];
+        for name in expected {
+            let path = root.join(name).join("SKILL.md");
+            let content = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("缺少办公内置技能 {name}: {e}"));
+            let m = parse_skill_md(&content)
+                .unwrap_or_else(|e| panic!("{name} 解析失败: {e}"));
+            assert_eq!(m.name, name, "内置办公技能 name 必须与目录名一致");
+            assert!(!m.description.trim().is_empty(), "{name} 缺少 description");
+            assert!(
+                !m.allowed_tools.is_empty(),
+                "{name} 未声明 allowed-tools，会继承全部权限"
+            );
+            for t in &m.allowed_tools {
+                assert!(
+                    crate::tools::registry::is_known(t),
+                    "{name} 声明了未注册的工具 {t}"
+                );
+                assert!(
+                    crate::agent::mode::WORK_TOOLS.contains(&t.as_str()),
+                    "{name} 的 allowed-tools 含非 Work 白名单工具 {t}"
+                );
+            }
+            assert!(!m.body.trim().is_empty(), "{name} 正文为空");
+        }
+    }
+
+    /// dev 模式不复制 bundle resources（removed 资源目录看不到内置技能）：
+    /// 把真实内置办公技能放到工作区 `.agents/skills/` 后，扫描与 L2 加载
+    /// 必须能识别其 allowed-tools 与正文。
+    #[test]
+    fn shipped_office_skill_loads_from_workspace_in_dev_mode() {
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/builtin-skills");
+        let ws = tmp("office_workspace_load");
+        let skills_root = ws.join(".agents/skills");
+        let names = [
+            "doc-summary",
+            "sheet-extract",
+            "email-polish",
+            "meeting-notes",
+            "office-template",
+        ];
+        for name in names {
+            let dir = skills_root.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            let content = std::fs::read_to_string(shipped.join(name).join("SKILL.md")).unwrap();
+            std::fs::write(dir.join("SKILL.md"), content).unwrap();
+        }
+
+        let found = scan(&[], Some(&ws));
+        for name in names {
+            let m = found
+                .iter()
+                .find(|s| s.name == name)
+                .unwrap_or_else(|| panic!("工作区应加载到办公技能 {name}"));
+            assert_eq!(m.source, SkillSource::Workspace);
+            assert!(!m.allowed_tools.is_empty());
+            for t in &m.allowed_tools {
+                assert!(crate::agent::mode::WORK_TOOLS.contains(&t.as_str()));
+            }
+        }
+
+        let body = load_skill_body(&ws, "doc-summary").unwrap();
+        assert!(body.contains("本技能可用工具："), "got: {body}");
+        assert!(body.contains("parse_document"), "got: {body}");
+        assert!(body.contains("# 文档总结"), "got: {body}");
+    }
+
     // ---- 附属文件（v0.6.3 新增能力） ----
 
     #[test]
