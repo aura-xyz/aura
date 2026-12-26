@@ -139,6 +139,11 @@ describe("McpPage 列表与启停", () => {
   });
 });
 
+async function chooseOption(name: string, label: string) {
+  await userEvent.click(screen.getByLabelText(name));
+  await userEvent.click(screen.getByRole("option", { name: label }));
+}
+
 describe("McpPage 添加表单", () => {
   async function openAdd() {
     render(<McpPage onClose={vi.fn()} />);
@@ -197,7 +202,7 @@ describe("McpPage 添加表单", () => {
   it("切换为远程服务后只需填服务器地址即可添加，且不展示试连可用", async () => {
     await openAdd();
     await userEvent.type(screen.getByLabelText("名称"), "Remote");
-    await userEvent.selectOptions(screen.getByLabelText("连接方式"), "remote");
+    await chooseOption("连接方式", "远程服务（通过网址连接）");
     expect(screen.queryByLabelText("启动命令")).toBeNull();
     await userEvent.type(
       screen.getByLabelText("服务器地址"),
@@ -223,7 +228,7 @@ describe("McpPage 添加表单", () => {
     await openAdd();
     await userEvent.type(screen.getByLabelText("名称"), "Search");
     await userEvent.type(screen.getByLabelText("启动命令"), "npx");
-    await userEvent.selectOptions(screen.getByLabelText("信任等级"), "trusted");
+    await chooseOption("信任等级", "已信任");
     await userEvent.click(screen.getByRole("button", { name: "添加" }));
     expect(addServer).not.toHaveBeenCalled();
     const confirm = screen.getByTestId("mcp-trust-confirm");

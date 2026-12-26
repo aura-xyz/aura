@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import Select from "./Select";
 import {
   getTerminalShell,
   listShells,
@@ -56,6 +57,23 @@ export default function TerminalShellSetting() {
   }, [load]);
 
   const stale = value !== "" && !shells.some((s) => s.path === value);
+  const shellOptions = [
+    { value: "", label: "系统默认（自动检测）" },
+    ...(stale
+      ? [
+          {
+            value,
+            label: `${shellLabel(value)}（当前不可用，将回退系统默认）`,
+            title: value,
+          },
+        ]
+      : []),
+    ...shells.map((s) => ({
+      value: s.path,
+      label: `${s.name} · ${s.kind}`,
+      title: s.path,
+    })),
+  ];
 
   async function choose(next: string) {
     if (saving) return;
@@ -102,25 +120,16 @@ export default function TerminalShellSetting() {
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <select
-          value={value}
-          onChange={(e) => void choose(e.target.value)}
-          disabled={loading || saving}
-          aria-label="集成终端 Shell"
-          className="h-8 min-w-[240px] max-w-full rounded-md border border-default bg-elevated px-2 text-sm text-primary outline-none transition-colors focus:border-primary-500/45 disabled:opacity-50"
-        >
-          <option value="">系统默认（自动检测）</option>
-          {stale && (
-            <option value={value}>
-              {shellLabel(value)}（当前不可用，将回退系统默认）
-            </option>
-          )}
-          {shells.map((s) => (
-            <option key={s.path} value={s.path}>
-              {s.name} · {s.kind}
-            </option>
-          ))}
-        </select>
+        <div className="min-w-0 flex-1 sm:max-w-[360px]">
+          <Select
+            value={value}
+            options={shellOptions}
+            onChange={(next) => void choose(next)}
+            disabled={loading || saving}
+            aria-label="集成终端 Shell"
+            className="h-8"
+          />
+        </div>
         {value && !stale && (
           <span
             className="min-w-0 max-w-full truncate font-mono text-xs text-tertiary"

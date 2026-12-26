@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import Switch from "../components/Switch";
+import Select from "../components/Select";
 import McpResourcePanel from "../components/McpResourcePanel";
 import McpPromptPanel from "../components/McpPromptPanel";
 import McpOAuthDialog from "../components/McpOAuthDialog";
@@ -738,20 +739,20 @@ function ServerForm({
               />
             </label>
 
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="text-xs text-secondary">连接方式</span>
-              <select
+              <Select
                 value={connection}
-                onChange={(e) =>
-                  setConnection(e.target.value === "remote" ? "remote" : "local")
+                options={[
+                  { value: "local", label: "本地工具（在本机启动）" },
+                  { value: "remote", label: "远程服务（通过网址连接）" },
+                ]}
+                onChange={(v) =>
+                  setConnection(v === "remote" ? "remote" : "local")
                 }
                 aria-label="连接方式"
-                className="rounded-tag border border-line bg-surface px-2 py-1.5 text-sm text-primary outline-none focus:border-primary-500/45"
-              >
-                <option value="local">本地工具（在本机启动）</option>
-                <option value="remote">远程服务（通过网址连接）</option>
-              </select>
-            </label>
+              />
+            </div>
 
             {connection === "local" ? (
               <label className="flex flex-col gap-1">
@@ -813,20 +814,21 @@ function ServerForm({
                   </>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="block">
+                    <div className="block">
                       <span className="text-xs text-secondary">认证方式</span>
-                      <select
+                      <Select
                         value={remote.auth_mode}
-                        onChange={(e) =>
-                          setRemote((r) => ({ ...r, auth_mode: e.target.value }))
+                        options={[
+                          { value: "none", label: "无需登录" },
+                          { value: "oauth", label: "OAuth 登录" },
+                        ]}
+                        onChange={(v) =>
+                          setRemote((r) => ({ ...r, auth_mode: v }))
                         }
                         aria-label="认证方式"
-                        className="mt-1 w-full rounded-tag border border-line bg-surface px-2 py-1.5 text-xs text-primary outline-none focus:border-primary-500/45"
-                      >
-                        <option value="none">无需登录</option>
-                        <option value="oauth">OAuth 登录</option>
-                      </select>
-                    </label>
+                        className="mt-1 text-xs"
+                      />
+                    </div>
                     <label className="block">
                       <span className="text-xs text-secondary">OAuth Client ID</span>
                       <input
@@ -912,20 +914,23 @@ function ServerForm({
 
             <div className="rounded-tag border border-line p-2.5">
               <span className="text-xs font-medium text-primary">权限与安全</span>
-              <label className="mt-2 flex items-center justify-between gap-2">
+              <div className="mt-2 flex items-center justify-between gap-2">
                 <span className="text-xs text-secondary">信任等级</span>
-                <select
-                  value={policy.trust_level}
-                  onChange={(e) =>
-                    setPolicy((p) => ({ ...p, trust_level: e.target.value }))
-                  }
-                  aria-label="信任等级"
-                  className="rounded-tag border border-line bg-surface px-2 py-1 text-xs text-primary outline-none focus:border-primary-500/45"
-                >
-                  <option value="strict">严格（默认）</option>
-                  <option value="trusted">已信任</option>
-                </select>
-              </label>
+                <div className="w-40 shrink-0">
+                  <Select
+                    value={policy.trust_level}
+                    options={[
+                      { value: "strict", label: "严格（默认）" },
+                      { value: "trusted", label: "已信任" },
+                    ]}
+                    onChange={(v) =>
+                      setPolicy((p) => ({ ...p, trust_level: v }))
+                    }
+                    aria-label="信任等级"
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
               <p className="mt-1.5 text-xs leading-relaxed text-secondary">
                 严格：每次使用工具前都会先征求确认。已信任：对话中可直接使用工具，但危险操作仍会被拦截；
                 变更会记入安全记录。
