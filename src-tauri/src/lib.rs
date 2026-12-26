@@ -20,6 +20,7 @@ pub mod providers;
 pub mod secure;
 pub mod secure_store;
 pub mod security;
+pub mod spotlight;
 pub mod terminal;
 pub mod timeline;
 pub mod tools;
@@ -53,6 +54,7 @@ use commands::{
 };
 use docparse::parse_document;
 use onboarding::{get_onboarding_completed, set_onboarding_completed};
+use spotlight::{get_spotlight_completed, set_spotlight_completed};
 use pagemeta::fetch_page_meta;
 use plugins::{
     add_plugin_source, check_plugin_updates, get_plugin_dev_dir, get_plugin_runtime,
@@ -626,7 +628,9 @@ pub fn run() {
             get_plugin_dev_dir,
             set_plugin_dev_dir,
             get_onboarding_completed,
-            set_onboarding_completed
+            set_onboarding_completed,
+            get_spotlight_completed,
+            set_spotlight_completed
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
