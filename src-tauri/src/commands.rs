@@ -166,10 +166,18 @@ pub async fn send_message(
     if !state.router.has_credentials() {
         return Err("未配置模型服务凭据，请在设置中填写 API Key".into());
     }
-    // 应用模式（v0.9.0）：Aura Work 为办公形态，固定受限 Build 形态运行
-    // （工具白名单由模式闸门收窄到 WORK_TOOLS），并忽略前端残留的 Chat/Plan 选择。
-    let app_mode = AppMode::parse(app_mode.as_deref().unwrap_or_default());
-    // 每次发送时采用当前模式；缺省或无法识别时回落 Chat
+    // 应用模式（v0.10.0）：以会话落库的 mode 为权威（会话级隔离），
+    // 仅尚未落库的新会话回落到本次传入的全局模式。切换 appMode 只切
+    // 会话列表，不能把旧会话的工具白名单 / Prompt 跟着改掉。
+    let fallback_app_mode = AppMode::parse(app_mode.as_deref().unwrap_or_default());
+    let stored_app_mode = {
+        let db = state.db.lock().map_err(lock_err)?;
+        db::load_session_app_mode(&db, &session_id).map_err(|e| e.to_string())?
+    };
+    let app_mode =
+        crate::agent::mode::resolve_session_app_mode(stored_app_mode, fallback_app_mode);
+    // Work 固定受限 Build 形态运行（工具白名单由模式闸门收窄到 WORK_TOOLS），
+    // 并忽略前端残留的 Chat/Plan 选择；Code 采用前端所选执行模式。
     let mode = match app_mode {
         AppMode::Work => Mode::Build,
         AppMode::Code => Mode::parse(mode.as_deref().unwrap_or_default()),
@@ -756,6 +764,8 @@ pub struct SessionSnapshot {
     pub id: String,
     pub title: String,
     pub workspace: String,
+    /// 会话绑定的应用模式（v0.10.0）：`code` / `work`
+    pub mode: String,
     pub updated_at: i64,
     pub messages: Vec<Value>,
     pub todos: Vec<Todo>,
@@ -771,6 +781,7 @@ pub fn load_sessions(state: State<'_, AppState>) -> Result<Vec<SessionSnapshot>,
             id: s.id,
             title: s.title,
             workspace: s.workspace,
+            mode: s.mode,
             updated_at: s.updated_at,
             messages: s.messages,
             todos: s.todos,
@@ -803,9 +814,12 @@ pub fn save_session(
     title: String,
     workspace: String,
     messages: Vec<Value>,
+    mode: Option<String>,
 ) -> Result<(), String> {
+    let mode = AppMode::parse(mode.as_deref().unwrap_or_default()).as_str();
     let db = state.db.lock().map_err(lock_err)?;
-    db::save_session(&db, &id, &title, &workspace, &messages).map_err(|e| e.to_string())
+    db::save_session_with_mode(&db, &id, &title, &workspace, mode, &messages)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -2428,6 +2442,7 @@ pub async fn remove_workspace(
     path: String,
     session_ids: Vec<String>,
 ) -> Result<(), String> {
+    let _ = path; // 保留参数兼容；删除按会话 id 精确执行
     {
         let mut sessions = state.sessions.lock().await;
         for id in &session_ids {
@@ -2435,7 +2450,12 @@ pub async fn remove_workspace(
         }
     }
     let db = state.db.lock().map_err(lock_err)?;
-    db::delete_workspace(&db, &path).map_err(|e| e.to_string())
+    // v0.10.0：只删本次提交的会话 id（当前模式列表），
+    // 不能按工作区路径整片删——同一目录下的另一模式会话会被误杀。
+    for id in &session_ids {
+        db::delete_session(&db, id).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// 列出本机可用于「在…中打开」的应用（v0.8.0）。

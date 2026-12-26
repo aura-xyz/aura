@@ -430,6 +430,7 @@ pub fn build_work_prompt_sections(
     workspace: &str,
     global_rules: &str,
     mode: Mode,
+    skill_index: &str,
     extra_paths: &[String],
     n_ctx: Option<usize>,
 ) -> Vec<PromptSection> {
@@ -482,6 +483,10 @@ pub fn build_work_prompt_sections(
     if let Some(sec) = runtime_context_section(n_ctx) {
         sections.push(sec);
     }
+    // 技能索引与 Code 共用同一份渲染：Work 保留 load_skill，办公 Prompt 与白名单同源
+    if let Some(sec) = skills_section(skill_index) {
+        sections.push(sec);
+    }
     if let Some(sec) = rules_section(global_rules) {
         sections.push(sec);
     }
@@ -493,12 +498,14 @@ pub fn build_work_system_prompt(
     workspace: &str,
     global_rules: &str,
     mode: Mode,
+    skill_index: &str,
     extra_paths: &[String],
 ) -> String {
     assemble_sections(&build_work_prompt_sections(
         workspace,
         global_rules,
         mode,
+        skill_index,
         extra_paths,
         None,
     ))
@@ -509,6 +516,7 @@ pub fn build_work_system_prompt_with_context(
     workspace: &str,
     global_rules: &str,
     mode: Mode,
+    skill_index: &str,
     extra_paths: &[String],
     n_ctx: usize,
 ) -> String {
@@ -516,6 +524,7 @@ pub fn build_work_system_prompt_with_context(
         workspace,
         global_rules,
         mode,
+        skill_index,
         extra_paths,
         Some(n_ctx),
     ))
@@ -910,25 +919,21 @@ mod tests {
 
     #[test]
     fn work_prompt_lists_only_whitelisted_tools() {
-        let p = build_work_system_prompt("/ws", "", Mode::Build, &[]);
+        let p = build_work_system_prompt("/ws", "", Mode::Build, "", &[]);
         for name in [
             "list_files",
             "read_file",
             "search_workspace",
             "write_file",
             "parse_document",
+            "load_skill",
         ] {
             assert!(p.contains(name), "Work prompt 缺少白名单工具 {name}");
         }
-        for blocked in [
-            "run_script",
-            "string_replace",
-            "replace_lines",
-            "load_skill",
-        ] {
+        for blocked in ["run_script", "string_replace", "replace_lines"] {
             assert!(!p.contains(blocked), "Work prompt 不应出现 {blocked}");
         }
-        for banned in ["终端", "编译", "git", "退出码", "# 技能"] {
+        for banned in ["终端", "编译", "git", "退出码"] {
             assert!(!p.contains(banned), "Work prompt 不应出现「{banned}」");
         }
         assert!(p.contains("<tool>"));
@@ -936,11 +941,26 @@ mod tests {
     }
 
     #[test]
+    fn work_prompt_injects_skill_index_and_keeps_office_semantics() {
+        let idx = "\n# 技能（Skills）\n- 会议纪要：整理会议记录\n";
+        let p = build_work_system_prompt("/ws", "", Mode::Build, idx, &[]);
+        assert!(p.contains("会议纪要：整理会议记录"), "Work prompt 应注入技能索引");
+        assert!(p.contains("load_skill"), "Work 白名单保留技能加载，guidance 应同源");
+        assert!(p.contains("办公任务规则"));
+        for blocked in ["run_script", "string_replace", "replace_lines"] {
+            assert!(!p.contains(blocked), "Work prompt 不应出现 {blocked}");
+        }
+        // 无技能时不出现空技能段
+        let plain = build_work_system_prompt("/ws", "", Mode::Build, "", &[]);
+        assert!(!plain.contains("# 技能"));
+    }
+
+    #[test]
     fn work_prompt_respects_mode_ceiling() {
-        let chat = build_work_system_prompt("/ws", "", Mode::Chat, &[]);
+        let chat = build_work_system_prompt("/ws", "", Mode::Chat, "", &[]);
         assert!(!chat.contains("write_file"));
         assert!(chat.contains("parse_document"));
-        let build = build_work_system_prompt("/ws", "", Mode::Build, &[]);
+        let build = build_work_system_prompt("/ws", "", Mode::Build, "", &[]);
         assert!(build.contains("write_file"));
         assert!(build.contains("# 办公任务规则"));
     }
@@ -948,7 +968,7 @@ mod tests {
     #[test]
     fn work_prompt_includes_paths_and_global_rules() {
         let paths = vec!["D:/docs".to_string()];
-        let p = build_work_system_prompt("/ws", "回答保持简洁", Mode::Build, &paths);
+        let p = build_work_system_prompt("/ws", "回答保持简洁", Mode::Build, "", &paths);
         assert!(p.contains("D:/docs"));
         assert!(p.contains("可访问路径"));
         assert!(p.contains("回答保持简洁"));
@@ -987,7 +1007,7 @@ mod tests {
     fn prompt_requires_json_escape_for_multiline_strings() {
         for p in [
             build_system_prompt("/ws", "", Mode::Build, "", &[]),
-            build_work_system_prompt("/ws", "", Mode::Build, &[]),
+            build_work_system_prompt("/ws", "", Mode::Build, "", &[]),
             build_compact_system_prompt("/ws", "", "", &[]),
         ] {
             assert!(p.contains("工具调用的 JSON 必须严格合法"));
@@ -1007,10 +1027,10 @@ mod tests {
 
     #[test]
     fn work_prompt_has_mode_discipline_and_capability_rules() {
-        let read = build_work_system_prompt("/ws", "", Mode::Chat, &[]);
+        let read = build_work_system_prompt("/ws", "", Mode::Chat, "", &[]);
         assert!(read.contains("# 当前模式：只读"));
         assert!(!read.contains("write_file"));
-        let build = build_work_system_prompt("/ws", "", Mode::Build, &[]);
+        let build = build_work_system_prompt("/ws", "", Mode::Build, "", &[]);
         assert!(build.contains("# 当前模式：执行（Build）"));
         assert!(build.contains("仍需用户审批"));
         assert!(build.contains("# 能力描述"));
@@ -1077,7 +1097,7 @@ mod tests {
             "Build 结构快照"
         );
 
-        let work = build_work_prompt_sections("/ws", "rules", Mode::Build, &paths, Some(65536));
+        let work = build_work_prompt_sections("/ws", "rules", Mode::Build, skill_idx, &paths, Some(65536));
         assert_eq!(
             layout(&work),
             vec![
@@ -1091,6 +1111,7 @@ mod tests {
                 "runtime:workspace",
                 "runtime:paths",
                 "runtime:runtime_context",
+                "runtime:skills",
                 "rules:rules",
             ],
             "Work 结构快照"
@@ -1160,12 +1181,12 @@ mod tests {
         ] {
             assert!(!chat.contains(banned), "Chat prompt 出现禁止词: {banned}");
         }
-        let work_chat = build_work_system_prompt_with_context("/ws", "", Mode::Chat, &[], 65536);
-        for banned in ["write_file", "run_script", "string_replace", "load_skill", "# 技能", "终端", "编译"] {
+        let work_chat = build_work_system_prompt_with_context("/ws", "", Mode::Chat, "", &[], 65536);
+        for banned in ["write_file", "run_script", "string_replace", "终端", "编译"] {
             assert!(!work_chat.contains(banned), "Work Chat prompt 出现禁止词: {banned}");
         }
-        let work_build = build_work_system_prompt_with_context("/ws", "", Mode::Build, &[], 65536);
-        for banned in ["run_script", "string_replace", "replace_lines", "load_skill", "# 技能", "终端", "编译"] {
+        let work_build = build_work_system_prompt_with_context("/ws", "", Mode::Build, "", &[], 65536);
+        for banned in ["run_script", "string_replace", "replace_lines", "终端", "编译"] {
             assert!(!work_build.contains(banned), "Work Build prompt 出现禁止词: {banned}");
         }
     }
@@ -1201,8 +1222,8 @@ mod tests {
             "易变内容应出现在运行时尾部"
         );
 
-        let wa = build_work_prompt_sections("/ws-a", "", Mode::Build, &[], None);
-        let wb = build_work_prompt_sections("/ws-b", "规则", Mode::Build, &paths_b, Some(65536));
+        let wa = build_work_prompt_sections("/ws-a", "", Mode::Build, "", &[], None);
+        let wb = build_work_prompt_sections("/ws-b", "规则", Mode::Build, skill_a, &paths_b, Some(65536));
         assert_eq!(stable_of(&wa), stable_of(&wb));
     }
 
@@ -1245,7 +1266,7 @@ mod tests {
             );
         }
         let allowed = crate::agent::mode::allowed_tool_names(Mode::Build, crate::agent::mode::AppMode::Work);
-        let work = build_work_prompt_sections("/ws", "", Mode::Build, &[], None);
+        let work = build_work_prompt_sections("/ws", "", Mode::Build, "", &[], None);
         let tools = work.iter().find(|s| s.id == "tools").unwrap();
         assert_eq!(tools.text, registry::prompt_section_for(&allowed).trim());
     }

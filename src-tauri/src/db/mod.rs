@@ -8,6 +8,8 @@ pub struct SavedSession {
     pub id: String,
     pub title: String,
     pub workspace: String,
+    /// 会话绑定的应用模式（v0.10.0）：`code` / `work`，旧会话默认 `code`
+    pub mode: String,
     pub updated_at: i64,
     pub messages: Vec<Value>,
     pub todos: Vec<crate::agent::Todo>,
@@ -39,6 +41,7 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
              history_json TEXT NOT NULL DEFAULT '[]',
              model_idx INTEGER NOT NULL DEFAULT 0,
              todos_json TEXT NOT NULL DEFAULT '[]',
+             mode TEXT NOT NULL DEFAULT 'code',
              updated_at INTEGER NOT NULL DEFAULT 0
          );
          -- v0.8.1 C49：agent 历史的增量存储。
@@ -160,6 +163,24 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), rusqlite::Error> {
             [],
         )?;
     }
+
+    // v0.10.0：会话级应用模式隔离。旧库补 mode 列（旧会话默认 code），
+    // 并把历史脏值归一；迁移可重复执行。
+    let has_mode = conn
+        .prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'mode'")?
+        .query([])?
+        .next()?
+        .is_some();
+    if !has_mode {
+        conn.execute(
+            "ALTER TABLE sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'code'",
+            [],
+        )?;
+    }
+    conn.execute(
+        "UPDATE sessions SET mode = 'code' WHERE mode NOT IN ('code', 'work')",
+        [],
+    )?;
 
     // v0.8.1 M2-08：老库的 mcp_servers 需要补四列。以 tool_limit 为哨兵，
     // 四列总是一起添加；SQLite 的 ADD COLUMN 不支持 IF NOT EXISTS，所以
@@ -499,6 +520,7 @@ pub fn remove_allowlist(conn: &Connection, path: &str) -> Result<bool, rusqlite:
     Ok(n > 0)
 }
 
+/// 保存会话（兼容旧调用：未指定模式时按 `code` 落库）。
 pub fn save_session(
     conn: &Connection,
     id: &str,
@@ -506,13 +528,28 @@ pub fn save_session(
     workspace: &str,
     messages: &[Value],
 ) -> Result<(), rusqlite::Error> {
+    save_session_with_mode(conn, id, title, workspace, "code", messages)
+}
+
+/// 保存会话并持久化所属应用模式（v0.10.0）。
+pub fn save_session_with_mode(
+    conn: &Connection,
+    id: &str,
+    title: &str,
+    workspace: &str,
+    mode: &str,
+    messages: &[Value],
+) -> Result<(), rusqlite::Error> {
+    let mode = crate::agent::mode::AppMode::parse(mode).as_str();
     conn.execute(
-        "INSERT INTO sessions (id, title, workspace, updated_at) VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO sessions (id, title, workspace, mode, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
              workspace = excluded.workspace,
+             mode = excluded.mode,
              updated_at = excluded.updated_at",
-        params![id, title, workspace, now()],
+        params![id, title, workspace, mode, now()],
     )?;
     conn.execute("DELETE FROM messages WHERE session_id = ?1", params![id])?;
     let mut stmt =
@@ -755,31 +792,48 @@ pub fn list_workspaces(conn: &Connection) -> Result<Vec<String>, rusqlite::Error
 
 pub fn load_sessions(conn: &Connection) -> Result<Vec<SavedSession>, rusqlite::Error> {
     let mut stmt = conn.prepare_cached(
-        "SELECT id, title, workspace, updated_at FROM sessions ORDER BY updated_at DESC",
+        "SELECT id, title, workspace, mode, updated_at FROM sessions ORDER BY updated_at DESC",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, String>(2)?,
-            row.get::<_, i64>(3)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, i64>(4)?,
         ))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, title, workspace, updated_at) = row?;
+        let (id, title, workspace, mode, updated_at) = row?;
         let messages = load_messages(conn, &id)?;
         let todos = load_todos(conn, &id)?;
         out.push(SavedSession {
             id,
             title,
             workspace,
+            mode: crate::agent::mode::AppMode::parse(&mode).as_str().to_string(),
             updated_at,
             messages,
             todos,
         });
     }
     Ok(out)
+}
+
+/// 读取会话绑定的应用模式（v0.10.0）。会话尚未落库时返回 `None`，
+/// 由调用方回落到当前全局模式。
+pub fn load_session_app_mode(
+    conn: &Connection,
+    id: &str,
+) -> Result<Option<crate::agent::mode::AppMode>, rusqlite::Error> {
+    let mut stmt = conn.prepare_cached("SELECT mode FROM sessions WHERE id = ?1")?;
+    let mut rows = stmt.query(params![id])?;
+    let Some(row) = rows.next()? else {
+        return Ok(None);
+    };
+    let raw: String = row.get(0)?;
+    Ok(Some(crate::agent::mode::AppMode::parse(&raw)))
 }
 
 /// 物理删除空会话：没有任何消息，或工作区字段为空（历史脏数据）。
@@ -1456,6 +1510,92 @@ mod tests {
         assert_eq!(history.len(), 2);
         assert_eq!(history[0]["content"], "一");
         assert_eq!(history[1]["content"], "新的一轮");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    // ---- v0.10.0 会话级应用模式迁移 ----
+
+    /// 老库没有 mode 列：open() 自动补列，旧会话默认 code。
+    #[test]
+    fn open_migrates_legacy_table_without_mode_column() {
+        let dir = std::env::temp_dir().join(format!(
+            "aura-db-test-{}-{}",
+            std::process::id(),
+            "legacy-mode"
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("legacy.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE sessions (
+                 id TEXT PRIMARY KEY,
+                 title TEXT NOT NULL,
+                 workspace TEXT NOT NULL,
+                 history_json TEXT NOT NULL DEFAULT '[]',
+                 model_idx INTEGER NOT NULL DEFAULT 0,
+                 todos_json TEXT NOT NULL DEFAULT '[]',
+                 updated_at INTEGER NOT NULL DEFAULT 0
+             );
+             INSERT INTO sessions (id, title, workspace, updated_at)
+             VALUES ('old', '旧会话', 'E:/dev/aura', 1);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let conn = open(&path).unwrap();
+        let loaded = load_sessions(&conn).unwrap();
+        let old = loaded.iter().find(|s| s.id == "old").unwrap();
+        assert_eq!(old.mode, "code", "旧会话必须默认归入 Code 模式");
+        assert_eq!(
+            load_session_app_mode(&conn, "old").unwrap(),
+            Some(crate::agent::mode::AppMode::Code)
+        );
+        assert_eq!(load_session_app_mode(&conn, "missing").unwrap(), None);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 迁移必须幂等且不得覆盖已绑定的 work 会话。
+    #[test]
+    fn mode_migration_is_idempotent_and_preserves_work_sessions() {
+        let dir = std::env::temp_dir().join(format!(
+            "aura-db-test-{}-{}",
+            std::process::id(),
+            "mode-idempotent"
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("t.db");
+        let conn = open(&path).unwrap();
+        save_session_with_mode(&conn, "w1", "办公", "E:/docs", "work", &[]).unwrap();
+        save_session(&conn, "c1", "代码", "E:/dev/aura", &[]).unwrap();
+        drop(conn);
+
+        for _ in 0..2 {
+            let conn = open(&path).unwrap();
+            let loaded = load_sessions(&conn).unwrap();
+            let w = loaded.iter().find(|s| s.id == "w1").unwrap();
+            let c = loaded.iter().find(|s| s.id == "c1").unwrap();
+            assert_eq!(w.mode, "work");
+            assert_eq!(c.mode, "code");
+            assert_eq!(
+                load_session_app_mode(&conn, "w1").unwrap(),
+                Some(crate::agent::mode::AppMode::Work)
+            );
+        }
+
+        // 重命名/重存同一会话不应丢失模式
+        let conn = open(&path).unwrap();
+        save_session_with_mode(&conn, "w1", "办公改名", "E:/docs", "work", &[]).unwrap();
+        assert_eq!(
+            load_session_app_mode(&conn, "w1").unwrap(),
+            Some(crate::agent::mode::AppMode::Work)
+        );
+        // 脏值（历史手工写入）读取时归一为 code
+        conn.execute("UPDATE sessions SET mode = 'bogus' WHERE id = 'w1'", [])
+            .unwrap();
+        let loaded = load_sessions(&conn).unwrap();
+        assert_eq!(loaded.iter().find(|s| s.id == "w1").unwrap().mode, "code");
 
         std::fs::remove_dir_all(&dir).ok();
     }

@@ -1235,12 +1235,13 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
         // 当前「执行模式 ∩ 应用模式」实际可用的工具名：Work 提示词与原生 tools 共用。
         let allowed_names = allowed_tool_names(ctx.mode, ctx.app_mode);
         let system = if ctx.app_mode == AppMode::Work {
-            // Work 固定使用办公提示词：不注入技能索引，小模型也不走只读精简版
-            // （精简版会漏掉 write_file / parse_document）。
+            // Work 固定使用办公提示词：注入技能索引（白名单保留 load_skill），
+            // 小模型也不走只读精简版（精简版会漏掉 write_file / parse_document）。
             build_work_system_prompt_with_context(
                 &ws_display,
                 ctx.global_rules,
                 ctx.mode,
+                &skill_index,
                 ctx.extra_paths,
                 limit,
             )
@@ -2371,13 +2372,21 @@ mod tests {
 
     #[test]
     fn work_mode_allows_only_office_whitelist() {
-        for name in ["list_files", "read_file", "search_workspace", "write_file", "parse_document"] {
+        for name in [
+            "list_files",
+            "read_file",
+            "search_workspace",
+            "write_file",
+            "parse_document",
+            "load_skill",
+        ] {
             assert!(
                 tool_permitted(Mode::Build, AppMode::Work, name, &[]).is_ok(),
                 "Work + Build 应放行白名单工具 {name}"
             );
         }
-        for blocked in ["run_script", "string_replace", "replace_lines", "load_skill"] {
+        // run_script 等命令执行类工具在 Rust 闸门硬拦截，不只靠 UI 隐藏
+        for blocked in ["run_script", "string_replace", "replace_lines"] {
             let err = tool_permitted(Mode::Build, AppMode::Work, blocked, &[]).unwrap_err();
             assert!(err.contains("Aura Work"), "拒绝应说明 Work 模式：{err}");
             assert!(err.contains("Aura Code"), "拒绝应指引切回 Code：{err}");

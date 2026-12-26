@@ -53,13 +53,14 @@ pub enum AppMode {
 ///
 /// 注意：这是**工具名白名单**而非 `ToolKind`——Work 放行 `write_file` 但
 /// 屏蔽同为 Write 类的 `string_replace` / `replace_lines`，也屏蔽
-/// `load_skill`、`run_script` 与所有 MCP 动态工具。
+/// `run_script` 与所有 MCP 动态工具；文档读写、搜索与技能加载保留。
 pub const WORK_TOOLS: &[&str] = &[
     "list_files",
     "read_file",
     "search_workspace",
     "write_file",
     "parse_document",
+    "load_skill",
 ];
 
 impl AppMode {
@@ -113,6 +114,15 @@ pub fn allowed_tool_names(mode: Mode, app_mode: AppMode) -> Vec<&'static str> {
             .filter(|n| registry::find(n).is_some() && mode.allows(n))
             .collect(),
     }
+}
+
+/// 会话级应用模式的权威值：会话行已绑定模式时以会话为准，忽略全局切换。
+///
+/// 前端每次切换 `appMode` 只切「当前视图」；真正发给模型的工具注入与
+/// 提示词必须跟**这个会话落库的模式**走，否则切到 Work 后再发旧 Code
+/// 会话的消息会意外套上办公白名单，反之亦然。
+pub fn resolve_session_app_mode(stored: Option<AppMode>, fallback: AppMode) -> AppMode {
+    stored.unwrap_or(fallback)
 }
 
 impl Mode {
@@ -337,7 +347,6 @@ mod tests {
             "run_script",
             "string_replace",
             "replace_lines",
-            "load_skill",
             "some_mcp_tool",
         ] {
             assert!(!AppMode::Work.allows(blocked), "Work 应拒绝 {blocked}");
@@ -358,12 +367,14 @@ mod tests {
                 "read_file",
                 "search_workspace",
                 "write_file",
-                "parse_document"
+                "parse_document",
+                "load_skill"
             ]
         );
         let chat = allowed_tool_names(Mode::Chat, AppMode::Work);
         assert!(!chat.contains(&"write_file"));
         assert!(chat.contains(&"parse_document"));
+        assert!(chat.contains(&"load_skill"));
         // Code 保持按 kind 展开
         let code_build = allowed_tool_names(Mode::Build, AppMode::Code);
         assert!(code_build.contains(&"run_script"));
@@ -376,7 +387,43 @@ mod tests {
         assert!(msg.contains("run_script"));
         assert!(msg.contains("write_file"));
         assert!(msg.contains("parse_document"));
+        assert!(msg.contains("load_skill"));
         assert!(msg.contains("Aura Code"));
         assert!(!msg.contains("replace_lines"));
+    }
+
+    #[test]
+    fn work_blocks_command_execution() {
+        assert!(!AppMode::Work.allows("run_script"));
+        let err = tool_permitted_error_for_work("run_script");
+        assert!(err.contains("Aura Work"));
+        assert!(err.contains("Aura Code"));
+    }
+
+    fn tool_permitted_error_for_work(name: &str) -> String {
+        AppMode::work_reject_reason(name)
+    }
+
+    #[test]
+    fn session_app_mode_wins_over_global_switch() {
+        // 会话已绑定 Work：即使全局切回 Code，发送仍按 Work 生效
+        assert_eq!(
+            resolve_session_app_mode(Some(AppMode::Work), AppMode::Code),
+            AppMode::Work
+        );
+        // 会话已绑定 Code：全局切到 Work 也不能把旧会话变成办公白名单
+        assert_eq!(
+            resolve_session_app_mode(Some(AppMode::Code), AppMode::Work),
+            AppMode::Code
+        );
+        // 未落库的新会话才回落到当前全局模式
+        assert_eq!(
+            resolve_session_app_mode(None, AppMode::Work),
+            AppMode::Work
+        );
+        assert_eq!(
+            resolve_session_app_mode(None, AppMode::Code),
+            AppMode::Code
+        );
     }
 }
