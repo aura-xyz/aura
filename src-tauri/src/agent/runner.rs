@@ -16,8 +16,8 @@ use super::keepawake::KeepAwake;
 use super::mode::{allowed_tool_names, AppMode, Mode};
 use super::parser::{Event, Finish, Parser};
 use super::prompt::{
-    build_compact_system_prompt, build_system_prompt, build_work_system_prompt,
-    is_small_model, todo_update_brief,
+    build_compact_system_prompt_with_context, build_system_prompt_with_context,
+    build_work_system_prompt_with_context, is_small_model, todo_update_brief,
 };
 use super::skill::{self, SkillManifest};
 use super::todo;
@@ -154,6 +154,133 @@ fn tool_result_tag(name: &str, args: &Value, body: &str) -> String {
             target.replace('"', "'"),
             body
         )
+    }
+}
+
+/// 已通过解析/权限/节流检查、等待与同批其他只读工具并发的调用。
+struct PendingRead {
+    name: String,
+    args: Value,
+}
+
+/// 工具执行完成后统一写时间线、发 UI 事件并生成回填正文。
+///
+/// 串行路径与只读并行批共用，保证两条路径的 observable 行为一致。
+fn record_tool_outcome(
+    ctx: &TurnContext<'_>,
+    tl_seq: &mut i64,
+    rounds: usize,
+    name: &str,
+    args: &Value,
+    exec: Result<tools::ToolOutput, tools::ToolFail>,
+    tool_ms: i64,
+) -> String {
+    match exec {
+        Ok(out) => {
+            record_timeline(
+                ctx,
+                *tl_seq,
+                rounds as i64,
+                crate::timeline::EntryKind::Tool,
+                out.label.clone(),
+                Some(format!(
+                    "参数：{}\n结果：{}",
+                    truncate_tail(&args.to_string(), 400),
+                    truncate_tail(&out.result, 600)
+                )),
+                true,
+                Some(tool_ms),
+            );
+            *tl_seq += 1;
+            // Exec 类工具的结果是命令输出，交给前端折叠展示
+            let detail = if name.starts_with("run_script") {
+                Some(out.result.clone())
+            } else {
+                None
+            };
+            emit_action_detail(
+                ctx.app,
+                ctx.session_id,
+                name,
+                &out.label,
+                true,
+                detail,
+                Some(tool_ms),
+                out.diff.clone(),
+            );
+            out.result
+        }
+        Err(fail) => {
+            record_timeline(
+                ctx,
+                *tl_seq,
+                rounds as i64,
+                crate::timeline::EntryKind::Tool,
+                fail.label.clone(),
+                Some(format!(
+                    "参数：{}\n错误：{}",
+                    truncate_tail(&args.to_string(), 400),
+                    fail.error
+                )),
+                false,
+                Some(tool_ms),
+            );
+            *tl_seq += 1;
+            emit_action_detail(
+                ctx.app,
+                ctx.session_id,
+                name,
+                &fail.label,
+                false,
+                Some(fail.error.clone()),
+                Some(tool_ms),
+                None,
+            );
+            format!("Error: {}", fail.error)
+        }
+    }
+}
+
+/// 按原调用顺序并发执行已准备好的只读调用（并发上限见
+/// [`super::tool_batch::MAX_READONLY_PARALLEL`]），结果与事件顺序严格不变。
+async fn flush_parallel_reads(
+    ctx: &TurnContext<'_>,
+    pending: &mut Vec<PendingRead>,
+    rounds: usize,
+    tl_seq: &mut i64,
+    results: &mut Vec<String>,
+) {
+    if pending.is_empty() {
+        return;
+    }
+    let items = std::mem::take(pending);
+    let scope = ctx.scope.clone();
+    let mut futures = Vec::with_capacity(items.len());
+    for item in items {
+        let scope = scope.clone();
+        futures.push(async move {
+            let started = Instant::now();
+            let result = tools::execute(scope, item.name.clone(), item.args.clone()).await;
+            let elapsed = started.elapsed().as_millis() as i64;
+            (item, result, elapsed)
+        });
+    }
+    let finished = crate::agent::tool_batch::run_bounded_in_order(
+        futures,
+        crate::agent::tool_batch::MAX_READONLY_PARALLEL,
+    )
+    .await;
+    for (item, result, tool_ms) in finished {
+        let body = record_tool_outcome(
+            ctx,
+            tl_seq,
+            rounds,
+            &item.name,
+            &item.args,
+            result,
+            tool_ms,
+        );
+        results.push(tool_result_tag(&item.name, &item.args, &body));
     }
 }
 
@@ -1091,26 +1218,29 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
         let system = if ctx.app_mode == AppMode::Work {
             // Work 固定使用办公提示词：不注入技能索引，小模型也不走只读精简版
             // （精简版会漏掉 write_file / parse_document）。
-            build_work_system_prompt(
+            build_work_system_prompt_with_context(
                 &ws_display,
                 ctx.global_rules,
                 ctx.mode,
                 ctx.extra_paths,
+                limit,
             )
         } else if use_compact_prompt(is_small, ctx.mode) {
-            build_compact_system_prompt(
+            build_compact_system_prompt_with_context(
                 &ws_display,
                 ctx.global_rules,
                 &skill_index,
                 ctx.extra_paths,
+                limit,
             )
         } else {
-            build_system_prompt(
+            build_system_prompt_with_context(
                 &ws_display,
                 ctx.global_rules,
                 ctx.mode,
                 &skill_index,
                 ctx.extra_paths,
+                limit,
             )
         };
         // 清单在每轮重建时注入：模型刚更新完的进度会在下一次工具调用时
@@ -1595,6 +1725,9 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
 
         let mut results: Vec<String> = Vec::new();
         let mut first_reject_reported = false;
+        // 连续只读调用缓冲：遇到写入 / 执行 / 审批 / 拒绝等屏障时冲刷，
+        // 保证结果、时间线与事件仍严格按调用顺序产生。
+        let mut pending_reads: Vec<PendingRead> = Vec::new();
 
         for raw_json in &tool_jsons {
             let next = match parse_tool_call(raw_json) {
@@ -1624,6 +1757,9 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
 
             match next {
                 Next::Reject(msg) => {
+                    // 拒绝是屏障：先冲刷之前的只读调用，保证顺序与事件一致
+                    flush_parallel_reads(&*ctx, &mut pending_reads, rounds, &mut tl_seq, &mut results)
+                        .await;
                     // 工具压根没执行成功，不应计入连续调用节流
                     consecutive.clear();
                     // 一轮可能有多个调用被拒，但界面只需一次说明，
@@ -1695,6 +1831,17 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                     let over_limit = seen >= limit as usize;
                     consecutive.insert(throttle, seen + 1);
 
+                    // 仅三个无副作用只读工具在未超限时进入并行缓冲；
+                    // 其余工具（写/执行/审批/技能/MCP）一律作为独占屏障。
+                    if !over_limit
+                        && crate::agent::tool_batch::is_parallel_readonly(&name)
+                    {
+                        pending_reads.push(PendingRead { name, args });
+                        continue;
+                    }
+                    flush_parallel_reads(&*ctx, &mut pending_reads, rounds, &mut tl_seq, &mut results)
+                        .await;
+
                     let body = if over_limit {
                         record_timeline(
                             ctx,
@@ -1759,98 +1906,38 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                         )
                         .await;
                         let tool_ms = tool_started.elapsed().as_millis() as i64;
-                        match tool_result {
-                            Ok(out) => {
-                                // 时间线：工具调用（含参数与耗时）
-                                record_timeline(
-                                    ctx,
-                                    tl_seq,
-                                    rounds as i64,
-                                    crate::timeline::EntryKind::Tool,
-                                    out.label.clone(),
-                                    Some(
-                                        format!(
-                                            "参数：{}\n结果：{}",
-                                            truncate_tail(
-                                                &args.to_string(),
-                                                400
-                                            ),
-                                            truncate_tail(&out.result, 600)
-                                        ),
-                                    ),
-                                    true,
-                                    Some(tool_ms),
-                                );
-                                tl_seq += 1;
-                                // Exec 类工具的结果是命令输出，交给前端折叠展示
-                                let detail = if name.starts_with("run_script") {
-                                    Some(out.result.clone())
-                                } else {
-                                    None
-                                };
-                                emit_action_detail(
-                                    ctx.app,
-                                    ctx.session_id,
-                                    &name,
-                                    &out.label,
-                                    true,
-                                    detail,
-                                    Some(tool_ms),
-                                    out.diff.clone(),
-                                );
-                                // v0.6.0：load_skill 成功后登记激活。用本轮
-                                // 扫描的快照登记而非重新扫——同轮内目录不会
-                                // 变，且快照与 L1 索引同源，保证模型看到的
-                                // 索引与生效的声明一致。
-                                if name == "load_skill" {
-                                    let want = args
-                                        .get("name")
-                                        .and_then(|v| v.as_str())
-                                        .unwrap_or("")
-                                        .trim();
-                                    if let Some(m) = skills.iter().find(|s| s.name == want) {
-                                        active_skills.push(m.clone());
-                                    }
-                                }
-                                out.result
-                            }
-                            Err(fail) => {
-                                // 时间线：失败的工具调用同样要记——
-                                // 「哪里失败了」往往比「失败了」更重要
-                                record_timeline(
-                                    ctx,
-                                    tl_seq,
-                                    rounds as i64,
-                                    crate::timeline::EntryKind::Tool,
-                                    fail.label.clone(),
-                                    Some(format!(
-                                        "参数：{}\n错误：{}",
-                                        truncate_tail(&args.to_string(), 400),
-                                        fail.error
-                                    )),
-                                    false,
-                                    Some(tool_ms),
-                                );
-                                tl_seq += 1;
-                                // 失败信息始终附带，便于用户看清原因
-                                emit_action_detail(
-                                    ctx.app,
-                                    ctx.session_id,
-                                    &name,
-                                    &fail.label,
-                                    false,
-                                    Some(fail.error.clone()),
-                                    Some(tool_ms),
-                                    None,
-                                );
-                                format!("Error: {}", fail.error)
+                        let succeeded = tool_result.is_ok();
+                        let body = record_tool_outcome(
+                            &*ctx,
+                            &mut tl_seq,
+                            rounds,
+                            &name,
+                            &args,
+                            tool_result,
+                            tool_ms,
+                        );
+                        // v0.6.0：load_skill 成功后登记激活。用本轮
+                        // 扫描的快照登记而非重新扫——同轮内目录不会
+                        // 变，且快照与 L1 索引同源，保证模型看到的
+                        // 索引与生效的声明一致。
+                        if succeeded && name == "load_skill" {
+                            let want = args
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim();
+                            if let Some(m) = skills.iter().find(|s| s.name == want) {
+                                active_skills.push(m.clone());
                             }
                         }
+                        body
                     };
                     results.push(tool_result_tag(&name, &args, &body));
                 }
             }
         }
+        // 本轮末尾停在只读调用上：统一冲刷剩余并行批
+        flush_parallel_reads(&*ctx, &mut pending_reads, rounds, &mut tl_seq, &mut results).await;
 
         ctx.history.push(json!({
             "role": "user",
