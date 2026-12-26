@@ -4,12 +4,13 @@
  * 主题分段器（bg-muted 轨道 + 主色激活胶囊）、强调色色板、三角色字号滑块、
  * 输入框 Markdown 与时间戳两个统一开关行。
  */
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   ACCENTS,
   ACCENT_IDS,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
+  normalizeCustomAccent,
 } from "../lib/theme";
 import SettingsCard from "./ui/SettingsCard";
 import Button from "./ui/Button";
@@ -55,6 +56,28 @@ const THEMES: { id: ThemeApi["theme"]; label: string }[] = [
 export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
   const markdownLive = useMarkdownLive();
   const showSessionTime = useShowSessionTime();
+  const [hexDraft, setHexDraft] = useState(theme.customAccent ?? "");
+  const [hexError, setHexError] = useState("");
+
+  useEffect(() => {
+    setHexDraft(theme.customAccent ?? "");
+    setHexError("");
+  }, [theme.customAccent]);
+
+  const pickerValue =
+    theme.customAccent ?? ACCENTS[theme.accent].light.brand;
+
+  function applyCustom(raw: string) {
+    const normalized = normalizeCustomAccent(raw);
+    if (!normalized) {
+      setHexError("请输入有效的十六进制颜色（例如 #339CFF）");
+      return false;
+    }
+    setHexError("");
+    setHexDraft(normalized);
+    theme.setCustomAccent(normalized);
+    return true;
+  }
   const fontRows: {
     label: string;
     value: number;
@@ -99,35 +122,94 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
           </div>
         </div>
 
-        {/* 强调色：五档覆盖 --brand / --link / --bubble-user，
-            色值全部过了对比度门禁（见 contrast.test） */}
-        <div className="flex items-center justify-between gap-3 py-4">
-          <span className="text-base font-medium text-primary">强调色</span>
-          <div role="group" aria-label="强调色" className="flex items-center gap-2.5">
-            {ACCENT_IDS.map((id) => {
-              const selected = theme.accent === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => theme.setAccent(id)}
-                  aria-label={ACCENTS[id].label}
-                  aria-pressed={selected}
-                  title={`强调色：${ACCENTS[id].label}`}
-                  style={{ backgroundColor: ACCENTS[id].light.brand }}
-                  className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 ${
-                    selected
-                      ? "ring-2 ring-primary-500 ring-offset-2 ring-offset-elevated"
-                      : ""
-                  }`}
-                >
-                  {selected && (
-                    <Check size={12} className="text-inverse" aria-hidden />
-                  )}
-                </button>
-              );
-            })}
+        {/* 强调色：五档预设 + 自定义调色盘/hex。预设覆盖 --brand / --link /
+            --bubble-user；自定义由 useTheme 派生对比度达标色并以行内变量覆盖。 */}
+        <div className="py-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-base font-medium text-primary">强调色</span>
+            <div role="group" aria-label="强调色" className="flex items-center gap-2.5">
+              {ACCENT_IDS.map((id) => {
+                const selected = !theme.customAccent && theme.accent === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setHexDraft("");
+                      setHexError("");
+                      theme.setAccent(id);
+                    }}
+                    aria-label={ACCENTS[id].label}
+                    aria-pressed={selected}
+                    title={`强调色：${ACCENTS[id].label}`}
+                    style={{ backgroundColor: ACCENTS[id].light.brand }}
+                    className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 ${
+                      selected
+                        ? "ring-2 ring-primary-500 ring-offset-2 ring-offset-elevated"
+                        : ""
+                    }`}
+                  >
+                    {selected && (
+                      <Check size={12} className="text-inverse" aria-hidden />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-secondary">自定义</span>
+            <input
+              type="color"
+              aria-label="调色盘"
+              title="打开调色盘选择强调色"
+              value={pickerValue}
+              onChange={(e) => applyCustom(e.currentTarget.value)}
+              className="h-6 w-9 cursor-pointer rounded-md border border-default bg-elevated p-0.5"
+            />
+            <input
+              value={hexDraft}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setHexDraft(raw);
+                if (!raw.trim()) {
+                  setHexError("");
+                  return;
+                }
+                const normalized = normalizeCustomAccent(raw);
+                if (normalized) {
+                  setHexError("");
+                  theme.setCustomAccent(normalized);
+                } else {
+                  setHexError("请输入有效的十六进制颜色（例如 #339CFF）");
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  applyCustom(hexDraft);
+                }
+              }}
+              placeholder="#339CFF"
+              aria-label="自定义强调色 Hex"
+              spellCheck={false}
+              className="h-7 w-28 rounded-md border border-default bg-elevated px-2 font-mono text-sm text-primary outline-none transition-colors placeholder:text-tertiary focus:border-primary-500/45"
+            />
+            {theme.customAccent && (
+              <span className="text-xs text-secondary">
+                已应用自定义颜色
+                <span className="ml-1 font-mono text-tertiary">
+                  {theme.customAccent}
+                </span>
+              </span>
+            )}
+          </div>
+          {hexError && (
+            <p role="alert" className="mt-2 text-xs text-danger">
+              {hexError}
+            </p>
+          )}
         </div>
 
         <div className="py-4">

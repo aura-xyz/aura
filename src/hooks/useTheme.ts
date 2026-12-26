@@ -5,8 +5,10 @@ import {
   type ThemePreference,
   type FontRole,
   clampFontSize,
+  deriveAccentPalette,
   fontSizeField,
   loadTheme,
+  normalizeCustomAccent,
   DEFAULT_THEME,
   resolvedFontSizeVariable,
   saveTheme,
@@ -54,7 +56,26 @@ export function useTheme() {
 
   const updateAccent = useCallback((next: AccentId) => {
     setSettings((prev) => {
-      const nextSettings = { ...prev, accent: next };
+      // 选回预设时清掉自定义颜色，避免自定义继续覆盖
+      const nextSettings = { ...prev, accent: next, customAccent: null };
+      saveTheme(nextSettings);
+      return nextSettings;
+    });
+  }, []);
+
+  const updateCustomAccent = useCallback((next: string | null) => {
+    if (next === null) {
+      setSettings((prev) => {
+        const nextSettings = { ...prev, customAccent: null };
+        saveTheme(nextSettings);
+        return nextSettings;
+      });
+      return;
+    }
+    const normalized = normalizeCustomAccent(next);
+    if (!normalized) return;
+    setSettings((prev) => {
+      const nextSettings = { ...prev, customAccent: normalized };
       saveTheme(nextSettings);
       return nextSettings;
     });
@@ -101,8 +122,20 @@ export function useTheme() {
     root.style.colorScheme = resolved;
     // 与 dsh theme-presenter 一致，供将来原生标题栏跟随主题
     root.dataset.dsThemeSource = settings.preference;
-    // 强调色由 CSS 按 data-accent 覆盖 --brand/--link/--bubble-user
-    root.dataset.accent = settings.accent;
+    // 强调色：预设由 CSS 按 data-accent 覆盖 --brand/--link/--bubble-user；
+    // 自定义颜色则以行内变量覆盖（优先级高于 CSS 块，切换主题时重新派生）。
+    const customVars = ["--brand", "--brand-strong", "--link", "--bubble-user"] as const;
+    if (settings.customAccent) {
+      root.dataset.accent = "custom";
+      const palette = deriveAccentPalette(settings.customAccent)[resolved];
+      root.style.setProperty("--brand", palette.brand);
+      root.style.setProperty("--brand-strong", palette.brandStrong ?? palette.brand);
+      root.style.setProperty("--link", palette.link);
+      root.style.setProperty("--bubble-user", palette.bubbleUser);
+    } else {
+      root.dataset.accent = settings.accent;
+      for (const name of customVars) root.style.removeProperty(name);
+    }
     const body = document.body;
     for (const role of ["text", "code", "terminal"] as const) {
       const value = settings[fontSizeField(role)];
@@ -113,9 +146,11 @@ export function useTheme() {
   return {
     theme: settings.preference,
     accent: settings.accent,
+    customAccent: settings.customAccent,
     resolved,
     setTheme: update,
     setAccent: updateAccent,
+    setCustomAccent: updateCustomAccent,
     fontSize: settings.fontSize,
     codeFontSize: settings.codeFontSize,
     terminalFontSize: settings.terminalFontSize,

@@ -6,6 +6,8 @@
  * 后续组件统一引用，避免颜色分散在各个组件里。
  */
 
+import { contrastRatio } from "./contrast";
+
 export type ThemePreference = "light" | "dark" | "system";
 
 export type FontRole = "text" | "code" | "terminal";
@@ -16,9 +18,131 @@ export type AccentId = "blue" | "purple" | "green" | "orange" | "pink";
 export interface AccentPalette {
   /** 品牌锚点：发送按钮、进行中指示、选中竖线 */
   brand: string;
+  /** 悬停/按下态（自定义强调色时按主题派生） */
+  brandStrong?: string;
   link: string;
   /** 用户气泡底色（2 成 tint，v0.6.3 定的对比度下限） */
   bubbleUser: string;
+}
+
+type Rgb = [number, number, number];
+
+function hexToRgb(hex: string): Rgb {
+  const h = hex.replace(/^#/, "");
+  return [
+    parseInt(h.slice(0, 2), 16),
+    parseInt(h.slice(2, 4), 16),
+    parseInt(h.slice(4, 6), 16),
+  ];
+}
+
+function rgbToHex(rgb: Rgb): string {
+  return `#${rgb
+    .map((v) =>
+      Math.max(0, Math.min(255, Math.round(v)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ];
+}
+
+function scaleRgb(a: Rgb, factor: number): Rgb {
+  return [a[0] * factor, a[1] * factor, a[2] * factor];
+}
+
+/** 把任意输入收敛成小写 `#rrggbb`；不合法返回 null。 */
+export function normalizeCustomAccent(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  let h = value.trim().replace(/^#/, "");
+  if (h.length === 3) {
+    h = h
+      .split("")
+      .map((c) => c + c)
+      .join("");
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return null;
+  return `#${h.toLowerCase()}`;
+}
+
+/**
+ * 自定义强调色派生：以用户选的颜色为色相来源，派生亮/暗两套可用令牌。
+ *
+ * - `brand` / `brandStrong` / `link` 收敛到对表面底色 ≥ AA（4.5:1）的色阶，
+ *   避免 #339CFF 这类偏亮颜色直接当文字/按钮底色时对比度不足；
+ * - `bubbleUser` 用原色向表面混合出浅 tint（亮色）/ 深 tint（暗色），
+ *   正文在气泡上仍保持高对比度。
+ */
+export function deriveAccentPalette(hex: string): {
+  light: AccentPalette;
+  dark: AccentPalette;
+} {
+  const normalized = normalizeCustomAccent(hex) ?? "#2563eb";
+  const base = hexToRgb(normalized);
+  const white: Rgb = [255, 255, 255];
+  const nearBlack: Rgb = [10, 10, 10];
+  const threshold = 4.6;
+
+  const passesOn = (rgb: Rgb, backgrounds: string[]): boolean => {
+    const candidate = rgbToHex(rgb);
+    return backgrounds.every((bg) => contrastRatio(candidate, bg) >= threshold);
+  };
+
+  // 亮色：太亮就向黑色压暗（保留色相）；底色取白与浅灰两档
+  const lightSurfaces = ["#ffffff", "#f1f3f6"];
+  let lightRgb = base;
+  if (!passesOn(base, lightSurfaces)) {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (passesOn(scaleRgb(base, mid), lightSurfaces)) lo = mid;
+      else hi = mid;
+    }
+    lightRgb = scaleRgb(base, lo);
+  }
+  const lightBrand = rgbToHex(lightRgb);
+  const lightStrong = rgbToHex(scaleRgb(hexToRgb(lightBrand), 0.85));
+  const lightBubble = rgbToHex(mixRgb(white, base, 0.16));
+
+  // 暗色：太暗就向白色提亮；底色取纯黑与暗灰两档
+  const darkSurfaces = ["#0a0a0a", "#1c1c1e"];
+  let darkRgb = base;
+  if (!passesOn(base, darkSurfaces)) {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (passesOn(mixRgb(base, white, mid), darkSurfaces)) hi = mid;
+      else lo = mid;
+    }
+    darkRgb = mixRgb(base, white, hi);
+  }
+  const darkBrand = rgbToHex(darkRgb);
+  const darkStrong = rgbToHex(mixRgb(hexToRgb(darkBrand), white, 0.15));
+  const darkBubble = rgbToHex(mixRgb(nearBlack, base, 0.22));
+
+  return {
+    light: {
+      brand: lightBrand,
+      brandStrong: lightStrong,
+      link: lightBrand,
+      bubbleUser: lightBubble,
+    },
+    dark: {
+      brand: darkBrand,
+      brandStrong: darkStrong,
+      link: darkBrand,
+      bubbleUser: darkBubble,
+    },
+  };
 }
 
 /**
@@ -113,8 +237,10 @@ export function normalizeAccent(value: unknown): AccentId {
 
 export interface ThemeSettings {
   preference: ThemePreference;
-  /** 强调色（v0.8.0） */
+  /** 强调色预设（v0.8.0） */
   accent: AccentId;
+  /** 自定义强调色（v0.10.0，`#rrggbb`；非空时优先于预设） */
+  customAccent: string | null;
   fontSize: number;        // 内容字体大小 (px)
   codeFontSize: number;    // 代码字体大小 (px)
   terminalFontSize: number; // 终端字体大小 (px)
@@ -123,6 +249,7 @@ export interface ThemeSettings {
 export const DEFAULT_THEME: ThemeSettings = {
   preference: "system",
   accent: "blue",
+  customAccent: null,
   fontSize: 16,
   codeFontSize: 13,
   terminalFontSize: 13,
@@ -146,6 +273,7 @@ export function loadTheme(): ThemeSettings {
     return {
       ...DEFAULT_THEME,
       accent: normalizeAccent(parsed.accent),
+      customAccent: normalizeCustomAccent(parsed.customAccent),
       preference:
         parsed.preference === "light" || parsed.preference === "dark" || parsed.preference === "system"
           ? parsed.preference

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatioFixed, meetsAA } from "./contrast";
-import { ACCENTS, ACCENT_IDS } from "./theme";
+import { ACCENTS, ACCENT_IDS, deriveAccentPalette } from "./theme";
 
 // 令牌值镜像 src/index.css。改动 index.css 时必须同步这里，
 // 否则测试会变成「校验旧值」的假阴性。
@@ -138,6 +138,20 @@ describe("强调色五档的对比度", () => {
       const { light, dark } = ACCENTS[id];
       expect(meetsAA("#0f172a", light.bubbleUser), `${id} 亮色气泡正文`).toBe(true);
       expect(meetsAA("#f5f5f7", dark.bubbleUser), `${id} 暗色气泡正文`).toBe(true);
+    }
+  });
+});
+
+describe("自定义强调色的对比度", () => {
+  it("任意十六进制输入派生的令牌都不破 AA", () => {
+    for (const input of ["#339CFF", "#FFD400", "#00FF00", "#000000", "#FFFFFF", "#7C3AED"]) {
+      const { light, dark } = deriveAccentPalette(input);
+      expect(meetsAA(light.link, "#ffffff"), `${input} 亮色白底链接`).toBe(true);
+      expect(meetsAA(light.link, "#f1f3f6"), `${input} 亮色浅灰链接`).toBe(true);
+      expect(meetsAA(dark.link, "#0a0a0a"), `${input} 暗色黑底链接`).toBe(true);
+      expect(meetsAA(dark.link, "#1c1c1e"), `${input} 暗色深灰链接`).toBe(true);
+      expect(meetsAA("#0f172a", light.bubbleUser), `${input} 亮色用户气泡`).toBe(true);
+      expect(meetsAA("#f5f5f7", dark.bubbleUser), `${input} 暗色用户气泡`).toBe(true);
     }
   });
 });

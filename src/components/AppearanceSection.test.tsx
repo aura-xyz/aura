@@ -8,9 +8,11 @@ function api(overrides: Partial<ThemeApi> = {}): ThemeApi {
   return {
     theme: "light",
     accent: "blue",
+    customAccent: null,
     resolved: "light",
     setTheme: vi.fn(),
     setAccent: vi.fn(),
+    setCustomAccent: vi.fn(),
     fontSize: 16,
     codeFontSize: 13,
     terminalFontSize: 13,
@@ -105,5 +107,38 @@ describe("外观设置", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "紫" }));
     expect(t.setAccent).toHaveBeenCalledWith("purple");
+  });
+
+  it("支持 hex 自定义强调色并在合法时应用", () => {
+    const t = api();
+    render(<AppearanceSection theme={t} />);
+    const hex = screen.getByLabelText("自定义强调色 Hex");
+    fireEvent.change(hex, { target: { value: "#339CFF" } });
+    expect(t.setCustomAccent).toHaveBeenCalledWith("#339cff");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.change(hex, { target: { value: "not-a-color" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("有效的十六进制颜色");
+    expect(t.setCustomAccent).toHaveBeenCalledTimes(1);
+  });
+
+  it("调色盘选择颜色时应用 #rrggbb", () => {
+    const t = api();
+    render(<AppearanceSection theme={t} />);
+    fireEvent.change(screen.getByLabelText("调色盘"), {
+      target: { value: "#112233" },
+    });
+    expect(t.setCustomAccent).toHaveBeenCalledWith("#112233");
+  });
+
+  it("自定义颜色生效时预设不再显示为选中，并展示当前色值", () => {
+    const t = api({ customAccent: "#339cff" });
+    render(<AppearanceSection theme={t} />);
+    expect(screen.getByRole("button", { name: "蓝" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByText("已应用自定义颜色")).toBeInTheDocument();
+    expect(screen.getByLabelText("自定义强调色 Hex")).toHaveValue("#339cff");
   });
 });
