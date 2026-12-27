@@ -177,12 +177,20 @@ function toggleExpand(w: string) {
           onClick={toggleCollapsed}
           aria-label="Aura"
           title="Aura"
-          className="shrink-0 rounded-tag p-1.5 text-secondary transition-colors hover:bg-bubble hover:text-primary"
+          className={`shrink-0 rounded-tag text-secondary transition-colors hover:bg-bubble hover:text-primary ${
+            collapsed ? "p-1" : "p-1.5"
+          }`}
         >
-          <img src="/logo.png" alt="Aura" draggable={false} className="h-5 w-5" />
+          {/* 展开态 28px / 折叠态 24px：两边都保证 Logo 可辨认，不撑破 56px 列 */}
+          <img
+            src="/logo.png"
+            alt="Aura"
+            draggable={false}
+            className={`block shrink-0 select-none ${collapsed ? "h-6 w-6" : "h-7 w-7"}`}
+          />
         </button>
         <span
-          className={`${label} text-base font-semibold leading-5 tracking-[-0.02em] ${
+          className={`${label} text-lg font-semibold leading-6 tracking-[-0.02em] ${
             collapsed ? labelOff : labelOn
           }`}
         >

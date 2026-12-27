@@ -512,4 +512,23 @@ describe("Sidebar", () => {
     const row = container.querySelector("footer > div");
     expect(row?.className).toContain("flex-col");
   });
+  /// 品牌区（v0.10.0 修复）：展开态 Logo 28px、标题 text-lg；折叠态 Logo 保持 24px 可辨认
+  it("展开态放大 Logo 与标题，折叠态 Logo 同步适配", async () => {
+    const { container, unmount } = await mount();
+    const logo = container.querySelector('header img[alt="Aura"]') as HTMLImageElement;
+    expect(logo.className).toContain("h-7");
+    expect(logo.className).toContain("w-7");
+    expect(screen.getByText("Aura").className).toContain("text-lg");
+    unmount();
+
+    localStorage.setItem("aura-sidebar-collapsed", "1");
+    const second = await mount();
+    const collapsedLogo = second.container.querySelector(
+      'header img[alt="Aura"]',
+    ) as HTMLImageElement;
+    expect(collapsedLogo.className).toContain("h-6");
+    expect(collapsedLogo.className).toContain("w-6");
+    // 折叠态不渲染模式切换器（第 5 项引导会自动跳过该步）
+    expect(second.container.querySelector('[data-spotlight="mode-switcher"]')).toBeNull();
+  });
 });
