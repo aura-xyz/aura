@@ -1,4 +1,5 @@
 import type { Block } from "../store";
+import { stripProtocolTags } from "./protocolTags";
 
 /**
  * 从 assistant 消息的 blocks 提取纯文本。
@@ -9,7 +10,8 @@ import type { Block } from "../store";
 export function plainTextOf(blocks: Block[]): string {
   return blocks
     .filter((b) => b.kind === "text")
-    .map((b) => b.text)
+    .map((b) => stripProtocolTags(b.text).trim())
+    .filter(Boolean)
     .join("\n\n")
     .trim();
 }

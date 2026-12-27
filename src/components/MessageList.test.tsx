@@ -304,3 +304,63 @@ describe("右侧时间线的轮次锚点", () => {
     expect(wrappers[wrappers.length - 1].className).not.toContain("aura-msg-virtual");
   });
 });
+
+describe("正文残留协议标签", () => {
+  it("文本块里的 <answer> 标签不展示，正文保留", async () => {
+    vi.doMock("./Markdown", () => ({
+      default: ({ content }: { content: string }) => <div data-testid="md">{content}</div>,
+    }));
+    const messages = [
+      { id: "u1", role: "user" as const, content: "问" },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        blocks: [{ kind: "text" as const, text: "<answer>最终结论</answer>" }],
+      },
+    ];
+    const store = {
+      get activeSession() {
+        return { messages };
+      },
+      busy: false,
+      resendFrom: vi.fn(),
+      switchMessageVersion: vi.fn(),
+      beginEdit: vi.fn(),
+    };
+    vi.doMock("../store", () => ({ useStore: () => store }));
+
+    const { default: MessageList } = await import("./MessageList");
+    const { container } = render(<MessageList />);
+    const md = container.querySelector("[data-testid='md']")!;
+    expect(md.textContent).toBe("最终结论");
+    expect(container.textContent).not.toContain("answer");
+  });
+
+  it("只有协议块没有正文时不渲染空的 Markdown", async () => {
+    vi.doMock("./Markdown", () => ({
+      default: ({ content }: { content: string }) => <div data-testid="md">{content}</div>,
+    }));
+    const messages = [
+      { id: "u1", role: "user" as const, content: "问" },
+      {
+        id: "a1",
+        role: "assistant" as const,
+        blocks: [{ kind: "text" as const, text: "<tool>{\"name\":\"x\"}</tool>" }],
+      },
+    ];
+    const store = {
+      get activeSession() {
+        return { messages };
+      },
+      busy: false,
+      resendFrom: vi.fn(),
+      switchMessageVersion: vi.fn(),
+      beginEdit: vi.fn(),
+    };
+    vi.doMock("../store", () => ({ useStore: () => store }));
+
+    const { default: MessageList } = await import("./MessageList");
+    const { container } = render(<MessageList />);
+    expect(container.querySelector("[data-testid='md']")).toBeNull();
+  });
+});

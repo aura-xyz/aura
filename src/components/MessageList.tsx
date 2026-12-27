@@ -2,6 +2,7 @@ import { memo, useCallback, useDeferredValue, useMemo } from "react";
 import { LoaderCircle, Pencil } from "lucide-react";
 import { useStore, type Block, type ChatMessage } from "../store";
 import { plainTextOf } from "../lib/messageText";
+import { stripProtocolTags } from "../lib/protocolTags";
 import { CONTENT_WIDTH } from "../lib/layout";
 import { originalQuestion, userIndexForAssistant } from "../lib/history";
 import { groupBlocks } from "../lib/toolCalls";
@@ -15,8 +16,11 @@ import { ToolCallsGroup } from "./ToolCallsGroup";
 /** 单个非工具块的行渲染，key 由调用方按原下标给出 */
 function renderBlock(block: Block, key: number | string, running: boolean) {
   switch (block.kind) {
-    case "text":
-      return <Markdown key={key} content={block.text} />;
+    case "text": {
+      // 兜底剥离协议标签：旧历史会话或模型回显的 `<answer>` 不能当正文展示
+      const content = stripProtocolTags(block.text).trim();
+      return content ? <Markdown key={key} content={content} /> : null;
+    }
     case "action":
       // 正常路径下相邻 action 已被 ToolCallsGroup 接管，这里是兜底：
       // renderBlock 无 default 分支，漏掉 case 会静默不渲染。

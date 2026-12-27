@@ -119,7 +119,8 @@ impl SseParser {
                 self.out.push_back(text.to_string());
             }
         }
-        for key in ["reasoning", "reasoning_content"] {
+        // 本地/兼容服务常见的思考字段名：reasoning / reasoning_content / thinking
+        for key in ["reasoning", "reasoning_content", "thinking"] {
             if let Some(r) = delta.and_then(|d| d.get(key)).and_then(|r| r.as_str()) {
                 if !r.is_empty() {
                     self.reasoning.push_str(r);
@@ -174,6 +175,11 @@ impl SseParser {
         std::mem::take(&mut self.reasoning)
     }
 
+    /// 是否还有未取走的思考内容（流式唤醒用，取走前会一直为 true）。
+    pub fn has_reasoning(&self) -> bool {
+        !self.reasoning.is_empty()
+    }
+
     /// 取走累积的原生 tool_calls（空名条目一并丢弃：没有名字无法执行）。
     pub fn take_tool_calls(&mut self) -> Vec<NativeToolCall> {
         std::mem::take(&mut self.native_tools)
@@ -202,6 +208,12 @@ pub struct ChatStream {
     parser: SseParser,
     pending: Option<ApiError>,
     done: bool,
+    /// 是否用空串「心跳」唤醒消费方去取思考内容（仅 runner 打开）。
+    ///
+    /// 模型先长时间思考、正文还没来时，只收 reasoning 的帧不会产出 content，
+    /// 消费方 `stream.next()` 一直 Pending 看不到思考过程；打开后每有新的
+    /// reasoning 就先 yield 空串，runner 借此把它取走并发 `agent:thinking`。
+    ping_reasoning: bool,
     /// 本地单槽位信号量许可：随流存活，流结束/取消（Drop）时释放。
     _permit: Option<tokio::sync::OwnedSemaphorePermit>,
 }
@@ -213,6 +225,7 @@ impl ChatStream {
             parser: SseParser::new(),
             pending: None,
             done: false,
+            ping_reasoning: false,
             _permit: None,
         }
     }
@@ -225,6 +238,13 @@ impl ChatStream {
 
     pub fn take_reasoning(&mut self) -> String {
         self.parser.take_reasoning()
+    }
+
+    /// 打开思考心跳：有未取走的 reasoning 时 `poll_next` 返回 `Ok("")` 唤醒
+    /// 消费方来取走（正文优先，不改变正文分块顺序）。只给 runner 用，避免
+    /// 其它只读正文的调用方陷入空串循环。
+    pub fn enable_reasoning_pings(&mut self) {
+        self.ping_reasoning = true;
     }
 
     pub fn take_usage(&mut self) -> Option<TokenUsage> {
@@ -249,6 +269,9 @@ impl Stream for ChatStream {
         loop {
             if let Some(text) = this.parser.next() {
                 return Poll::Ready(Some(Ok(text)));
+            }
+            if this.ping_reasoning && this.parser.has_reasoning() {
+                return Poll::Ready(Some(Ok(String::new())));
             }
             if let Some(err) = this.pending.take() {
                 this.done = true;
@@ -321,6 +344,19 @@ mod tests {
         assert_eq!(parser.next().as_deref(), Some("答案"));
         assert_eq!(parser.take_reasoning(), "思考一思考二");
         assert_eq!(parser.take_reasoning(), "");
+    }
+
+    /// 本地兼容服务（部分 Ollama / llama.cpp 版本）用 `delta.thinking` 下思考内容
+    #[test]
+    fn sse_accumulates_thinking_field() {
+        let mut parser = SseParser::new();
+        let input = "data: {\"choices\":[{\"delta\":{\"thinking\":\"先想一步\"}}]}\n\
+              data: {\"choices\":[{\"delta\":{\"content\":\"答\"}}]}\n";
+        parser.feed(input.as_bytes());
+        assert!(parser.has_reasoning());
+        assert_eq!(parser.next().as_deref(), Some("答"));
+        assert_eq!(parser.take_reasoning(), "先想一步");
+        assert!(!parser.has_reasoning());
     }
 
     #[test]

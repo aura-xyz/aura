@@ -37,6 +37,8 @@ impl<R: tauri::Runtime> EventSink for AppHandle<R> {
 }
 
 pub const EV_CHUNK: &str = "agent:chunk";
+/// 思考过程（v0.10.0）：独立于正文流，前端渲染为可折叠思考块。
+pub const EV_THINKING: &str = "agent:thinking";
 pub const EV_ACTION: &str = "agent:action";
 pub const EV_NOTICE: &str = "agent:notice";
 /// 极简等待状态（本地模型首字前显示，非历史块，拿到首个数据即清除）。
@@ -775,50 +777,89 @@ fn strip_protocol_tags(raw: &str) -> String {
         out.push_str(&rest[..start]);
         let tail = &rest[start..];
         let Some(end) = tail.find('>') else {
-            // 未闭合的标签直接丢弃其后内容，避免把半截 JSON 当正文展示
+            // 尾部没有 `>`：只有像协议标签前缀（如只剩 `<answer`）才丢弃，
+            // 普通文本里的 `<`（如数学式）照原样保留
+            let norm = normalize_tag_text(tail);
+            let looks_like_tag = norm.starts_with('<')
+                && PROTOCOL_TAG_NAMES
+                    .iter()
+                    .any(|name| format!("<{name}").starts_with(&norm));
+            if !looks_like_tag {
+                out.push_str(tail);
+            }
+            rest = "";
             break;
         };
         let tag = &tail[..=end];
-        let is_open = tag.starts_with("<tool")
-            || tag.starts_with("<todo_plan")
-            || tag.starts_with("<todo_update");
-        // 闭合标签是机器协议的结尾，展示出来同样没有意义
-        let is_close = tag.starts_with("</tool")
-            || tag.starts_with("</todo_plan")
-            || tag.starts_with("</todo_update")
-            || tag.starts_with("</answer");
-        if is_open {
-            // 连同闭合标签与其中内容一起跳过
-            let after = &tail[end + 1..];
-            let closer = if tag.starts_with("<tool") {
-                "</tool>"
-            } else if tag.starts_with("<todo_plan") {
-                "</todo_plan>"
-            } else {
-                "</todo_update>"
-            };
-            match after.find(closer) {
-                Some(c) => {
-                    out.push('\n');
-                    rest = &after[c + closer.len()..];
-                }
-                None => {
-                    rest = "";
-                    break;
-                }
+        // 归一化识别：去掉空白 + 小写，`<ANSWER >` / `</ answer>` 也能剥
+        let norm = normalize_tag_text(tag);
+        if let Some(name) = norm
+            .strip_prefix("</")
+            .and_then(|s| s.strip_suffix('>'))
+        {
+            // 闭合标签本身不展示；answer/think 的正文已经单独流出
+            if PROTOCOL_TAG_NAMES.contains(&name) {
+                out.push('\n');
+                rest = &tail[end + 1..];
+                continue;
             }
-        } else if is_close {
-            out.push('\n');
-            rest = &tail[end + 1..];
-        } else {
-            out.push_str(tag);
-            rest = &tail[end + 1..];
+        } else if let Some(name) = norm.strip_prefix('<').and_then(|s| s.strip_suffix('>')) {
+            if PROTOCOL_TAG_NAMES.contains(&name) {
+                let after = &tail[end + 1..];
+                if name == "answer" {
+                    // `<answer>` 是正文的包裹标签：只剥标签、保留内容
+                    rest = after;
+                } else {
+                    // tool / todo_* / think：连同内容与闭合标签一起跳过
+                    let closer = format!("</{name}>");
+                    match find_close_tag(after, &closer) {
+                        Some(c) => {
+                            out.push('\n');
+                            rest = &after[c + closer.len()..];
+                        }
+                        None => {
+                            rest = "";
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
         }
+        // 未知标签（例如 Markdown 里的 `<kbd>`）原样保留
+        out.push_str(tag);
+        rest = &tail[end + 1..];
     }
     if !rest.is_empty() {
         out.push_str(rest);
     }
     out
+}
+
+/// 协议标签名（不含尖括号/斜杠）：这些标签永远不是给用户看的正文。
+const PROTOCOL_TAG_NAMES: &[&str] = &["tool", "answer", "todo_plan", "todo_update", "think"];
+
+fn normalize_tag_text(tag: &str) -> String {
+    tag.chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+/// 在 `after` 中找闭合标签（同样容忍大小写/空白），返回其在原串中的起始字节偏移。
+fn find_close_tag(after: &str, closer: &str) -> Option<usize> {
+    for (i, ch) in after.char_indices() {
+        if ch != '<' {
+            continue;
+        }
+        let Some(rel_end) = after[i..].find('>') else {
+            continue;
+        };
+        if normalize_tag_text(&after[i..=i + rel_end]) == closer {
+            return Some(i);
+        }
+    }
+    None
 }
 
 fn emit_cancelled(app: &dyn EventSink, session_id: &str) {
@@ -1474,11 +1515,14 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
 
         let mut parser = Parser::new();
         let mut turn_output = String::new();
+        let mut thinking_all = String::new();
         let mut tool_jsons: Vec<String> = Vec::new();
         let mut answered = false;
         let mut stream_err: Option<String> = None;
 
         let mut stream = fb.value;
+        // 思考内容实时展示：没有正文时也能靠空串心跳把 reasoning 取出来发事件
+        stream.enable_reasoning_pings();
         let mut was_cancelled = false;
         let mut idle_timed_out = false;
         let mut batcher = ChunkBatcher::new();
@@ -1516,10 +1560,23 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                         waiting = false;
                         emit_waiting(ctx.app, ctx.session_id, false, "");
                     }
+                    // 上游独立下发的 reasoning 字段（reasoning_content 等）：
+                    // 先排空正文聚合器保序，再作为思考块事件实时发出
+                    let thought = stream.take_reasoning();
+                    if !thought.is_empty() {
+                        batcher.flush(ctx.app, ctx.session_id);
+                        thinking_all.push_str(&thought);
+                        emit_text(ctx.app, ctx.session_id, EV_THINKING, &thought);
+                    }
                     let mut events = Vec::new();
                     parser.feed(&text, &mut events);
                     for ev in events {
                         match ev {
+                            Event::Thinking(t) => {
+                                batcher.flush(ctx.app, ctx.session_id);
+                                thinking_all.push_str(&t);
+                                emit_text(ctx.app, ctx.session_id, EV_THINKING, &t);
+                            }
                             Event::Chunk(t) => {
                                 turn_output.push_str(&t);
                                 if batcher.push(&t) {
@@ -1666,6 +1723,10 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
             let finish = parser.finish(&mut tail);
             for ev in tail {
                 match ev {
+                    Event::Thinking(t) => {
+                        thinking_all.push_str(&t);
+                        emit_text(ctx.app, ctx.session_id, EV_THINKING, &t);
+                    }
                     Event::Chunk(t) => {
                         turn_output.push_str(&t);
                         emit_text(ctx.app, ctx.session_id, EV_CHUNK, &t);
@@ -1698,16 +1759,21 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                 return Ok(());
             }
             if tool_jsons.is_empty() {
-                // content 为空但模型输出了 reasoning（思考）时，以思考内容兜底
+                // content 为空但模型输出了思考：思考块已经通过 agent:thinking 实时
+                // 展示过，这里只补取最后一段并把它写进历史，避免又判「空输出」重试。
                 if !has_visible_content(&turn_output) {
                     let reasoning = stream.take_reasoning();
                     if !reasoning.is_empty() {
-                        turn_output.push_str(&reasoning);
+                        thinking_all.push_str(&reasoning);
+                        emit_text(ctx.app, ctx.session_id, EV_THINKING, &reasoning);
+                    }
+                    if !thinking_all.is_empty() {
+                        turn_output.push_str(&thinking_all);
                         emit_text(
                             ctx.app,
                             ctx.session_id,
                             EV_NOTICE,
-                            "本轮仅有思考过程，已将其作为内容展示",
+                            "本轮仅有思考过程，已作为思考块展示",
                         );
                     }
                 }
@@ -1740,6 +1806,9 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
                     }
                     Finish::UnclosedTodo => {
                         "todo_update tag is not closed - 请输出完整的 <todo_update>...</todo_update>"
+                    }
+                    Finish::UnclosedThink => {
+                        "think tag is not closed - 思考结束后请关闭标签再输出 <answer>"
                     }
                     _ => "输出未包含合法的 <tool> 或 <answer> 标签，请严格按照协议输出",
                 };
@@ -2256,6 +2325,33 @@ mod tests {
         assert_eq!(strip_protocol_tags("纯文本"), "纯文本");
         // 闭合标签是机器协议的结尾，同样不该展示
         assert!(!strip_protocol_tags("正文</answer>后续").contains("answer"));
+    }
+
+    #[test]
+    fn strip_protocol_tags_strips_answer_tags_but_keeps_body() {
+        // 末尾残留的 <answer> 开标签不能当正文展示，正文照常保留
+        let text = strip_protocol_tags("<answer>最终结论</answer>");
+        assert_eq!(text.trim(), "最终结论");
+        assert!(!text.contains("answer"));
+
+        // 容错：标签内空白 / 大小写
+        let tolerant = strip_protocol_tags("<ANSWER >正文</ answer>");
+        assert_eq!(tolerant.trim(), "正文");
+        assert!(!tolerant.to_lowercase().contains("answer"));
+    }
+
+    #[test]
+    fn strip_protocol_tags_removes_think_blocks_and_tail_prefix() {
+        let text = strip_protocol_tags("A<think>内部推理</think>B");
+        assert!(text.contains('A') && text.contains('B'));
+        assert!(!text.contains("think") && !text.contains("内部推理"));
+
+        // 末尾半截标签（断流时只剩 `<answer`）直接丢掉，不展示也不吞前文
+        let tail = strip_protocol_tags("正常正文<answer");
+        assert_eq!(tail, "正常正文");
+
+        // 普通文本里的 `<`（数学式）不受影响
+        assert_eq!(strip_protocol_tags("1 < 2 且 3 > 2"), "1 < 2 且 3 > 2");
     }
 
     // ---- 端到端：模型原始输出 → 解析器 → 载荷 → 清单状态 ----

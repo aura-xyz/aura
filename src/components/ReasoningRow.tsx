@@ -18,10 +18,13 @@ interface Props {
 export const ReasoningRow = memo(function ReasoningRow({ text, running }: Props) {
   const [expanded, setExpanded] = useState(false);
 
+  // 兜底：思考文本里若混入标签记号（如模型回显的 think 标签），展示前去掉
+  const clean = useMemo(() => text.replace(/<\/?\s*think\s*>/gi, "").trim(), [text]);
+
   const firstLine = useMemo(() => {
-    const nl = text.indexOf("\n");
-    return nl === -1 ? text : text.slice(0, nl);
-  }, [text]);
+    const nl = clean.indexOf("\n");
+    return nl === -1 ? clean : clean.slice(0, nl);
+  }, [clean]);
 
   const summary = useMemo(() => firstLine.replace(/\*\*/g, ""), [firstLine]);
 
@@ -49,7 +52,7 @@ export const ReasoningRow = memo(function ReasoningRow({ text, running }: Props)
 
       {expanded && (
         <div className="mt-2 border-t border-line pt-3">
-          <Markdown content={text} />
+          <Markdown content={clean} />
         </div>
       )}
 

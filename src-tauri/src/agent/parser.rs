@@ -8,15 +8,20 @@ const TAGS: &[&str] = &[
     "</todo_plan>",
     "<todo_update>",
     "</todo_update>",
+    "<think>",
+    "</think>",
 ];
 
 const CLOSE_TOOL: &str = "</tool>";
 const CLOSE_ANSWER: &str = "</answer>";
 const CLOSE_PLAN: &str = "</todo_plan>";
 const CLOSE_UPDATE: &str = "</todo_update>";
+const CLOSE_THINK: &str = "</think>";
 
 pub enum Event {
     Chunk(String),
+    /// 思考内容（思考块）：独立于正文流，前端渲染为可折叠的思考过程。
+    Thinking(String),
     Tool(String),
     AnswerDone,
     /// `<todo_plan>` 的 JSON 载荷（不含标签本身）。
@@ -37,11 +42,13 @@ pub enum Finish {
     UnclosedTool,
     UnclosedPlan,
     UnclosedTodo,
+    UnclosedThink,
 }
 
 enum State {
     Raw,
     Probe(String),
+    Think,
     Tool,
     Answer,
     Plan,
@@ -54,29 +61,71 @@ enum Probe {
     Mismatch,
 }
 
+/// 归一化标签文本：去掉空白并转小写（`<ANSWER >` / `</ answer>` 都算已知标签）。
+///
+/// 模型（尤其本地小模型）偶尔写成 `<answer >`、`<ANSWER>`，严格匹配会把它
+/// 当正文漏出去；归一化只影响识别，未知标签仍按原文输出、不吞字符。
+fn normalize_tag(buf: &str) -> String {
+    let mut out = String::with_capacity(buf.len());
+    for ch in buf.chars() {
+        if ch.is_whitespace() {
+            continue;
+        }
+        for lower in ch.to_lowercase() {
+            out.push(lower);
+        }
+    }
+    out
+}
+
 fn classify_probe(buf: &str) -> Probe {
-    if let Some(tag) = TAGS.iter().find(|t| **t == buf) {
+    let norm = normalize_tag(buf);
+    if let Some(tag) = TAGS.iter().find(|t| **t == norm) {
         return Probe::Match(tag);
     }
-    if TAGS.iter().any(|t| t.starts_with(buf)) {
+    if TAGS.iter().any(|t| t.starts_with(&norm)) {
         return Probe::NeedMore;
     }
     Probe::Mismatch
 }
 
-fn safe_flush_len(s: &str) -> usize {
-    let bytes = s.as_bytes();
-    let max = (CLOSE_ANSWER.len() - 1).min(s.len());
-    for k in (1..=max).rev() {
-        if bytes[s.len() - k..] == CLOSE_ANSWER.as_bytes()[..k] {
-            return s.len() - k;
+/// 在缓冲区里找闭合标签（容忍标签内空白/大小写），返回 `(起始, 结束)` 字节区间。
+///
+/// `close_tag` 为归一化后的闭合标签（如 `</answer>`）。找不到返回 `None`。
+fn find_closing(buf: &str, close_tag: &str) -> Option<(usize, usize)> {
+    for (i, ch) in buf.char_indices() {
+        if ch != '<' {
+            continue;
+        }
+        let rel_end = buf[i..].find('>')?;
+        let end = i + rel_end + 1;
+        if normalize_tag(&buf[i..end]) == close_tag {
+            return Some((i, end));
+        }
+    }
+    None
+}
+
+/// 缓冲区末尾是否还在形成某个闭合标签；是则截到标签前，避免把半个标签
+/// （含 `< / answer >` 这类带空白写法）当正文先吐出去。
+fn safe_flush_len_for(s: &str, close_tag: &str) -> usize {
+    if let Some(lt) = s.rfind('<') {
+        let tail = &s[lt..];
+        let norm = normalize_tag(tail);
+        if !norm.ends_with('>') && close_tag.starts_with(&norm) {
+            return lt;
         }
     }
     s.len()
 }
 
+fn safe_flush_len(s: &str) -> usize {
+    safe_flush_len_for(s, CLOSE_ANSWER)
+}
+
 pub struct Parser {
     state: State,
+    think_buf: String,
     tool_buf: String,
     ans_buf: String,
     plan_buf: String,
@@ -87,6 +136,7 @@ impl Parser {
     pub fn new() -> Self {
         Self {
             state: State::Raw,
+            think_buf: String::new(),
             tool_buf: String::new(),
             ans_buf: String::new(),
             plan_buf: String::new(),
@@ -121,6 +171,10 @@ impl Parser {
                         Probe::Match(tag) => {
                             let _ = std::mem::take(buf);
                             match tag {
+                                "<think>" => {
+                                    self.think_buf.clear();
+                                    self.state = State::Think;
+                                }
                                 "<tool>" => {
                                     self.tool_buf.clear();
                                     self.state = State::Tool;
@@ -150,12 +204,34 @@ impl Parser {
                         }
                     }
                 }
+                State::Think => {
+                    // 思考块：像正文一样边到边吐（前端会折叠展示），直到
+                    // `</think>` 收口；没闭合时断流收尾把剩余内容吐出。
+                    self.think_buf.push_str(&rest);
+                    rest.clear();
+                    if let Some((start, end)) = find_closing(&self.think_buf, CLOSE_THINK) {
+                        let text: String = self.think_buf.drain(..start).collect();
+                        self.think_buf.drain(..end - start);
+                        if !text.is_empty() {
+                            out.push(Event::Thinking(text));
+                        }
+                        self.state = State::Raw;
+                        rest = std::mem::take(&mut self.think_buf);
+                    } else {
+                        let flush = safe_flush_len_for(&self.think_buf, CLOSE_THINK);
+                        if flush > 0 {
+                            let text: String = self.think_buf.drain(..flush).collect();
+                            out.push(Event::Thinking(text));
+                        }
+                        return;
+                    }
+                }
                 State::Tool => {
                     self.tool_buf.push_str(&rest);
                     rest.clear();
-                    if let Some(pos) = self.tool_buf.find(CLOSE_TOOL) {
-                        let json: String = self.tool_buf.drain(..pos).collect();
-                        self.tool_buf.drain(..CLOSE_TOOL.len());
+                    if let Some((start, end)) = find_closing(&self.tool_buf, CLOSE_TOOL) {
+                        let json: String = self.tool_buf.drain(..start).collect();
+                        self.tool_buf.drain(..end - start);
                         out.push(Event::Tool(json.trim().to_string()));
                         self.state = State::Raw;
                         rest = std::mem::take(&mut self.tool_buf);
@@ -166,9 +242,9 @@ State::Plan => {
                     // 不做流式预吐，避免把 JSON 一半一半地推给前端
                     self.plan_buf.push_str(&rest);
                     rest.clear();
-                    if let Some(pos) = self.plan_buf.find(CLOSE_PLAN) {
-                        let json: String = self.plan_buf.drain(..pos).collect();
-                        self.plan_buf.drain(..CLOSE_PLAN.len());
+                    if let Some((start, end)) = find_closing(&self.plan_buf, CLOSE_PLAN) {
+                        let json: String = self.plan_buf.drain(..start).collect();
+                        self.plan_buf.drain(..end - start);
                         let trimmed = json.trim().to_string();
                         if !trimmed.is_empty() {
                             out.push(Event::TodoPlan(trimmed));
@@ -181,9 +257,9 @@ State::Update => {
                     // 体量极小（一个 step_id + status），照 Plan/Plan 的做法整块吞下
                     self.upd_buf.push_str(&rest);
                     rest.clear();
-                    if let Some(pos) = self.upd_buf.find(CLOSE_UPDATE) {
-                        let json: String = self.upd_buf.drain(..pos).collect();
-                        self.upd_buf.drain(..CLOSE_UPDATE.len());
+                    if let Some((start, end)) = find_closing(&self.upd_buf, CLOSE_UPDATE) {
+                        let json: String = self.upd_buf.drain(..start).collect();
+                        self.upd_buf.drain(..end - start);
                         let trimmed = json.trim().to_string();
                         if !trimmed.is_empty() {
                             out.push(Event::TodoUpdate(trimmed));
@@ -195,10 +271,10 @@ State::Update => {
                 State::Answer => {
                     self.ans_buf.push_str(&rest);
                     rest.clear();
-                    match self.ans_buf.find(CLOSE_ANSWER) {
-                        Some(pos) => {
-                            let text: String = self.ans_buf.drain(..pos).collect();
-                            self.ans_buf.drain(..CLOSE_ANSWER.len());
+                    match find_closing(&self.ans_buf, CLOSE_ANSWER) {
+                        Some((start, end)) => {
+                            let text: String = self.ans_buf.drain(..start).collect();
+                            self.ans_buf.drain(..end - start);
                             if !text.is_empty() {
                                 out.push(Event::Chunk(text));
                             }
@@ -222,6 +298,13 @@ State::Update => {
 
     pub fn finish(&mut self, out: &mut Vec<Event>) -> Finish {
         match std::mem::replace(&mut self.state, State::Raw) {
+            State::Think => {
+                let buf = std::mem::take(&mut self.think_buf);
+                if !buf.is_empty() {
+                    out.push(Event::Thinking(buf));
+                }
+                Finish::UnclosedThink
+            }
             State::Answer => {
                 if !self.ans_buf.is_empty() {
                     out.push(Event::Chunk(std::mem::take(&mut self.ans_buf)));
@@ -255,7 +338,14 @@ State::Update => {
                 Finish::UnclosedTodo
             }
             State::Probe(buf) => {
-                out.push(Event::Chunk(buf));
+                // 尾部半截协议标签（如最后只剩 `<answer` / `</answer`）不能当
+                // 正文输出；确认不像任何协议标签前缀时才按原文吐回。
+                let norm = normalize_tag(&buf);
+                let looks_like_tag = !norm.is_empty()
+                    && TAGS.iter().any(|t| t.starts_with(&norm));
+                if !looks_like_tag {
+                    out.push(Event::Chunk(buf));
+                }
                 Finish::MissingTag
             }
             State::Raw => Finish::MissingTag,
@@ -582,5 +672,109 @@ mod tests {
         parser.feed("缀</answer>", &mut events);
         assert!(matches!(&events[1], Event::Chunk(t) if t == "缀"));
         assert!(matches!(events[2], Event::AnswerDone));
+    }
+
+    /// 思考标签：`<think>...</think>` 内走 Thinking 事件，正文只保留标签外内容
+    #[test]
+    fn think_blocks_route_to_thinking_events() {
+        let (events, _) = feed_all(&[
+            "先说明：",
+            "<think>先想一下，",
+            "</think>",
+            " <answer>正文</answer>",
+        ]);
+        let thinking: String = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Thinking(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            thinking.contains("先想一下"),
+            "思考内容不能丢：{thinking}"
+        );
+        let chunks: String = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Chunk(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(chunks, "先说明： 正文");
+        assert!(matches!(events.last(), Some(Event::AnswerDone)));
+    }
+
+    /// 思考标签跨分片：不把闭合标签拆半吐进思考内容
+    #[test]
+    fn think_tag_split_across_chunks() {
+        let (events, _) = feed_all(&[
+            "<thi",
+            "nk>甲乙",
+            "丙</thi",
+            "nk>正文",
+        ]);
+        let thinking: String = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Thinking(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(thinking, "甲乙丙");
+        let chunks: String = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Chunk(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(chunks, "正文");
+    }
+
+    /// 思考未闭合（断流 / 模型忘写闭合）：已收到的思考内容照样吐出，不吞掉
+    #[test]
+    fn unclosed_think_yields_partial_thinking() {
+        let (events, finish) = feed_all(&["<think>先思考一段"]);
+        let thinking: String = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Thinking(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(thinking, "先思考一段");
+        assert!(matches!(finish, Finish::UnclosedThink));
+    }
+
+    /// 标签容错：大小写与标签内空白（`<ANSWER >` / `</ answer>`）照样识别，不当正文漏出
+    #[test]
+    fn tag_matching_tolerates_case_and_spaces() {
+        let (events, _) = feed_all(&["<ANSWER >你好</ answer>", "尾巴"]);
+        let chunks: String = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Chunk(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(chunks, "你好尾巴");
+        assert!(events.iter().any(|e| matches!(e, Event::AnswerDone)));
+    }
+
+    /// 尾部半截协议标签（最后只剩 `<answer`）不当正文输出
+    #[test]
+    fn trailing_partial_answer_tag_is_not_emitted() {
+        let (events, finish) = feed_all(&["正文<answer"]);
+        let chunks: String = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Chunk(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(chunks, "正文");
+        assert!(!chunks.contains("answer"));
+        assert!(matches!(finish, Finish::MissingTag));
     }
 }

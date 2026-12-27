@@ -35,4 +35,9 @@ describe("plainTextOf", () => {
   it("空数组返回空串", () => {
     expect(plainTextOf([])).toBe("");
   });
+
+  it("剥离残留的 answer 标签，正文照常复制", () => {
+    const blocks = [block("text", "<answer>结论</answer>"), block("text", "   ")];
+    expect(plainTextOf(blocks)).toBe("结论");
+  });
 });
