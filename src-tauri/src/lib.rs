@@ -27,6 +27,7 @@ pub mod tools;
 pub mod update_log;
 pub mod updater;
 pub mod workbench;
+pub mod workspace;
 
 use commands::{
     add_allowlist_path, add_skill_source, check_allowlist_path, compact_session, delete_skill,
@@ -67,6 +68,7 @@ use terminal::{
     terminal_resize, terminal_write, TerminalManager,
 };
 use updater::{check_update, download_update};
+use workspace::create_temp_workspace;
 use workbench::{
     create_workspace_file, delete_workspace_entry, list_workspace_documents,
     record_workbench_action, rename_workspace_entry, search_workspace_files,
@@ -630,7 +632,8 @@ pub fn run() {
             get_onboarding_completed,
             set_onboarding_completed,
             get_spotlight_completed,
-            set_spotlight_completed
+            set_spotlight_completed,
+            create_temp_workspace
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

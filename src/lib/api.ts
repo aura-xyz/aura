@@ -98,6 +98,14 @@ export function getWorkspace(): Promise<string> {
   return invoke("get_workspace");
 }
 
+/**
+ * 无工作区模式：在用户主目录 `Aura/` 下按 `YYYY-MM-DD-HH-mm-ss` 建临时目录，
+ * 返回规范化路径；前端再走 `setWorkspace` 绑定到当前会话（受原有安全边界约束）。
+ */
+export function createTempWorkspace(): Promise<string> {
+  return invoke("create_temp_workspace");
+}
+
 export function getGlobalRules(): Promise<string> {
   return invoke("get_global_rules");
 }

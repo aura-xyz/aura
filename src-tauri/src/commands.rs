@@ -78,7 +78,7 @@ pub fn normalize_workspace_path(p: &std::path::Path) -> String {
     strip_extended_prefix(&p.display().to_string()).replace('\\', "/")
 }
 
-fn home_dir() -> Option<PathBuf> {
+pub(crate) fn home_dir() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)

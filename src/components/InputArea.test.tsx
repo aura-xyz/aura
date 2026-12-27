@@ -60,12 +60,15 @@ beforeEach(() => {
 });
 
 describe("InputArea", () => {
-  /// 未锁定时选择器照常工作：点它 → 弹目录选择 → 回传选中路径
+  /// 未锁定时选择器照常工作：点它 → 菜单选「选择文件夹…」→ 弹目录选择 → 回传选中路径
   it("未锁定时可点击选择工作区", async () => {
     const { props } = mount();
     await userEvent.click(screen.getByRole("button", { name: /工作区/ }));
-    expect(openMock).toHaveBeenCalledTimes(1);
-    expect(props.onWorkspaceChange).toHaveBeenCalledWith("E:/dev/picked");
+    await userEvent.click(await screen.findByRole("menuitem", { name: /选择文件夹/ }));
+    await waitFor(() => expect(openMock).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(props.onWorkspaceChange).toHaveBeenCalledWith("E:/dev/picked"),
+    );
   });
 
   /// v0.9.0：底座条只放上下文（工作区），模型胶囊在主卡操作栏右侧。
