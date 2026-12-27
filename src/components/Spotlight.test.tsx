@@ -72,23 +72,26 @@ describe("Spotlight 引导", () => {
 
     const dialog = screen.getByRole("dialog", { name: "界面引导" });
     expect(dialog).toBeTruthy();
-    expect(screen.getByText("应用模式切换")).toBeTruthy();
+    // 主输入框优先于模式切换
+    expect(screen.getByText("复合输入区")).toBeTruthy();
     expect(screen.getByText("1 / 3")).toBeTruthy();
     expect(screen.queryByText(/右侧工作台/)).toBeNull();
     expect(screen.queryByText(/命令面板/)).toBeNull();
 
-    // 高亮框外扩 6px 罩住目标；卡片在目标下方 12px 且夹在视口安全边距内
+    // 高亮框外扩 6px 罩住目标，且不做位移动画（避免滚动时高亮滞后偏移）
     const highlight = screen.getByTestId("spotlight-highlight");
-    expect(highlight.style.left).toBe("14px");
-    expect(highlight.style.top).toBe("14px");
-    expect(highlight.style.width).toBe("132px");
-    expect(highlight.style.height).toBe("36px");
+    expect(highlight.style.left).toBe("194px");
+    expect(highlight.style.top).toBe("594px");
+    expect(highlight.style.width).toBe("612px");
+    expect(highlight.style.height).toBe("92px");
     expect(highlight.className).toContain("pointer-events-none");
+    expect(highlight.className).not.toContain("transition");
     expect(highlight.style.boxShadow).toContain("9999px");
 
+    // 首选上置：600 - 180 - 12 = 408；水平居中 200 + 300 - 160 = 340
     const card = screen.getByTestId("spotlight-card");
-    expect(card.style.top).toBe("56px"); // 20 + 24 + 12
-    expect(card.style.left).toBe("8px"); // 居中算 -80 → 夹到 8
+    expect(card.style.top).toBe("408px");
+    expect(card.style.left).toBe("340px");
     expect(card.className).toContain("w-80");
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -98,15 +101,19 @@ describe("Spotlight 引导", () => {
     const onClose = vi.fn();
     render(<Spotlight onClose={onClose} />);
 
-    await userEvent.click(screen.getByRole("button", { name: /下一步/ }));
     expect(screen.getByText("复合输入区")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /上一步/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /下一步/ }));
+    expect(screen.getByText("应用模式切换")).toBeTruthy();
     expect(screen.getByText("2 / 3")).toBeTruthy();
-    // 输入区首选上置且上方空间足够：600 - 180 - 12 = 408
-    expect(screen.getByTestId("spotlight-card").style.top).toBe("408px");
+    // 模式切换首选下置：20 + 24 + 12
+    expect(screen.getByTestId("spotlight-card").style.top).toBe("56px");
 
     await userEvent.click(screen.getByRole("button", { name: /上一步/ }));
-    expect(screen.getByText("应用模式切换")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /上一步/ })).toBeNull();
+    expect(screen.getByText("复合输入区")).toBeTruthy();
+    // 输入区首选上置且上方空间足够：600 - 180 - 12 = 408
+    expect(screen.getByTestId("spotlight-card").style.top).toBe("408px");
 
     await userEvent.click(screen.getByRole("button", { name: /下一步/ }));
     await userEvent.click(screen.getByRole("button", { name: /下一步/ }));
@@ -204,5 +211,52 @@ describe("Spotlight 引导", () => {
     expect(screen.queryByRole("dialog", { name: "界面引导" })).toBeNull();
     expect(mockMark).toHaveBeenCalledWith(true);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("滚动或目标移动后按实时矩形重算高亮，无过渡延迟", () => {
+    const input = addTarget("input-area", { left: 200, top: 600, width: 600, height: 80 });
+    render(<Spotlight onClose={vi.fn()} />);
+    expect(screen.getByTestId("spotlight-highlight").style.left).toBe("194px");
+
+    input.rect.left = 100;
+    input.rect.top = 500;
+    input.rect.height = 120;
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    const highlight = screen.getByTestId("spotlight-highlight");
+    expect(highlight.style.left).toBe("94px");
+    expect(highlight.style.top).toBe("494px");
+    expect(highlight.style.height).toBe("132px");
+    expect(highlight.className).not.toContain("transition");
+  });
+
+  it("当前目标仍在时不因前面的步骤消失而跳步", async () => {
+    const input = addTarget("input-area", { left: 200, top: 600, width: 600, height: 80 });
+    addTarget("mode-switcher", { left: 20, top: 20, width: 120, height: 24 });
+    const footer = addTarget("sidebar-footer", { left: 16, top: 720, width: 200, height: 40 });
+    render(<Spotlight onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: /下一步/ }));
+    expect(screen.getByText("应用模式切换")).toBeTruthy();
+    expect(screen.getByText("2 / 3")).toBeTruthy();
+
+    input.el.remove();
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    // 当前「应用模式切换」仍在：继续展示它，序号变为 1 / 2，不跳到后面的步骤
+    expect(screen.getByText("应用模式切换")).toBeTruthy();
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    footer.el.remove();
+  });
+
+  it("目标部分超出视口时高亮框夹在视口内，不溢出屏幕", () => {
+    addTarget("mode-switcher", { left: -20, top: 700, width: 200, height: 100 });
+    render(<Spotlight onClose={vi.fn()} />);
+    const highlight = screen.getByTestId("spotlight-highlight");
+    expect(highlight.style.left).toBe("0px");
+    expect(highlight.style.top).toBe("694px");
+    expect(highlight.style.width).toBe("186px");
+    expect(highlight.style.height).toBe("74px");
   });
 });

@@ -29,21 +29,24 @@ export interface SpotlightStepDef {
 /**
  * 引导步骤（5 步）。目标缺失或折叠态（元素不可见）时组件会跳过该步，
  * 不会自动展开侧栏/右侧工作台。
+ *
+ * 顺序按用户最常看的入口排：主输入框 → 模式切换 → 右侧工作台 →
+ * 命令面板 → 侧栏底部用户/设置区。
  */
 export const SPOTLIGHT_STEPS: SpotlightStepDef[] = [
-  {
-    id: "mode",
-    target: "mode-switcher",
-    title: "应用模式切换",
-    body: "左上角切换 Aura Code / Aura Work；两种模式的会话与工作区相互隔离，不会串在一起。",
-    preferred: "bottom",
-  },
   {
     id: "input",
     target: "input-area",
     title: "复合输入区",
     body: "在这里描述任务：附件、工作区、模型与发送集中在同一处，回车即可发送。",
     preferred: "top",
+  },
+  {
+    id: "mode",
+    target: "mode-switcher",
+    title: "应用模式切换",
+    body: "左上角切换 Aura Code / Aura Work；两种模式的会话与工作区相互隔离，不会串在一起。",
+    preferred: "bottom",
   },
   {
     id: "workbench",

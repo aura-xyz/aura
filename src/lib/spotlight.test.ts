@@ -113,10 +113,11 @@ describe("步骤目标可见性", () => {
     add("sidebar-footer", { left: 10, top: 720, width: 200, height: 40 });
 
     const ids = availableSteps(doc).map((s) => s.id);
-    expect(ids).toEqual(["mode", "input", "footer"]);
+    expect(ids).toEqual(["input", "mode", "footer"]);
+    // 目标顺序：主输入框 → 模式切换 → 右侧工作台 → 命令面板 → 侧栏底部
     expect(SPOTLIGHT_STEPS.map((s) => s.id)).toEqual([
-      "mode",
       "input",
+      "mode",
       "workbench",
       "palette",
       "footer",

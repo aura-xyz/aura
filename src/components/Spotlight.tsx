@@ -13,6 +13,7 @@ import { useOverlay } from "../hooks/useOverlay";
 import {
   SPOTLIGHT_CARD_WIDTH,
   SPOTLIGHT_MARGIN,
+  SPOTLIGHT_STEPS,
   availableSteps,
   findSpotlightTarget,
   markSpotlightCompleted,
@@ -37,6 +38,8 @@ const HIGHLIGHT_PAD = 6;
 export default function Spotlight({ onClose }: Props) {
   const [steps, setSteps] = useState<SpotlightStepDef[]>(() => availableSteps(document));
   const [idx, setIdx] = useState(0);
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
   const [layout, setLayout] = useState<Layout | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const finishingRef = useRef(false);
@@ -60,21 +63,49 @@ export default function Spotlight({ onClose }: Props) {
   useLayoutEffect(() => {
     if (!step) return;
     const targetName = step.target;
+    const stepId = step.id;
+    const preferred = step.preferred;
+    let lastKey = "";
+    let lastLayout: Layout | null = null;
+
+    function apply(next: Layout | null) {
+      lastLayout = next;
+      setLayout((prev) => {
+        if (prev === next) return prev;
+        return next;
+      });
+    }
 
     function measure() {
-      const rect = visibleRect(findSpotlightTarget(document, targetName));
-      if (!rect) {
-        // 目标缺失（折叠 / 隐藏 / 换页）：跳到当前序号处下一可用的步骤
-        const list = availableSteps(document);
-        if (list.length === 0) {
-          finish();
-          return;
-        }
-        setLayout(null);
-        setSteps(list);
-        setIdx((i) => Math.min(i, list.length - 1));
+      // 每次都用实时可见目标刷新步骤表：别的目标消失/出现也要同步序号
+      const list = availableSteps(document);
+      if (list.length === 0) {
+        finish();
         return;
       }
+      const same = list.findIndex((s) => s.id === stepId);
+      if (same < 0) {
+        // 当前目标没了（折叠 / 隐藏 / 换页）：保持顺序找其后第一个可用步骤，
+        // 不死守旧下标；当前目标还在时只同步列表与序号，不跳步。
+        const curOrder = SPOTLIGHT_STEPS.findIndex((s) => s.id === stepId);
+        let next = list.findIndex(
+          (s) => SPOTLIGHT_STEPS.findIndex((x) => x.id === s.id) > curOrder,
+        );
+        if (next < 0) next = list.length - 1;
+        setLayout(null);
+        stepsRef.current = list;
+        setSteps(list);
+        setIdx(next);
+        return;
+      }
+      const idsKey = list.map((s) => s.id).join(",");
+      if (idsKey !== stepsRef.current.map((s) => s.id).join(",")) {
+        stepsRef.current = list;
+        setSteps(list);
+        setIdx(same);
+      }
+      const rect = visibleRect(findSpotlightTarget(document, targetName));
+      if (!rect) return;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const measuredW = cardRef.current?.offsetWidth || SPOTLIGHT_CARD_WIDTH;
@@ -87,17 +118,54 @@ export default function Spotlight({ onClose }: Props) {
         rect,
         { width, height },
         { width: vw, height: vh },
-        step!.preferred,
+        preferred,
       );
-      setLayout({ rect, card });
+      const key = [
+        rect.left,
+        rect.top,
+        rect.width,
+        rect.height,
+        card.left,
+        card.top,
+        card.placement,
+        width,
+        height,
+      ].join(",");
+      if (key === lastKey) return;
+      lastKey = key;
+      const next = { rect, card };
+      if (
+        lastLayout &&
+        lastLayout.rect.left === next.rect.left &&
+        lastLayout.rect.top === next.rect.top &&
+        lastLayout.rect.width === next.rect.width &&
+        lastLayout.rect.height === next.rect.height &&
+        lastLayout.card.left === next.card.left &&
+        lastLayout.card.top === next.card.top
+      ) {
+        return;
+      }
+      apply(next);
     }
 
     measure();
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
+    // 实时跟随：内层滚动、布局变化（输入框长高、面板展开）不会触发 resize，
+    // 滚动事件也可能被局部容器吞掉；逐帧以实时 getBoundingClientRect 校正。
+    let raf = 0;
+    const canRaf = typeof window.requestAnimationFrame === "function";
+    if (canRaf) {
+      const tick = () => {
+        measure();
+        raf = window.requestAnimationFrame(tick);
+      };
+      raf = window.requestAnimationFrame(tick);
+    }
     return () => {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
+      if (canRaf) window.cancelAnimationFrame(raf);
     };
   }, [step, finish]);
 
@@ -119,13 +187,22 @@ export default function Spotlight({ onClose }: Props) {
   if (!step) return null;
 
   const isLast = idx === steps.length - 1;
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 768;
   const highlightStyle = layout
-    ? {
-        left: Math.max(0, layout.rect.left - HIGHLIGHT_PAD),
-        top: Math.max(0, layout.rect.top - HIGHLIGHT_PAD),
-        width: layout.rect.width + HIGHLIGHT_PAD * 2,
-        height: layout.rect.height + HIGHLIGHT_PAD * 2,
-      }
+    ? (() => {
+        // 高亮框按实时视口夹取：目标半截贴边时只罩住可见部分，不溢出屏幕
+        const left = Math.max(0, layout.rect.left - HIGHLIGHT_PAD);
+        const top = Math.max(0, layout.rect.top - HIGHLIGHT_PAD);
+        const right = Math.min(vw, layout.rect.left + layout.rect.width + HIGHLIGHT_PAD);
+        const bottom = Math.min(vh, layout.rect.top + layout.rect.height + HIGHLIGHT_PAD);
+        return {
+          left,
+          top,
+          width: Math.max(0, right - left),
+          height: Math.max(0, bottom - top),
+        };
+      })()
     : undefined;
 
   return (
@@ -143,7 +220,7 @@ export default function Spotlight({ onClose }: Props) {
             boxShadow:
               "0 0 0 9999px color-mix(in srgb, var(--color-overlay, rgba(0, 0, 0, 0.45)) 55%, transparent)",
           }}
-          className="pointer-events-none fixed rounded-lg border-2 border-brand transition-[left,top,width,height] duration-150"
+          className="pointer-events-none fixed rounded-lg border-2 border-brand"
         />
       )}
 
