@@ -5,6 +5,7 @@
  * 条目标题 text-base 500，说明 text-sm secondary。右侧控件由调用方排布。
  */
 import type { ReactNode } from "react";
+import HelpTip from "./HelpTip";
 
 export interface SettingsCardProps {
   title?: ReactNode;
@@ -24,12 +25,12 @@ export default function SettingsCard({
       className={`rounded-lg border border-subtle bg-elevated p-5 shadow-xs ${className}`}
     >
       {title && (
-        <h2 className="text-base font-semibold text-primary">{title}</h2>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-base font-semibold text-primary">{title}</h2>
+          {description && <HelpTip label={description} />}
+        </div>
       )}
-      {description && (
-        <p className="mt-1 text-sm text-secondary">{description}</p>
-      )}
-      <div className={title || description ? "mt-4" : ""}>{children}</div>
+      <div className={title ? "mt-4" : ""}>{children}</div>
     </section>
   );
 }

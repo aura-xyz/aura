@@ -43,6 +43,7 @@ import Select from "../components/Select";
 import Button from "./ui/Button";
 import Input from "./ui/Input";
 import SettingsCard from "./ui/SettingsCard";
+import HelpTip from "./ui/HelpTip";
 import { modelCaption, modelRowInfo } from "../lib/modelDisplay";
 import { notify } from "../lib/notices";
 
@@ -480,10 +481,10 @@ export default function ModelSection() {
     <SettingsCard>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-primary">模型服务</h2>
-          <p className="mt-1 text-sm text-secondary">
-            密钥仅保存在本地；模型列表顺序即降级顺序。切换厂商会移除该卡片下已收藏的模型，请先确认无需再用。
-          </p>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-base font-semibold text-primary">模型服务</h2>
+            <HelpTip label="密钥仅保存在本地；模型列表顺序即降级顺序。切换厂商会移除该卡片下已收藏的模型，请先确认无需再用。" />
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button
@@ -1169,11 +1170,10 @@ export default function ModelSection() {
       )}
 
       <div className="mt-6 border-t border-subtle pt-5">
-        <h3 className="text-sm font-semibold text-primary">已收藏模型</h3>
-        <p className="mt-1 text-xs leading-relaxed text-secondary">
-          在上方供应商卡片中点击「获取模型列表」勾选收藏。已收藏模型按厂商分组，
-          点击即可设为当前模型；降级链按厂商分组内顺序排列
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-sm font-semibold text-primary">已收藏模型</h3>
+          <HelpTip label="在上方供应商卡片中点击「获取模型列表」勾选收藏。已收藏模型按厂商分组，点击即可设为当前模型；降级链按厂商分组内顺序排列。" />
+        </div>
         {pinnedGroups.length === 0 ? (
           <p className="mt-3 rounded-lg border border-dashed border-subtle px-3 py-4 text-center text-xs text-secondary">
             尚未收藏任何模型

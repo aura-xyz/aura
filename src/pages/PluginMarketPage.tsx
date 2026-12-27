@@ -66,6 +66,7 @@ import {
 } from "../lib/plugin";
 import { auditCounts } from "../lib/skill";
 import { refreshPlugins } from "../lib/pluginRegistry";
+import HelpTip from "../components/ui/HelpTip";
 
 interface Props {
   onClose: () => void;
@@ -404,13 +405,13 @@ export default function PluginMarketPage({ onClose }: Props) {
           返回对话
         </button>
 
-        <h1 className="mt-5 flex items-center gap-2 text-2xl font-semibold leading-tight tracking-[-0.03em]">
-          <Puzzle size={20} aria-hidden className="text-secondary" />
-          插件市场
-        </h1>
-        <p className="mt-2 text-sm text-secondary">
-          从官方与自定义来源浏览和安装插件；安装前会先展示权限与静态审查结果。
-        </p>
+        <div className="mt-5 flex items-center gap-1.5">
+          <h1 className="flex items-center gap-2 text-2xl font-semibold leading-tight tracking-[-0.03em]">
+            <Puzzle size={20} aria-hidden className="text-secondary" />
+            插件市场
+          </h1>
+          <HelpTip label="从官方与自定义来源浏览和安装插件；安装前会先展示权限与静态审查结果。" />
+        </div>
 
         {/* 页签 */}
         <div role="tablist" aria-label="插件市场页签" className="mt-5 flex items-center gap-1 border-b border-subtle">
@@ -683,9 +684,9 @@ export default function PluginMarketPage({ onClose }: Props) {
         {/* ─────────── 来源 ─────────── */}
         {tab === "sources" && (
           <div className="mt-4 flex flex-col gap-3">
-            <p className="text-xs leading-relaxed text-secondary">
-              来源按顺序合并：官方源永远排第一且不可删除，自定义源追加在后；
-              同一个插件 id 只保留最先出现的条目（官方优先），某个源失败不影响其它源。
+            <p className="flex items-center gap-1 text-xs text-secondary">
+              来源合并规则
+              <HelpTip label="来源按顺序合并：官方源永远排第一且不可删除，自定义源追加在后；同一个插件 id 只保留最先出现的条目（官方优先），某个源失败不影响其它源。" />
             </p>
 
             <form onSubmit={submitSource} className="flex items-center gap-2">

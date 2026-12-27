@@ -7,6 +7,7 @@
 import { useState } from "react";
 import SettingsCard from "./ui/SettingsCard";
 import Switch from "./Switch";
+import HelpTip from "./ui/HelpTip";
 import {
   loadNotificationSettings,
   saveNotificationSettings,
@@ -30,20 +31,18 @@ export default function NotificationSection() {
 
   return (
     <SettingsCard>
-      <h2 className="text-base font-semibold text-primary">通知</h2>
-      <p className="mt-1 text-sm leading-relaxed text-secondary">
-        使用系统原生通知（Windows / Linux）在 Aura 不在前台时提醒任务结果。
-      </p>
+      <div className="flex items-center gap-1.5">
+        <h2 className="text-base font-semibold text-primary">通知</h2>
+        <HelpTip label="使用系统原生通知（Windows / Linux）在 Aura 不在前台时提醒任务结果。" />
+      </div>
 
       <div className="mt-4 divide-y divide-subtle">
         <div className="flex items-center justify-between gap-3 pb-4">
           <div className="min-w-0">
-            <span className="text-base font-medium text-primary">
+            <span className="flex items-center gap-1.5 text-base font-medium text-primary">
               任务完成通知
+              <HelpTip label="模型完成一轮回复时发送系统通知。" />
             </span>
-            <p className="mt-0.5 text-sm leading-relaxed text-secondary">
-              模型完成一轮回复时发送系统通知。
-            </p>
           </div>
           <Switch
             checked={settings.taskDone}
@@ -54,12 +53,10 @@ export default function NotificationSection() {
 
         <div className="flex items-center justify-between gap-3 py-4">
           <div className="min-w-0">
-            <span className="text-base font-medium text-primary">
+            <span className="flex items-center gap-1.5 text-base font-medium text-primary">
               任务失败通知
+              <HelpTip label="请求失败或任务中断时发送系统通知。" />
             </span>
-            <p className="mt-0.5 text-sm leading-relaxed text-secondary">
-              请求失败或任务中断时发送系统通知。
-            </p>
           </div>
           <Switch
             checked={settings.taskFailed}
@@ -70,12 +67,10 @@ export default function NotificationSection() {
 
         <div className="flex items-center justify-between gap-3 pt-4">
           <div className="min-w-0">
-            <span className="text-base font-medium text-primary">
+            <span className="flex items-center gap-1.5 text-base font-medium text-primary">
               仅窗口不在前台时通知
+              <HelpTip label="只在 Aura 最小化或被其他窗口遮挡时提醒，避免打断当前操作；关闭后前台也会收到通知。" />
             </span>
-            <p className="mt-0.5 text-sm leading-relaxed text-secondary">
-              只在 Aura 最小化或被其他窗口遮挡时提醒，避免打断当前操作；关闭后前台也会收到通知。
-            </p>
           </div>
           <Switch
             checked={settings.backgroundOnly}

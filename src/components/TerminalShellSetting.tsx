@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import Select from "./Select";
+import HelpTip from "./ui/HelpTip";
 import {
   getTerminalShell,
   listShells,
@@ -100,10 +101,9 @@ export default function TerminalShellSetting() {
     <div>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-base font-medium text-primary">集成终端 Shell</p>
-          <p className="mt-1 text-sm leading-relaxed text-secondary">
-            右侧工作台新建终端时默认使用的 Shell；探测本机可用的
-            PowerShell / cmd / bash / zsh 等。所选 Shell 不可用时会自动回退系统默认并提示。
+          <p className="flex items-center gap-1.5 text-base font-medium text-primary">
+            集成终端 Shell
+            <HelpTip label="右侧工作台新建终端时默认使用的 Shell；探测本机可用的 PowerShell / cmd / bash / zsh 等。所选 Shell 不可用时会自动回退系统默认并提示。" />
           </p>
         </div>
         <button

@@ -25,6 +25,7 @@ import {
 import Badge from "./ui/Badge";
 import Button from "./ui/Button";
 import SettingsCard from "./ui/SettingsCard";
+import HelpTip from "./ui/HelpTip";
 
 const REPO_URL = "https://github.com/aura-xyz/aura";
 
@@ -139,14 +140,15 @@ export default function UpdateSection() {
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-base font-semibold text-primary">Aura</span>
+              <span className="flex items-center gap-1.5 text-base font-semibold text-primary">
+                Aura
+                <HelpTip label="当前版本与更新通道；更新完成后会自动重启应用。" />
+              </span>
               <Badge variant="neutral" mono>
                 v{version || "—"} · {channel}
               </Badge>
             </div>
-            <p className="mt-1 text-sm text-secondary">
-              当前版本与更新通道；更新完成后会自动重启应用。
-            </p>
+
           </div>
           <span
             className="shrink-0 font-mono text-xs text-tertiary"
@@ -158,7 +160,10 @@ export default function UpdateSection() {
       </SettingsCard>
 
       {/* 2. 检查更新区 */}
-      <SettingsCard title="检查更新">
+      <SettingsCard
+        title="检查更新"
+        description="检查是否有新版本。更新会在下载完成后自动重启应用。"
+      >
         <div className="flex flex-col gap-3">
           {state.kind === "checked" && state.result.kind === "up-to-date" && (
             <p className="flex items-center gap-2 text-sm text-secondary">
@@ -262,12 +267,6 @@ export default function UpdateSection() {
             </div>
           )}
 
-          {state.kind === "idle" && (
-            <p className="text-sm text-secondary">
-              检查是否有新版本。更新会在下载完成后自动重启应用。
-            </p>
-          )}
-
           <Button
             variant="primary"
             size="md"
@@ -288,9 +287,9 @@ export default function UpdateSection() {
       <SettingsCard title="更新设置">
         <div className="flex items-center justify-between gap-3 border-b border-subtle pb-3">
           <div className="min-w-0">
-            <p className="text-base font-medium text-primary">更新通道</p>
-            <p className="mt-0.5 text-sm text-secondary">
-              跟随 GitHub Releases 更新清单，正式版与预发布按版本号区分。
+            <p className="flex items-center gap-1.5 text-base font-medium text-primary">
+              更新通道
+              <HelpTip label="跟随 GitHub Releases 更新清单，正式版与预发布按版本号区分。" />
             </p>
           </div>
           <Badge variant="neutral" mono>

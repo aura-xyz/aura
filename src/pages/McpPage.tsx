@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import Switch from "../components/Switch";
 import Select from "../components/Select";
+import HelpTip from "../components/ui/HelpTip";
 import McpResourcePanel from "../components/McpResourcePanel";
 import McpPromptPanel from "../components/McpPromptPanel";
 import McpOAuthDialog from "../components/McpOAuthDialog";
@@ -123,10 +124,8 @@ export default function McpPage({ onClose }: Props) {
           <div className="flex items-center gap-2">
             <Plug size={16} className="shrink-0 text-secondary" />
             <h1 className="text-sm font-semibold">MCP</h1>
+            <HelpTip label="连接外部服务器，让 Aura 用上文件、数据库、搜索等扩展能力。打开开关后工具才会生效。" />
           </div>
-          <p className="mt-1 text-xs text-secondary">
-            连接外部服务器，让 Aura 用上文件、数据库、搜索等扩展能力。打开开关后工具才会生效。
-          </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <button
@@ -569,7 +568,10 @@ function DetailDrawer({
             <RefreshCw size={11} />
             重扫工具
           </button>
-          <span className="text-xs text-secondary">工具仅在执行任务时可用</span>
+          <span className="flex items-center gap-1 text-xs text-secondary">
+            工具权限
+            <HelpTip label="工具仅在执行任务时可用" side="top" />
+          </span>
         </div>
       </div>
     </div>

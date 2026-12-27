@@ -11,6 +11,7 @@ import {
   type SystemSettings,
 } from "../lib/api";
 import Switch from "./Switch";
+import HelpTip from "./ui/HelpTip";
 
 type Field = "prevent_sleep" | "autostart";
 
@@ -57,13 +58,13 @@ export default function SystemSettingsSection() {
 
       <div className="mt-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="text-base font-medium text-primary">运行时防止系统休眠</span>
-          <p className="mt-1 text-sm leading-relaxed text-secondary">
-            长任务执行期间保持系统唤醒，合上盖子仍会休眠。
-            {settings && !settings.prevent_sleep_supported && (
-              <span className="ml-1">当前平台暂不支持。</span>
-            )}
-          </p>
+          <span className="flex items-center gap-1.5 text-base font-medium text-primary">
+            运行时防止系统休眠
+            <HelpTip label="长任务执行期间保持系统唤醒，合上盖子仍会休眠。" />
+          </span>
+          {settings && !settings.prevent_sleep_supported && (
+            <p className="mt-1 text-xs text-warning">当前平台暂不支持。</p>
+          )}
         </div>
         <Switch
           label="运行时防止系统休眠"
@@ -75,10 +76,10 @@ export default function SystemSettingsSection() {
 
       <div className="mt-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="text-base font-medium text-primary">开机自动启动</span>
-          <p className="mt-1 text-sm leading-relaxed text-secondary">
-            登录系统后在后台启动 Aura（写入当前用户启动项，无需管理员权限）。
-          </p>
+          <span className="flex items-center gap-1.5 text-base font-medium text-primary">
+            开机自动启动
+            <HelpTip label="登录系统后在后台启动 Aura（写入当前用户启动项，无需管理员权限）。" />
+          </span>
         </div>
         <Switch
           label="开机自动启动"

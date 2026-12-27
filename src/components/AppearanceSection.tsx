@@ -13,6 +13,7 @@ import {
   normalizeCustomAccent,
 } from "../lib/theme";
 import SettingsCard from "./ui/SettingsCard";
+import HelpTip from "./ui/HelpTip";
 import Button from "./ui/Button";
 import { saveMarkdownLive } from "../lib/markdownLive";
 import { useMarkdownLive } from "../hooks/useMarkdownLive";
@@ -214,7 +215,10 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
 
         <div className="py-4">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-base font-medium text-primary">字号</span>
+            <span className="flex items-center gap-1.5 text-base font-medium text-primary">
+              字号
+              <HelpTip label="正文字号作用于对话消息，代码字号作用于代码块；终端字号作用于工具输出等宽文本。" />
+            </span>
             <Button
               variant="ghost"
               size="sm"
@@ -256,9 +260,7 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
               );
             })}
           </div>
-          <p className="mt-3 text-sm leading-relaxed text-secondary">
-            正文字号作用于对话消息，代码字号作用于代码块；终端字号作用于工具输出等宽文本。
-          </p>
+
         </div>
 
         <div className="flex items-center justify-between gap-3 py-4">

@@ -10,6 +10,7 @@ import {
   saveStartupView,
   type StartupView,
 } from "../lib/startup";
+import HelpTip from "./ui/HelpTip";
 
 export default function StartupSetting() {
   const [value, setValue] = useState<StartupView>(() => loadStartupView());
@@ -21,9 +22,9 @@ export default function StartupSetting() {
 
   return (
     <div>
-      <p className="text-base font-medium text-primary">启动界面</p>
-      <p className="mt-1 text-sm leading-relaxed text-secondary">
-        下次打开 Aura 时恢复上次的项目与会话，或直接进入一个新聊天（历史会话仍保留在侧栏）。
+      <p className="flex items-center gap-1.5 text-base font-medium text-primary">
+        启动界面
+        <HelpTip label="下次打开 Aura 时恢复上次的项目与会话，或直接进入一个新聊天（历史会话仍保留在侧栏）。" />
       </p>
       <div
         role="group"

@@ -9,6 +9,7 @@ import {
 import { listSkills } from "../lib/api";
 import { CONTENT_WIDTH } from "../lib/layout";
 import SkillCard from "./ui/SkillCard";
+import HelpTip from "./ui/HelpTip";
 import { useProfile } from "../lib/profile";
 
 /**
@@ -71,14 +72,18 @@ export default function StartScreen({
           draggable={false}
           className={`h-10 w-10 select-none ${playLogoIntro() ? "aura-logo-in" : ""}`}
         />
-        <h2 className="mt-3 text-xl font-bold tracking-[-0.02em] text-primary">
-          Aura
-        </h2>
-        <p className="mt-1 text-sm tracking-[0.01em] text-tertiary">
-          {isWork
-            ? "本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"
-            : "Minimal surface. Maximum logic."}
-        </p>
+        <div className="mt-3 flex items-center gap-1">
+          <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
+            Aura
+          </h2>
+          <HelpTip
+            label={
+              isWork
+                ? "本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"
+                : "Minimal surface. Maximum logic."
+            }
+          />
+        </div>
         <p className="mt-1.5 text-sm text-secondary">
           Hi，{profile.nickname}
         </p>

@@ -44,6 +44,7 @@ import {
 import { notify } from "../lib/notices";
 import SkillDetailDialog from "../components/SkillDetailDialog";
 import Switch from "../components/Switch";
+import HelpTip from "../components/ui/HelpTip";
 import { useConfirm } from "../hooks/useConfirm";
 
 interface Props {
@@ -614,10 +615,10 @@ export default function SkillsPage({ onClose }: Props) {
           返回对话
         </button>
 
-        <h1 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.03em]">Skills</h1>
-        <p className="mt-2 text-sm text-secondary">
-          技能让 Aura 在合适的时候掌握特定任务的做法；打开开关即可启用，关闭后不再使用。
-        </p>
+        <div className="mt-5 flex items-center gap-1.5">
+          <h1 className="text-2xl font-semibold leading-tight tracking-[-0.03em]">Skills</h1>
+          <HelpTip label="技能让 Aura 在合适的时候掌握特定任务的做法；打开开关即可启用，关闭后不再使用。" />
+        </div>
 
         <Tabs
           tab={tab}

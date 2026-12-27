@@ -12,6 +12,7 @@ import {
 import { notify } from "../lib/notices";
 import Button from "./ui/Button";
 import SettingsCard from "./ui/SettingsCard";
+import HelpTip from "./ui/HelpTip";
 
 /**
  * 设置 · 安全（v0.8.0 C43）。
@@ -142,13 +143,14 @@ export default function SecuritySection() {
       <div className="space-y-6">
       <h2 className="text-base font-semibold text-primary">安全</h2>
       <section>
-        <h2 className="flex items-center gap-2 text-base font-semibold text-primary">
-          <ShieldQuestion size={16} className="text-secondary" aria-hidden />
-          命令审批策略
-        </h2>
-        <p className="mt-1 text-sm text-secondary">
-          模型执行命令前的确认方式。会话内点过「允许并记住」的规则不再重复询问。
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-primary">
+            <ShieldQuestion size={16} className="text-secondary" aria-hidden />
+            命令审批策略
+          </h2>
+          <HelpTip label="模型执行命令前的确认方式。会话内点过「允许并记住」的规则不再重复询问。" />
+        </div>
+
         <div className="mt-3 space-y-2">
           {POLICIES.map((p) => {
             const active = policy === p.id;

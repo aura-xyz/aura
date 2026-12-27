@@ -36,6 +36,7 @@ import {
   publishWorkbenchContext,
 } from "../lib/workbenchContext";
 import type { SidebarTab } from "../lib/sidebarTabs";
+import HelpTip from "./ui/HelpTip";
 
 /** iframe 的加载状态；`blocked` 是超时推断，不是浏览器给的明确信号。 */
 type LoadState = "idle" | "loading" | "ready" | "blocked";
@@ -450,13 +451,12 @@ export function WebBrowserPanel({
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-50 text-primary-500">
             <Globe size={20} aria-hidden />
           </div>
-          <p className="text-sm text-secondary">
-            输入网址开始浏览，或直接输入关键词搜索。
-          </p>
-          <p className="max-w-[260px] text-sm leading-relaxed text-tertiary">
-            部分站点禁止被嵌入，会显示空白——可用右上角在系统浏览器打开。
-            仅支持 http / https，页面脚本在沙箱中运行。
-          </p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-sm text-secondary">
+              输入网址开始浏览，或直接输入关键词搜索。
+            </p>
+            <HelpTip label="部分站点禁止被嵌入，会显示空白——可用右上角在系统浏览器打开。仅支持 http / https，页面脚本在沙箱中运行。" />
+          </div>
         </div>
       )}
 

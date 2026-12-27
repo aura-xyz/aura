@@ -9,6 +9,7 @@ import SystemSettingsSection from "./SystemSettingsSection";
 import TerminalShellSetting from "./TerminalShellSetting";
 import StartupSetting from "./StartupSetting";
 import SettingsCard from "./ui/SettingsCard";
+import HelpTip from "./ui/HelpTip";
 import Button from "./ui/Button";
 import Input from "./ui/Input";
 import { resetFrecency } from "../lib/frecency";
@@ -73,9 +74,9 @@ export default function GeneralSection({
 
       <div className="mt-5 flex items-center justify-between gap-3 border-b border-subtle pb-5">
         <div className="min-w-0">
-          <p className="text-sm font-medium">最近使用</p>
-          <p className="mt-0.5 text-xs text-secondary">
-            命令面板与 /skill 列表按最近使用排序，最近用过的排前面
+          <p className="flex items-center gap-1.5 text-sm font-medium">
+            最近使用
+            <HelpTip label="命令面板与 /skill 列表按最近使用排序，最近用过的排前面" />
           </p>
         </div>
         <Button
@@ -94,9 +95,9 @@ export default function GeneralSection({
       {onRerunOnboarding && (
         <div className="mt-5 flex items-center justify-between gap-3 border-b border-subtle pb-5">
           <div className="min-w-0">
-            <p className="text-sm font-medium">首次运行向导</p>
-            <p className="mt-0.5 text-xs text-secondary">
-              重新打开引导：设置模式偏好、昵称与头像、模型、插件市场与外观
+            <p className="flex items-center gap-1.5 text-sm font-medium">
+              首次运行向导
+              <HelpTip label="重新打开引导：设置模式偏好、昵称与头像、模型、插件市场与外观" />
             </p>
           </div>
           <Button
@@ -113,9 +114,9 @@ export default function GeneralSection({
       {onReplaySpotlight && (
         <div className="mt-5 flex items-center justify-between gap-3 border-b border-subtle pb-5">
           <div className="min-w-0">
-            <p className="text-sm font-medium">界面引导</p>
-            <p className="mt-0.5 text-xs text-secondary">
-              重新播放主界面重点入口的轻量提示（模式切换、输入区、工作台、命令面板、设置）
+            <p className="flex items-center gap-1.5 text-sm font-medium">
+              界面引导
+              <HelpTip label="重新播放主界面重点入口的轻量提示（模式切换、输入区、工作台、命令面板、设置）" />
             </p>
           </div>
           <Button
@@ -131,12 +132,10 @@ export default function GeneralSection({
 
       <SkillMirrorSetting />
 
-      <label htmlFor="global-rules" className="mt-5 block text-base font-medium text-primary">
+      <label htmlFor="global-rules" className="mt-5 flex items-center gap-1.5 text-base font-medium text-primary">
         全局规则
+        <HelpTip label="每次请求自动附加到系统提示词，例如：使用中文回复、代码及时提交" />
       </label>
-      <p className="mt-1 text-sm text-secondary">
-        每次请求自动附加到系统提示词，例如：使用中文回复、代码及时提交
-      </p>
       <textarea
         id="global-rules"
         value={rules}
@@ -195,9 +194,9 @@ function SkillMirrorSetting() {
 
   return (
     <div className="mt-5 border-b border-subtle pb-5">
-      <p className="text-base font-medium text-primary">自定义技能源镜像</p>
-      <p className="mt-1 text-sm leading-relaxed text-secondary">
-        仅加速「自定义 skill 源」的下载（例如 https://ghfast.top/）。官方源已内置多家镜像，无需填写；留空即直连。镜像只用于 Aura 自身的请求，不影响你浏览器的访问。
+      <p className="flex items-center gap-1.5 text-base font-medium text-primary">
+        自定义技能源镜像
+        <HelpTip label="仅加速「自定义 skill 源」的下载（例如 https://ghfast.top/）。官方源已内置多家镜像，无需填写；留空即直连。镜像只用于 Aura 自身的请求，不影响你浏览器的访问。" />
       </p>
       <div className="mt-2 flex items-center gap-2">
         <Input

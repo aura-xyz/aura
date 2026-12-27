@@ -29,6 +29,7 @@ import {
   WrapText,
   X,
 } from "lucide-react";
+import HelpTip from "./ui/HelpTip";
 import {
   createWorkspaceFile,
   deleteWorkspaceEntry,
@@ -499,10 +500,10 @@ export function FileBrowserPanel({
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-sidebar px-6 text-center">
         <FolderOpen size={22} className="text-tertiary" aria-hidden />
-        <p className="text-sm text-secondary">尚未选择工作区</p>
-        <p className="text-xs leading-relaxed text-tertiary">
-          在开始页或输入框旁选择文件夹后，这里会列出工作区文件
-        </p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-sm text-secondary">尚未选择工作区</p>
+          <HelpTip label="在开始页或输入框旁选择文件夹后，这里会列出工作区文件" />
+        </div>
       </div>
     );
   }
