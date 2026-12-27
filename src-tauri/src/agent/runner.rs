@@ -1285,6 +1285,12 @@ pub async fn run_turn(ctx: &mut TurnContext<'_>, user_message: &str) -> Result<(
             skill::scan_with_globals(ctx.workspace),
             ctx.disabled_skills,
         );
+        // Code 模式不注入/不可加载内置办公技能；Work 保留
+        let skills = if ctx.app_mode == AppMode::Work {
+            skills
+        } else {
+            skill::without_office_builtins(skills)
+        };
         let skill_index = skill::render_index(&skills);
         // 当前「执行模式 ∩ 应用模式」实际可用的工具名：Work 提示词与原生 tools 共用。
         let allowed_names = allowed_tool_names(ctx.mode, ctx.app_mode);

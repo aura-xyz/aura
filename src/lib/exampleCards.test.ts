@@ -115,4 +115,29 @@ describe("buildExampleCards", () => {
   it("空列表返回空数组", () => {
     expect(buildExampleCards([])).toEqual([]);
   });
+
+  it("Code 模式不展示内置办公技能卡片，保留原有通用技能卡", () => {
+    const cards = buildExampleCards([
+      skill({ name: "doc-summary", description: "总结办公文档" }),
+      skill({ name: "email-polish", description: "润色邮件" }),
+      skill({ name: "meeting-notes", description: "整理会议纪要" }),
+      skill({ name: "office-template", description: "生成办公模板" }),
+      skill({ name: "sheet-extract", description: "提取表格数据" }),
+      skill({ name: "docx", description: "生成 Word 文档" }),
+      skill({ name: "pdf", description: "处理 PDF" }),
+      skill({ name: "skill-creator", description: "创建技能" }),
+    ]);
+    expect(cards.map((c) => c.name)).toEqual(["docx", "pdf", "skill-creator"]);
+  });
+
+  it("Work 模式保留办公内置技能卡片", () => {
+    const cards = buildExampleCards(
+      [
+        skill({ name: "doc-summary", description: "总结办公文档" }),
+        skill({ name: "docx", description: "生成 Word 文档" }),
+      ],
+      "work",
+    );
+    expect(cards.map((c) => c.name)).toEqual(["doc-summary", "docx"]);
+  });
 });

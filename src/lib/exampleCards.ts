@@ -1,4 +1,5 @@
 import type { SkillView } from "./api";
+import type { AppMode } from "./appMode";
 
 /**
  * 空状态示例卡片（v0.7.0）。
@@ -97,9 +98,25 @@ export const WORK_EXAMPLE_CARDS: ExampleCard[] = [
  * 只取**内置**技能：内置技能是随包发布的，出厂即有、必定可用。
  * 市场/本地技能依赖用户自己装，出现在引导卡片里可能点不动。
  */
-export function buildExampleCards(skills: SkillView[]): ExampleCard[] {
+/** 内置办公技能：只在 Aura Work 展示为推荐卡，Code 空状态不出现。 */
+export const OFFICE_BUILTIN_SKILLS: readonly string[] = [
+  "doc-summary",
+  "sheet-extract",
+  "email-polish",
+  "meeting-notes",
+  "office-template",
+];
+
+export function buildExampleCards(
+  skills: SkillView[],
+  appMode: AppMode = "code",
+): ExampleCard[] {
   const builtin = skills.filter(
-    (s) => s.source === "builtin" && s.enabled && s.description,
+    (s) =>
+      s.source === "builtin" &&
+      s.enabled &&
+      s.description &&
+      !(appMode === "code" && OFFICE_BUILTIN_SKILLS.includes(s.name)),
   );
   return builtin.slice(0, MAX_CARDS).map((s) => ({
     name: s.name,

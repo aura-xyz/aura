@@ -50,7 +50,7 @@ export default function StartScreen({
     let cancelled = false;
     listSkills()
       .then((skills) => {
-        if (!cancelled) setCards(buildExampleCards(skills));
+        if (!cancelled) setCards(buildExampleCards(skills, appMode));
       })
       .catch(() => {
         // 拿不到技能就只显示头部与输入区，不报错——开始界面不该有失败态
@@ -58,7 +58,7 @@ export default function StartScreen({
     return () => {
       cancelled = true;
     };
-  }, [isWork]);
+  }, [isWork, appMode]);
 
   return (
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 pb-[6vh] pt-0">

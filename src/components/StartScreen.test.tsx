@@ -211,3 +211,48 @@ describe("StartScreen", () => {
     expect(screen.getByText("Hi，小明")).toBeTruthy();
   });
 });
+
+describe("StartScreen Code 模式办公卡片过滤", () => {
+  it("Code 模式空状态过滤内置办公技能卡片，不显示办公推荐", async () => {
+    skillsMock.mockResolvedValue([
+      {
+        name: "doc-summary",
+        description: "总结办公文档",
+        version: "1",
+        source: "builtin",
+        allowed_tools: [],
+        enabled: true,
+        dir: "",
+        path: "",
+      },
+      {
+        name: "email-polish",
+        description: "润色邮件",
+        version: "1",
+        source: "builtin",
+        allowed_tools: [],
+        enabled: true,
+        dir: "",
+        path: "",
+      },
+      {
+        name: "docx",
+        description: "生成 Word 文档",
+        version: "1",
+        source: "builtin",
+        allowed_tools: [],
+        enabled: true,
+        dir: "",
+        path: "",
+      },
+    ]);
+    render(
+      <StartScreen appMode="code" onPick={() => {}}>
+        <textarea aria-label="输入" />
+      </StartScreen>,
+    );
+    expect(await screen.findByText("docx")).toBeInTheDocument();
+    expect(screen.queryByText("doc-summary")).toBeNull();
+    expect(screen.queryByText("email-polish")).toBeNull();
+  });
+});

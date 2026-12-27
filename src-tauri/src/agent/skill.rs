@@ -366,6 +366,29 @@ fn valid_name(name: &str) -> bool {
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
 }
 
+/// 内置办公技能名（随 Aura Work 办公场景提供）。
+///
+/// Code 模式下这些技能既不注入提示词索引，也不能被 `load_skill` 加载：
+/// 它们声明的多是办公文档工具，出现在 Code 的推荐位会误导用户。
+pub const OFFICE_BUILTIN_SKILLS: &[&str] = &[
+    "doc-summary",
+    "sheet-extract",
+    "email-polish",
+    "meeting-notes",
+    "office-template",
+];
+
+/// 过滤掉内置办公技能（仅限 `builtin` 来源；用户自己安装/工作区的同名技能保留）。
+pub fn without_office_builtins(skills: Vec<SkillManifest>) -> Vec<SkillManifest> {
+    skills
+        .into_iter()
+        .filter(|s| {
+            !(s.source == SkillSource::Builtin
+                && OFFICE_BUILTIN_SKILLS.contains(&s.name.as_str()))
+        })
+        .collect()
+}
+
 /// 生成 L1 索引段（注入 System Prompt）。
 ///
 /// 空列表返回空串——调用方据此整段跳过，不影响无技能用户的 prompt。
@@ -753,6 +776,53 @@ mod tests {
     }
 
     // ---- L1 索引 ----
+
+    #[test]
+    fn without_office_builtins_hides_only_builtin_office_skills() {
+        let builtin = |name: &str| SkillManifest {
+            name: name.into(),
+            description: format!("{name} 说明"),
+            version: "1.0.0".into(),
+            allowed_tools: vec![],
+            body: "b".into(),
+            source: SkillSource::Builtin,
+            dir: PathBuf::new(),
+        };
+        let skills = vec![
+            builtin("doc-summary"),
+            builtin("email-polish"),
+            builtin("sheet-extract"),
+            builtin("meeting-notes"),
+            builtin("office-template"),
+            builtin("docx"),
+            builtin("pdf"),
+            builtin("skill-creator"),
+            SkillManifest {
+                name: "doc-summary".into(),
+                description: "用户同名技能".into(),
+                version: "1.0.0".into(),
+                allowed_tools: vec![],
+                body: "b".into(),
+                source: SkillSource::Workspace,
+                dir: PathBuf::new(),
+            },
+        ];
+        let kept = without_office_builtins(skills);
+        let names: Vec<&str> = kept.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, vec!["docx", "pdf", "skill-creator", "doc-summary"]);
+        assert_eq!(kept[3].source, SkillSource::Workspace);
+
+        // 过滤后的索引里不出现办公内置技能
+        let code_index = render_index(&without_office_builtins(vec![
+            builtin("doc-summary"),
+            builtin("pdf"),
+        ]));
+        assert!(code_index.contains("- pdf："));
+        assert!(!code_index.contains("doc-summary"));
+        // Work 不过滤：办公技能照常注入
+        let work_index = render_index(&[builtin("doc-summary"), builtin("pdf")]);
+        assert!(work_index.contains("- doc-summary："));
+    }
 
     #[test]
     fn render_index_empty_when_no_skills() {
