@@ -131,6 +131,30 @@ describe("外观设置", () => {
     expect(t.setCustomAccent).toHaveBeenCalledWith("#112233");
   });
 
+  it("调色盘预览色块完整填满圆角边框容器（无内边距留白）", () => {
+    const t = api({ customAccent: "#339cff" });
+    render(<AppearanceSection theme={t} />);
+    const input = screen.getByLabelText("调色盘");
+    const preview = screen.getByTestId("custom-accent-preview");
+    const box = input.parentElement as HTMLElement;
+    expect(box.tagName).toBe("LABEL");
+    expect(box.className).toContain("h-6");
+    expect(box.className).toContain("w-9");
+    expect(box.className).toContain("overflow-hidden");
+    expect(box.className).toContain("rounded-md");
+    expect(box.className).toContain("border-default");
+    expect(box.className).not.toContain("p-0.5");
+    expect(box.className).toContain("focus-within:ring-2");
+    expect(preview.className).toContain("h-full");
+    expect(preview.className).toContain("w-full");
+    expect(preview.style.backgroundColor).toBe("rgb(51, 156, 255)");
+    expect(input.className).toContain("absolute");
+    expect(input.className).toContain("inset-0");
+    expect(input.className).toContain("h-full");
+    expect(input.className).toContain("w-full");
+    expect(input.className).toContain("opacity-0");
+  });
+
   it("自定义颜色生效时预设不再显示为选中，并展示当前色值", () => {
     const t = api({ customAccent: "#339cff" });
     render(<AppearanceSection theme={t} />);

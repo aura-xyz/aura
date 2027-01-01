@@ -161,14 +161,24 @@ export default function AppearanceSection({ theme }: { theme: ThemeApi }) {
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="text-sm text-secondary">自定义</span>
-            <input
-              type="color"
-              aria-label="调色盘"
+            <label
+              className="relative flex h-6 w-9 cursor-pointer overflow-hidden rounded-md border border-default bg-elevated transition-shadow duration-150 focus-within:ring-2 focus-within:ring-primary-500/30 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
               title="打开调色盘选择强调色"
-              value={pickerValue}
-              onChange={(e) => applyCustom(e.currentTarget.value)}
-              className="h-6 w-9 cursor-pointer rounded-md border border-default bg-elevated p-0.5"
-            />
+            >
+              <span
+                aria-hidden
+                data-testid="custom-accent-preview"
+                className="block h-full w-full"
+                style={{ backgroundColor: pickerValue }}
+              />
+              <input
+                type="color"
+                aria-label="调色盘"
+                value={pickerValue}
+                onChange={(e) => applyCustom(e.currentTarget.value)}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+              />
+            </label>
             <input
               value={hexDraft}
               onChange={(e) => {
