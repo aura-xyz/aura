@@ -42,6 +42,10 @@ pub enum ToolSource {
         /// 服务器名（用于分组显示与审批归属）
         server: String,
     },
+    /// 来自已启用插件声明的原生工具
+    Plugin {
+        plugin: String,
+    },
 }
 
 impl ToolSource {
@@ -50,6 +54,7 @@ impl ToolSource {
         match self {
             ToolSource::Builtin => "内置工具".to_string(),
             ToolSource::Mcp { server } => format!("MCP 工具（{server}）"),
+            ToolSource::Plugin { plugin } => format!("插件工具（{plugin}）"),
         }
     }
 }
@@ -352,7 +357,9 @@ pub async fn sync_mcp_tools(current_workspace: Option<&str>) {
         let server_name = conn.server_name.clone();
         for def in conn.tools().await {
             let is_taken = |name: &str| {
-                TOOLS.iter().any(|t| t.name == name) || next.contains_key(name)
+                TOOLS.iter().any(|t| t.name == name)
+                    || next.contains_key(name)
+                    || super::plugin_tools::is_registered(name)
             };
             let external = pick_external_name(&def.name, &server_name, &is_taken);
             let spec = build_mcp_spec(
@@ -382,10 +389,18 @@ pub fn find(name: &str) -> Option<&'static ToolSpec> {
     if let Some(t) = TOOLS.iter().find(|t| t.name == name) {
         return Some(t);
     }
+    if let Some(t) = super::plugin_tools::find_spec(name) {
+        return Some(t);
+    }
     mcp_table()
         .lock()
         .ok()
         .and_then(|m| m.get(name).map(|e| e.spec))
+}
+
+/// 是否为内置静态工具名（插件工具不得占用）。
+pub fn is_builtin_name(name: &str) -> bool {
+    TOOLS.iter().any(|t| t.name == name)
 }
 
 /// 名称是否为已注册工具。
@@ -396,6 +411,11 @@ pub fn is_known(name: &str) -> bool {
 /// 全部工具名，用于错误提示文案（静态 + 动态）。
 pub fn names() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = TOOLS.iter().map(|t| t.name).collect();
+    for spec in super::plugin_tools::specs() {
+        if !out.contains(&spec.name) {
+            out.push(spec.name);
+        }
+    }
     if let Ok(m) = mcp_table().lock() {
         for e in m.values() {
             out.push(e.spec.name);
@@ -411,6 +431,11 @@ pub fn names_by_kind(kind: ToolKind) -> Vec<&'static str> {
         .filter(|t| t.kind == kind)
         .map(|t| t.name)
         .collect();
+    for spec in super::plugin_tools::specs() {
+        if spec.kind == kind && !out.contains(&spec.name) {
+            out.push(spec.name);
+        }
+    }
     if let Ok(m) = mcp_table().lock() {
         for e in m.values() {
             if e.spec.kind == kind {
@@ -442,6 +467,9 @@ pub fn mcp_entry(name: &str) -> Option<McpEntry> {
 
 /// 工具动作文案：MCP 工具用「服务器/原始工具名」，其余走各自 label。
 pub fn label_for(name: &str, args: &Value) -> String {
+    if let Some(label) = super::plugin_tools::label_for(name, args) {
+        return label;
+    }
     if let Some(e) = mcp_entry(name) {
         return format!("MCP {}/{}", e.server_name, e.original_name);
     }
@@ -508,6 +536,7 @@ pub fn clear_mcp_dynamic_for_test() {
 /// 静态 + 动态工具的统一视图（静态在前，动态按服务器分组稳定排序）。
 fn all_specs() -> Vec<&'static ToolSpec> {
     let mut out: Vec<&'static ToolSpec> = TOOLS.iter().collect();
+    out.extend(super::plugin_tools::specs());
     if let Ok(m) = mcp_table().lock() {
         let mut dyn_specs: Vec<&'static ToolSpec> = m.values().map(|e| e.spec).collect();
         dyn_specs.sort_by(|a, b| {
@@ -836,6 +865,7 @@ mod tests {
 
     #[test]
     fn names_matches_registry() {
+        let _guard = crate::tools::plugin_tools::test_lock();
         assert_eq!(
             names(),
             vec![

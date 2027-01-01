@@ -218,6 +218,11 @@ pub async fn send_message(
         return Err("请先为这个对话选择工作区目录".into());
     }
     let global_rules = state.global_rules.lock().map_err(lock_err)?.clone();
+    // 每轮对话前同步插件原生工具：只注册当前已启用且 modes 匹配当前 AppMode 的插件工具
+    {
+        let db = state.db.lock().map_err(lock_err)?;
+        crate::tools::plugin_tools::sync_from_db(&db, app_mode);
+    }
     // 复位取消标志：上一轮的「停止」不该让这一轮的合法命令立刻被取消
     crate::tools::exec::set_cancelled(false);
 

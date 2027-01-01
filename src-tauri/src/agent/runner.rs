@@ -552,12 +552,22 @@ async fn approval_gate(
     // 2. 内置 `run_script`（按审批策略与命令规则）；
     // 3. MCP 工具（默认询问，用户可在会话内按服务器「记住」或显式放宽信任）。
     let work_write = ctx.app_mode == AppMode::Work && name == "write_file";
+    let plugin = crate::tools::plugin_tools::find_entry(name);
+    let plugin_write = plugin.as_ref().is_some_and(|e| {
+        e.kind == crate::tools::registry::ToolKind::Write && e.requires_approval
+    });
+    if plugin.is_some() && !plugin_write {
+        // 只读插件工具不触碰写入，直接放行
+        return None;
+    }
     let mcp = crate::tools::registry::mcp_entry(name);
     let command = if work_write {
         format!(
             "write_file {}",
             args.get("path").and_then(|v| v.as_str()).unwrap_or("").trim()
         )
+    } else if plugin_write {
+        format!("{name} {}", summarize_args(args))
     } else if mcp.is_some() {
         format!("{name} {}", summarize_args(args))
     } else if name == "run_script" {
@@ -576,6 +586,13 @@ async fn approval_gate(
             "work_write".to_string(),
             "work_write".to_string(),
             "Aura Work 将写入工作区文件，请确认".to_string(),
+        ))
+    } else if plugin_write {
+        // 插件写类工具同样逐次确认，不提供「记住」
+        Some((
+            format!("plugin_tool_{name}"),
+            "plugin_tool_write".to_string(),
+            "插件工具将写入工作区文件，请确认".to_string(),
         ))
     } else {
         // 规则硬拒对 run_script 与 MCP 都生效（MCP 参数里出现危险特征同样拦）。
@@ -643,7 +660,7 @@ async fn approval_gate(
                 crate::security::Kind::ApprovalAllowed
             };
             crate::security::log_simple(kind, ctx.session_id, &command, &reason, &rule_id);
-            if !work_write && decision.remember {
+            if !work_write && !plugin_write && decision.remember {
                 mgr.remember(ctx.session_id, &key);
             }
             None

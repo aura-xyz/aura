@@ -6,6 +6,7 @@
  */
 import {
   Boxes,
+  Briefcase,
   Folder,
   Globe,
   LayoutGrid,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 
 export const PLUGIN_ICONS: Record<string, LucideIcon> = {
+  Briefcase,
   Store,
   Puzzle,
   Plug,

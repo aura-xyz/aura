@@ -8,6 +8,7 @@ import {
   permissionLines,
   pendingUpdates,
   pluginPath,
+  pluginRuntimesForMode,
   sourceLabel,
   sourceOptions,
   stageLabel,
@@ -44,6 +45,34 @@ describe("权限文案", () => {
     ]);
     expect(permissionLines(["root:everything"])).toEqual([
       "root:everything：未知权限",
+    ]);
+    expect(permissionLines(["tools:register", "workspace:write"])).toEqual([
+      "tools:register：向模型注册插件原生工具",
+      "workspace:write：通过插件工具向工作区写入产物",
+    ]);
+  });
+
+  it("按插件声明 modes 过滤应用模式可见性（Work-only 插件在 Code 隐藏）", () => {
+    const mk = (id: string, modes: string[]): PluginRuntime => ({
+      id,
+      name: id,
+      version: "1.0.0",
+      description: "",
+      minAppVersion: "0.9.0",
+      modes,
+      permissions: [],
+      commands: [],
+      settings: [],
+      entry: id,
+      source: "official",
+    });
+    const runtimes = [mk("office-toolkit", ["work"]), mk("both", ["code", "work"])];
+    expect(pluginRuntimesForMode(runtimes, "work").map((r) => r.id)).toEqual([
+      "office-toolkit",
+      "both",
+    ]);
+    expect(pluginRuntimesForMode(runtimes, "code").map((r) => r.id)).toEqual([
+      "both",
     ]);
   });
 

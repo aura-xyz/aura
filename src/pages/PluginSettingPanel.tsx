@@ -11,6 +11,7 @@ import type { PluginRuntime } from "../lib/plugins";
 import { permissionLines, sourceLabel } from "../lib/plugin";
 import type { ThemeLike } from "../lib/pluginAppearance";
 import PluginAppearancePanel from "../components/PluginAppearancePanel";
+import PluginSettingsPanel from "../components/PluginSettingsPanel";
 
 interface Props {
   runtime: PluginRuntime;
@@ -26,6 +27,9 @@ export default function PluginSettingPanel({ runtime, settingId, theme }: Props)
     return (
       <PluginAppearancePanel runtime={runtime} settingId={settingId} theme={theme} />
     );
+  }
+  if (setting?.panel === "settings" && runtime.settingsSchemaConfig) {
+    return <PluginSettingsPanel runtime={runtime} settingId={settingId} />;
   }
   return (
     <SettingsCard

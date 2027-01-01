@@ -143,6 +143,13 @@ pub struct PluginRuntime {
     /// 清单 appearance 声明的配置 JSON（外观面板 schema）。
     #[serde(default)]
     pub appearance_config: Option<serde_json::Value>,
+    /// 清单 settingsSchema 指向的通用设置表单 schema（已解析内容，避免与
+    /// flattened 清单里的路径字段同名覆盖）。
+    #[serde(default)]
+    pub settings_schema_config: Option<serde_json::Value>,
+    /// 插件包文本资源（模板等），只给后端工具处理器用，不下发前端。
+    #[serde(skip)]
+    pub resources: Vec<manifest::PluginResource>,
 }
 
 /// 已安装插件列表（磁盘重新读清单，读不出的行跳过）。
@@ -181,6 +188,8 @@ pub fn runtime_plugins(conn: &Connection) -> Vec<PluginRuntime> {
                 source: row.source,
                 style_sheets: assets.style_sheets,
                 appearance_config: assets.appearance_config,
+                settings_schema_config: assets.settings_schema,
+                resources: assets.resources,
             })
         })
         .collect()

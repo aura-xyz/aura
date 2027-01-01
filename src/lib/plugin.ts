@@ -20,6 +20,8 @@ export const PERMISSION_LABEL: Record<string, string> = {
   "plugin:manage": "启用、禁用与重载插件",
   "source:manage": "管理插件来源",
   "appearance:override": "覆盖界面外观样式与主题令牌",
+  "tools:register": "向模型注册插件原生工具",
+  "workspace:write": "通过插件工具向工作区写入产物",
 };
 
 export function permissionLabel(p: string): string {
@@ -116,6 +118,13 @@ export function actionLabel(action: MarketAction): string {
   if (action === "update") return "更新";
   if (action === "unmanaged") return "重新安装";
   return "已安装";
+}
+
+/** 按插件声明 modes 过滤当前应用模式可见的插件（缺省视为两种模式都适用）。 */
+export function pluginRuntimesForMode<
+  T extends { modes?: string[] | null },
+>(runtimes: readonly T[], appMode: string): T[] {
+  return runtimes.filter((r) => !r.modes?.length || r.modes.includes(appMode));
 }
 
 /** 运行时插件 → 按应用模式过滤后的侧栏条目。 */

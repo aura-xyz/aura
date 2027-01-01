@@ -29,8 +29,20 @@ export interface PluginSetting {
   label: string;
   icon?: string | null;
   order?: number | null;
-  /** 面板类型：`appearance` 由宿主通用外观面板渲染 */
+  /** 面板类型：`appearance` 外观面板 / `settings` 通用设置表单 */
   panel?: string | null;
+}
+
+/** 插件声明的原生工具（实现由宿主 handler 处理器提供，走统一工具链）。 */
+export interface PluginToolDef {
+  name: string;
+  label: string;
+  description: string;
+  handler: string;
+  kind: "read" | "write";
+  example?: string;
+  requiresApproval?: boolean | null;
+  maxConsecutive?: number | null;
 }
 
 /** 插件声明并已通过安全校验的样式资源（启用时下发给前端注入）。 */
@@ -56,6 +68,12 @@ export interface PluginManifest {
   styles?: string[];
   /** 外观配置资源：插件目录内 JSON 相对路径 */
   appearance?: string | null;
+  /** 通用设置表单 schema：插件目录内 JSON 相对路径 */
+  settingsSchema?: string | null;
+  /** 文本资源（模板等）相对路径 */
+  resources?: string[];
+  /** 原生工具声明 */
+  tools?: PluginToolDef[];
 }
 
 /** 已启用插件暴露的运行时描述：前端据此注册侧栏 / 命令 / 设置入口。 */
@@ -65,6 +83,8 @@ export interface PluginRuntime extends PluginManifest {
   styleSheets?: PluginStyleSheet[];
   /** 清单 appearance 声明的配置 JSON（由宿主通用外观面板消费） */
   appearanceConfig?: unknown;
+  /** 清单 settingsSchema 路径解析后的通用设置表单 schema 内容 */
+  settingsSchemaConfig?: unknown;
 }
 
 /** 已安装插件的界面投影（设置页用）。 */
@@ -241,6 +261,19 @@ export async function uninstallPlugin(id: string): Promise<void> {
 
 export function setPluginEnabled(id: string, enabled: boolean): Promise<void> {
   return invoke("set_plugin_enabled", { id, enabled });
+}
+
+/** 读取插件已保存的通用设置（未保存返回 `{}`，由 schema 默认值补齐）。 */
+export function getPluginSettings(id: string): Promise<Record<string, unknown>> {
+  return invoke("get_plugin_settings", { pluginId: id });
+}
+
+/** 保存插件通用设置（需插件已安装；禁用时保留，卸载时后端清理）。 */
+export function setPluginSettings(
+  id: string,
+  settings: Record<string, unknown>,
+): Promise<void> {
+  return invoke("set_plugin_settings", { pluginId: id, settings });
 }
 
 export function reloadPlugins(): Promise<number> {

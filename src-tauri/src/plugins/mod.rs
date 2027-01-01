@@ -16,6 +16,7 @@ use std::collections::HashMap;
 
 use rusqlite::Connection;
 use serde::Serialize;
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::commands::AppState;
@@ -29,6 +30,81 @@ use store::{PluginRuntime, PluginView};
 
 fn lock_err<T>(_: T) -> String {
     "内部状态锁损坏".to_string()
+}
+
+/// 插件设置（通用设置面板 schema 表单）在 settings 表的键前缀。
+pub const SETTINGS_KEY_PREFIX: &str = "plugin_settings.";
+/// 单个插件设置的序列化大小上限。
+pub const MAX_PLUGIN_SETTINGS_BYTES: usize = 64 * 1024;
+
+pub fn settings_key(id: &str) -> String {
+    format!("{SETTINGS_KEY_PREFIX}{id}")
+}
+
+/// 读取插件设置；未保存过或内容损坏返回空对象（前端按 schema 默认值补齐）。
+pub fn read_plugin_settings(db: &Connection, id: &str) -> Value {
+    let raw = crate::db::get_setting(db, &settings_key(id))
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    serde_json::from_str::<Value>(&raw)
+        .ok()
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| Value::Object(Default::default()))
+}
+
+fn validate_settings_value(value: &Value) -> Result<String, String> {
+    if !value.is_object() {
+        return Err("插件设置必须是 JSON 对象".into());
+    }
+    let raw = serde_json::to_string(value).map_err(|e| format!("插件设置序列化失败：{e}"))?;
+    if raw.len() > MAX_PLUGIN_SETTINGS_BYTES {
+        return Err(format!(
+            "插件设置过大（{} KB，上限 {} KB）",
+            raw.len() / 1024,
+            MAX_PLUGIN_SETTINGS_BYTES / 1024
+        ));
+    }
+    Ok(raw)
+}
+
+/// 通用设置面板读取：返回已保存的增量设置（未保存返回 `{}`）。
+#[tauri::command]
+pub fn get_plugin_settings(state: State<'_, AppState>, plugin_id: String) -> Result<Value, String> {
+    let id = plugin_id.trim();
+    if !manifest::valid_plugin_id(id) {
+        return Err(format!("插件 id 不合法：{plugin_id}"));
+    }
+    let db = state.db.lock().map_err(lock_err)?;
+    Ok(read_plugin_settings(&db, id))
+}
+
+/// 通用设置面板保存：只允许已安装插件写入，限制为 JSON 对象且 ≤64KB。
+#[tauri::command]
+pub fn set_plugin_settings(
+    state: State<'_, AppState>,
+    plugin_id: String,
+    settings: Value,
+) -> Result<(), String> {
+    let id = plugin_id.trim();
+    if !manifest::valid_plugin_id(id) {
+        return Err(format!("插件 id 不合法：{plugin_id}"));
+    }
+    let raw = validate_settings_value(&settings)?;
+    let db = state.db.lock().map_err(lock_err)?;
+    if crate::db::load_plugin_row(&db, id)
+        .map_err(|e| e.to_string())?
+        .is_none()
+    {
+        return Err(format!("插件 {id} 未安装，无法保存设置"));
+    }
+    crate::db::set_setting(&db, &settings_key(id), &raw).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+pub fn write_plugin_settings_for_test(db: &Connection, id: &str, value: &Value) {
+    let raw = serde_json::to_string(value).unwrap();
+    crate::db::set_setting(db, &settings_key(id), &raw).unwrap();
 }
 
 /// 官方源 + 用户自定义源，官方永远排第一（合并去重依赖该顺序）。
@@ -268,6 +344,8 @@ pub async fn install_plugin(
             installed_plugin.manifest.name, installed_plugin.manifest.version
         )
     };
+    // 新装/更新后清空动态工具表，下一轮对话按新清单重建
+    crate::tools::plugin_tools::clear_all();
     crate::security::log_simple(
         crate::security::Kind::PluginChange,
         "",
@@ -293,8 +371,11 @@ pub fn uninstall_plugin(state: State<'_, AppState>, id: String) -> Result<(), St
         };
         market::remove_installed_dir(&row.source, &row.path, &root)?;
         crate::db::remove_plugin_row(&db, &id).map_err(|e| e.to_string())?;
+        // 卸载清理：插件设置随卸载移除；禁用则保留（重新启用可恢复）
+        crate::db::delete_setting(&db, &settings_key(&id)).map_err(|e| e.to_string())?;
         row
     };
+    crate::tools::plugin_tools::clear_all();
     crate::security::log_simple(
         crate::security::Kind::PluginChange,
         "",
@@ -317,6 +398,8 @@ pub fn set_plugin_enabled(
     if !updated {
         return Err(format!("插件 {id} 未安装"));
     }
+    // 禁用/启用立即失效旧的动态工具表，下一轮对话重建
+    crate::tools::plugin_tools::clear_all();
     Ok(())
 }
 
@@ -341,6 +424,7 @@ pub fn reload_plugins(state: State<'_, AppState>) -> Result<usize, String> {
             }
         }
     }
+    crate::tools::plugin_tools::clear_all();
     Ok(loaded)
 }
 
@@ -589,6 +673,37 @@ mod tests {
         let views = market::source_views(&sources);
         assert!(!views[0].removable);
         assert_eq!(views[1].repo, "https://github.com/team/plugins");
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    /// 插件设置读写与卸载清理：未保存返回空对象；保存对象可读回；删除后清空。
+    #[test]
+    fn plugin_settings_round_trip_and_cleanup() {
+        let base = temp_base("settings");
+        let db = crate::db::open(&base.join("t.db")).unwrap();
+        assert_eq!(read_plugin_settings(&db, "office-toolkit"), serde_json::json!({}));
+
+        let raw = validate_settings_value(&serde_json::json!({
+            "format": "text",
+            "batchLimit": 8,
+            "autoWrite": false
+        }))
+        .unwrap();
+        crate::db::set_setting(&db, &settings_key("office-toolkit"), &raw).unwrap();
+        let loaded = read_plugin_settings(&db, "office-toolkit");
+        assert_eq!(loaded["format"], "text");
+        assert_eq!(loaded["batchLimit"], 8);
+        assert_eq!(loaded["autoWrite"], false);
+
+        // 非对象 / 过大设置拒绝
+        assert!(validate_settings_value(&serde_json::json!(["x"])).is_err());
+        let huge = serde_json::json!({ "blob": "x".repeat(70 * 1024) });
+        assert!(validate_settings_value(&huge).unwrap_err().contains("过大"));
+
+        // 卸载清理：删掉设置键后读回空对象
+        crate::db::delete_setting(&db, &settings_key("office-toolkit")).unwrap();
+        assert_eq!(read_plugin_settings(&db, "office-toolkit"), serde_json::json!({}));
+
         std::fs::remove_dir_all(&base).ok();
     }
 }

@@ -253,6 +253,12 @@ pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<(), rusq
     Ok(())
 }
 
+/// 删除一个设置键（插件卸载清理用；不存在时也视为成功）。
+pub fn delete_setting(conn: &Connection, key: &str) -> Result<(), rusqlite::Error> {
+    conn.execute("DELETE FROM settings WHERE key = ?1", params![key])?;
+    Ok(())
+}
+
 /// 技能的持久化状态。`path` / `source` 是快照（便于排障与审计），
 /// 运行时一律以磁盘扫描结果为准——技能被用户手动挪走后，行里的路径就是旧值。
 #[derive(Debug, Clone, PartialEq, Eq)]

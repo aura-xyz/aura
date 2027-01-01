@@ -111,6 +111,8 @@ pub fn adapter(spec: &'static ToolSpec) -> Box<dyn AsyncTool> {
     match spec.source {
         ToolSource::Builtin => Box::new(BuiltinTool::new(spec)),
         ToolSource::Mcp { .. } => Box::new(McpTool::new(spec)),
+        // 插件工具由 tools::execute 在进入适配器前分流到 plugin_tools 处理器
+        ToolSource::Plugin { .. } => Box::new(BuiltinTool::new(spec)),
     }
 }
 

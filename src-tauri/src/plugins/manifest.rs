@@ -17,6 +17,8 @@ pub const KNOWN_PERMISSIONS: &[(&str, &str)] = &[
     ("plugin:manage", "启用、禁用与重载插件"),
     ("source:manage", "管理插件来源"),
     ("appearance:override", "覆盖界面外观样式与主题令牌"),
+    ("tools:register", "向模型注册插件原生工具"),
+    ("workspace:write", "通过插件工具向工作区写入产物"),
 ];
 
 /// 外观设置面板类型标识：插件声明此面板时由宿主通用外观面板渲染。
@@ -25,6 +27,72 @@ pub const APPEARANCE_PANEL: &str = "appearance";
 pub const MAX_STYLE_FILES: usize = 8;
 /// 单个样式/配置文件读取上限（64 KiB）。
 pub const MAX_ASSET_BYTES: u64 = 64 * 1024;
+/// 通用设置表单面板类型标识（声明式 schema 渲染）。
+pub const SETTINGS_PANEL: &str = "settings";
+/// 单个插件可声明的工具数量上限。
+pub const MAX_PLUGIN_TOOLS: usize = 12;
+/// 单个插件可声明的文本资源上限。
+pub const MAX_PLUGIN_RESOURCES: usize = 8;
+
+/// 宿主为插件工具提供的已知处理器（能力集合）。
+/// 未知处理器直接拒绝清单——与权限一样不做静默过滤。
+pub const KNOWN_TOOL_HANDLERS: &[(&str, &str)] = &[
+    ("office.batch_summary", "batch-summary"),
+    ("office.batch_tables", "batch-tables"),
+    ("office.compose_report", "compose-report"),
+];
+
+/// 内置工具名，插件工具不得影子覆盖。
+pub const RESERVED_TOOL_NAMES: &[&str] = &[
+    "list_files",
+    "read_file",
+    "search_workspace",
+    "load_skill",
+    "parse_document",
+    "write_file",
+    "string_replace",
+    "replace_lines",
+    "run_script",
+];
+
+pub fn tool_handler_kind(handler: &str) -> Option<&'static str> {
+    match handler {
+        "office.batch_summary" | "office.batch_tables" => Some("read"),
+        "office.compose_report" => Some("write"),
+        _ => None,
+    }
+}
+
+/// 插件声明的原生工具。实现由宿主按 `handler` 能力分发，插件只声明
+/// 名称、说明与参数协议；校验、权限、审批、裁剪仍走宿主工具链。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginToolDef {
+    /// 暴露给模型的工具名（小写字母/数字/下划线，不得与内置工具重名）
+    pub name: String,
+    /// UI 动作标签
+    pub label: String,
+    /// 模型可见说明
+    pub description: String,
+    /// 宿主能力标识，见 [`KNOWN_TOOL_HANDLERS`]
+    pub handler: String,
+    /// `read` 或 `write`；决定执行模式闸门与是否需要工作区写权限
+    #[serde(default = "default_tool_kind")]
+    pub kind: String,
+    /// 参数示例（系统提示展示用）
+    #[serde(default)]
+    pub example: String,
+    /// 写类工具是否逐次审批；缺省 write 工具为 true
+    #[serde(default)]
+    pub requires_approval: Option<bool>,
+    /// 连续调用上限；缺省 read=4 / write=3
+    #[serde(default)]
+    pub max_consecutive: Option<u32>,
+}
+
+fn default_tool_kind() -> String {
+    "read".to_string()
+}
 
 pub fn permission_label(p: &str) -> &str {
     KNOWN_PERMISSIONS
@@ -110,6 +178,15 @@ pub struct PluginManifest {
     /// 外观面板配置资源：相对插件目录的 JSON 路径（预设/控件/背景选项）。
     #[serde(default)]
     pub appearance: Option<String>,
+    /// 通用设置表单 schema 资源：相对插件目录的 JSON 路径。
+    #[serde(default)]
+    pub settings_schema: Option<String>,
+    /// 模板/提示等文本资源：相对插件目录的 .md/.txt/.json 路径。
+    #[serde(default)]
+    pub resources: Vec<String>,
+    /// 原生工具声明（由宿主按 handler 分发并走统一工具链）。
+    #[serde(default)]
+    pub tools: Vec<PluginToolDef>,
 }
 
 /// 插件样式表内容（随运行时下发给前端注入）。
@@ -120,11 +197,21 @@ pub struct PluginStyleSheet {
     pub css: String,
 }
 
+/// 插件包内的文本资源（模板/说明），供工具处理器读取。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginResource {
+    pub path: String,
+    pub content: String,
+}
+
 /// 一个启用插件解析后的可执行资源。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LoadedPluginAssets {
     pub style_sheets: Vec<PluginStyleSheet>,
     pub appearance_config: Option<serde_json::Value>,
+    pub settings_schema: Option<serde_json::Value>,
+    pub resources: Vec<PluginResource>,
 }
 
 /// 校验资源相对路径：只允许插件目录内、正斜杠分隔的相对路径。
@@ -215,6 +302,17 @@ pub fn read_appearance_config(dir: &Path, rel: &str) -> Result<serde_json::Value
     Ok(value)
 }
 
+/// 读取插件文本资源（模板等），同样限制在插件目录内与大小上限。
+pub fn read_plugin_resource(dir: &Path, rel: &str) -> Result<PluginResource, String> {
+    let path = resolve_asset(dir, rel)?;
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| format!("资源文件 {rel} 不是有效 UTF-8 文本：{e}"))?;
+    Ok(PluginResource {
+        path: rel.trim().to_string(),
+        content,
+    })
+}
+
 /// 按清单加载全部资源；未声明任何资源返回空包。
 pub fn load_plugin_assets(
     dir: &Path,
@@ -226,6 +324,12 @@ pub fn load_plugin_assets(
     }
     if let Some(rel) = &m.appearance {
         out.appearance_config = Some(read_appearance_config(dir, rel)?);
+    }
+    if let Some(rel) = &m.settings_schema {
+        out.settings_schema = Some(read_appearance_config(dir, rel)?);
+    }
+    for rel in &m.resources {
+        out.resources.push(read_plugin_resource(dir, rel)?);
     }
     Ok(out)
 }
@@ -383,19 +487,28 @@ pub fn validate_manifest(m: &PluginManifest) -> Result<(), String> {
             return Err(format!("插件 {} 的设置分区 {} 缺少 label", m.id, s.id));
         }
         if let Some(panel) = &s.panel {
-            if panel.trim() != APPEARANCE_PANEL {
+            let p = panel.trim();
+            if p == APPEARANCE_PANEL {
+                if m.appearance.is_none() {
+                    return Err(format!(
+                        "插件 {} 的设置分区 {} 使用 appearance 面板，但未声明 appearance 配置资源",
+                        m.id, s.id
+                    ));
+                }
+                wants_appearance_panel = true;
+            } else if p == SETTINGS_PANEL {
+                if m.settings_schema.is_none() {
+                    return Err(format!(
+                        "插件 {} 的设置分区 {} 使用 settings 面板，但未声明 settingsSchema 配置资源",
+                        m.id, s.id
+                    ));
+                }
+            } else {
                 return Err(format!(
-                    "插件 {} 的设置分区 {} 声明了未知面板类型：{panel}（当前仅支持 appearance）",
+                    "插件 {} 的设置分区 {} 声明了未知面板类型：{panel}（支持 appearance / settings）",
                     m.id, s.id
                 ));
             }
-            if m.appearance.is_none() {
-                return Err(format!(
-                    "插件 {} 的设置分区 {} 使用 appearance 面板，但未声明 appearance 配置资源",
-                    m.id, s.id
-                ));
-            }
-            wants_appearance_panel = true;
         }
     }
     if m.styles.len() > MAX_STYLE_FILES {
@@ -425,11 +538,115 @@ pub fn validate_manifest(m: &PluginManifest) -> Result<(), String> {
             ));
         }
     }
+    if let Some(rel) = &m.settings_schema {
+        validate_asset_rel_path(rel)
+            .map_err(|e| format!("插件 {} 的设置 schema 路径不合法：{e}", m.id))?;
+        if !rel.trim().to_ascii_lowercase().ends_with(".json") {
+            return Err(format!(
+                "插件 {} 的 settingsSchema 必须指向 .json 文件：{rel}",
+                m.id
+            ));
+        }
+    }
+    if m.resources.len() > MAX_PLUGIN_RESOURCES {
+        return Err(format!(
+            "插件 {} 的 resources 过多（{} 个，上限 {MAX_PLUGIN_RESOURCES}）",
+            m.id,
+            m.resources.len()
+        ));
+    }
+    for rel in &m.resources {
+        validate_asset_rel_path(rel)
+            .map_err(|e| format!("插件 {} 的资源路径不合法：{e}", m.id))?;
+        let lower = rel.trim().to_ascii_lowercase();
+        if !(lower.ends_with(".md") || lower.ends_with(".txt") || lower.ends_with(".json")) {
+            return Err(format!(
+                "插件 {} 的资源仅支持 .md / .txt / .json：{rel}",
+                m.id
+            ));
+        }
+    }
     let uses_appearance =
         !m.styles.is_empty() || m.appearance.is_some() || wants_appearance_panel;
     if uses_appearance && !m.permissions.iter().any(|p| p == "appearance:override") {
         return Err(format!(
             "插件 {} 声明了外观样式/面板资源，必须申请 appearance:override 权限",
+            m.id
+        ));
+    }
+    if m.tools.len() > MAX_PLUGIN_TOOLS {
+        return Err(format!(
+            "插件 {} 的工具过多（{} 个，上限 {MAX_PLUGIN_TOOLS}）",
+            m.id,
+            m.tools.len()
+        ));
+    }
+    let mut tool_seen: Vec<&str> = Vec::new();
+    let mut needs_workspace_write = false;
+    for t in &m.tools {
+        let name = t.name.trim();
+        if name.is_empty()
+            || name.len() > 40
+            || !name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            || !name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        {
+            return Err(format!(
+                "插件 {} 的工具名不合法：{}（需小写字母开头，仅含 a-z0-9_，≤40 字符）",
+                m.id, t.name
+            ));
+        }
+        if RESERVED_TOOL_NAMES.contains(&name) {
+            return Err(format!("插件 {} 的工具名与内置工具冲突：{name}", m.id));
+        }
+        if tool_seen.contains(&name) {
+            return Err(format!("插件 {} 重复声明了工具：{name}", m.id));
+        }
+        tool_seen.push(name);
+        if t.label.trim().is_empty() {
+            return Err(format!("插件 {} 的工具 {name} 缺少 label", m.id));
+        }
+        if t.description.trim().is_empty() {
+            return Err(format!("插件 {} 的工具 {name} 缺少 description", m.id));
+        }
+        let Some(handler_kind) = tool_handler_kind(t.handler.trim()) else {
+            let known: Vec<&str> = KNOWN_TOOL_HANDLERS.iter().map(|(h, _)| *h).collect();
+            return Err(format!(
+                "插件 {} 的工具 {name} 声明了未知处理器：{}（可用：{}）",
+                m.id,
+                t.handler,
+                known.join("、")
+            ));
+        };
+        let kind = t.kind.trim();
+        if kind != "read" && kind != "write" {
+            return Err(format!(
+                "插件 {} 的工具 {name} 的 kind 只能是 read / write：{}",
+                m.id, t.kind
+            ));
+        }
+        if kind != handler_kind {
+            return Err(format!(
+                "插件 {} 的工具 {name} 声明 kind={kind}，但处理器 {} 要求 {handler_kind}",
+                m.id, t.handler
+            ));
+        }
+        if kind == "write" {
+            needs_workspace_write = true;
+        }
+    }
+    if !m.tools.is_empty() && !m.permissions.iter().any(|p| p == "tools:register") {
+        return Err(format!(
+            "插件 {} 声明了原生工具，必须申请 tools:register 权限",
+            m.id
+        ));
+    }
+    if needs_workspace_write
+        && !m.permissions.iter().any(|p| p == "workspace:write")
+    {
+        return Err(format!(
+            "插件 {} 声明了写类工具，必须申请 workspace:write 权限",
             m.id
         ));
     }
@@ -477,6 +694,9 @@ mod tests {
             }),
             styles: vec![],
             appearance: None,
+            settings_schema: None,
+            resources: vec![],
+            tools: vec![],
         }
     }
 
@@ -630,5 +850,82 @@ mod tests {
         assert!(load_plugin_assets(&dir, &m).is_err());
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn tools_require_permissions_and_known_handlers() {
+        let mut m = manifest();
+        m.tools = vec![PluginToolDef {
+            name: "office_batch_summary".into(),
+            label: "批量文档摘要".into(),
+            description: "对多个文档批量提取摘要".into(),
+            handler: "office.batch_summary".into(),
+            kind: "read".into(),
+            example: "{paths: [...]}".into(),
+            requires_approval: None,
+            max_consecutive: None,
+        }];
+        let err = validate_manifest(&m).unwrap_err();
+        assert!(err.contains("tools:register"), "{err}");
+        m.permissions.push("tools:register".into());
+        validate_manifest(&m).unwrap();
+
+        // 写类工具还需 workspace:write
+        m.tools.push(PluginToolDef {
+            name: "office_compose_report".into(),
+            label: "生成报告".into(),
+            description: "生成周报".into(),
+            handler: "office.compose_report".into(),
+            kind: "write".into(),
+            example: String::new(),
+            requires_approval: None,
+            max_consecutive: None,
+        });
+        let err = validate_manifest(&m).unwrap_err();
+        assert!(err.contains("workspace:write"), "{err}");
+        m.permissions.push("workspace:write".into());
+        validate_manifest(&m).unwrap();
+
+        // 内置工具名 / 重复 / 未知处理器 / kind 不匹配都拒绝
+        let base = m.tools[0].clone();
+        let mut bad = m.clone();
+        bad.tools[0].name = "write_file".into();
+        assert!(validate_manifest(&bad).unwrap_err().contains("冲突"));
+        let mut bad = m.clone();
+        bad.tools[1].name = base.name.clone();
+        assert!(validate_manifest(&bad).unwrap_err().contains("重复"));
+        let mut bad = m.clone();
+        bad.tools[0].handler = "office.unknown".into();
+        assert!(validate_manifest(&bad).unwrap_err().contains("未知处理器"));
+        let mut bad = m.clone();
+        bad.tools[0].kind = "write".into();
+        assert!(validate_manifest(&bad).unwrap_err().contains("要求 read"));
+    }
+
+    #[test]
+    fn settings_panel_schema_and_resources_validated() {
+        let mut m = manifest();
+        m.settings = vec![PluginSetting {
+            id: "settings".into(),
+            label: "办公工具箱".into(),
+            icon: Some("Briefcase".into()),
+            order: Some(14),
+            panel: Some("settings".into()),
+        }];
+        let err = validate_manifest(&m).unwrap_err();
+        assert!(err.contains("settingsSchema"), "{err}");
+        m.settings_schema = Some("settings.json".into());
+        validate_manifest(&m).unwrap();
+        m.settings_schema = Some("../evil.json".into());
+        assert!(validate_manifest(&m).unwrap_err().contains("不合法"));
+
+        m.settings_schema = None;
+        m.settings = vec![];
+        m.resources = vec!["templates/weekly-report.md".into()];
+        validate_manifest(&m).unwrap();
+        m.resources = vec!["templates/evil.exe".into()];
+        assert!(validate_manifest(&m).unwrap_err().contains("仅支持"));
+        m.resources = vec!["../secret.md".into()];
+        assert!(validate_manifest(&m).unwrap_err().contains("不合法"));
     }
 }

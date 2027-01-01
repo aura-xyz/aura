@@ -83,7 +83,12 @@ impl AppMode {
     pub fn allows(self, tool: &str) -> bool {
         match self {
             AppMode::Code => true,
-            AppMode::Work => WORK_TOOLS.contains(&tool),
+            AppMode::Work => {
+                WORK_TOOLS.contains(&tool)
+                    || crate::tools::plugin_tools::find_entry(tool).is_some_and(|e| {
+                        e.modes.iter().any(|m| m == "work") && e.kind != ToolKind::Exec
+                    })
+            }
         }
     }
 
@@ -108,11 +113,21 @@ pub fn allowed_tool_names(mode: Mode, app_mode: AppMode) -> Vec<&'static str> {
             .iter()
             .flat_map(|k| registry::names_by_kind(*k))
             .collect(),
-        AppMode::Work => WORK_TOOLS
-            .iter()
-            .copied()
-            .filter(|n| registry::find(n).is_some() && mode.allows(n))
-            .collect(),
+        AppMode::Work => {
+            let mut names: Vec<&'static str> = WORK_TOOLS
+                .iter()
+                .copied()
+                .filter(|n| registry::find(n).is_some() && mode.allows(n))
+                .collect();
+            // 插件原生工具：仅当前模式已同步的 Work-only 工具，且遵循执行模式分类
+            for spec in crate::tools::plugin_tools::specs() {
+                // 动态表在每轮对话前已按当前 AppMode 重建；这里只需按执行模式分类过滤
+                if mode.allows(spec.name) && !names.contains(&spec.name) {
+                    names.push(spec.name);
+                }
+            }
+            names
+        }
     }
 }
 

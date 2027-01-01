@@ -42,6 +42,8 @@ import PluginsSettingsSection from "./PluginsSettingsSection";
 import PluginSettingPanel from "./PluginSettingPanel";
 import { useOverlay } from "../hooks/useOverlay";
 import ModelSection from "../components/ModelSection";
+import type { AppMode } from "../lib/appMode";
+import { pluginRuntimesForMode } from "../lib/plugin";
 
 /** 分区图标：与左栏导航同语言（14~16px 线性）。 */
 const SECTION_ICONS: Record<string, LucideIcon> = {
@@ -68,6 +70,10 @@ interface Props {
   onRerunOnboarding?: () => void;
   /** 重新查看界面引导 Spotlight（由 App 打开覆盖层） */
   onReplaySpotlight?: () => void;
+  /** 当前应用模式：按插件声明 modes 过滤设置分区（如 Work-only 插件在 Code 隐藏） */
+  appMode?: AppMode;
+  /** 命令面板「打开某插件设置」时请求定位的分区 id */
+  initialSection?: string | null;
 }
 
 export default function SettingsPage({
@@ -76,6 +82,8 @@ export default function SettingsPage({
   onOpenPlugin,
   onRerunOnboarding,
   onReplaySpotlight,
+  appMode,
+  initialSection,
 }: Props) {
   // Esc 统一交给全局浮层栈：设置页下面可能还压着确认框，只关最上层
   useOverlay("settings", true, onClose);
@@ -100,7 +108,10 @@ export default function SettingsPage({
       icon: SECTION_ICONS[s.id],
     }));
     const coreIds = new Set(core.map((s) => s.id));
-    const declared: SectionEntry[] = runtimes.flatMap((r) =>
+    const visibleRuntimes = appMode
+      ? pluginRuntimesForMode(runtimes, appMode)
+      : runtimes;
+    const declared: SectionEntry[] = visibleRuntimes.flatMap((r) =>
       r.settings
         .map((s) => {
           const id = `plugin:${r.id}:${s.id}`;
@@ -115,7 +126,15 @@ export default function SettingsPage({
         .filter((s) => !coreIds.has(s.id)),
     );
     return [...core, ...declared].sort((a, b) => a.order - b.order);
-  }, [runtimes]);
+  }, [runtimes, appMode]);
+
+  // 命令面板「打开插件设置」请求定位到对应分区（分区就绪后再切）
+  useEffect(() => {
+    if (!initialSection) return;
+    if (sections.some((s) => s.id === initialSection)) {
+      setSection(initialSection);
+    }
+  }, [initialSection, sections]);
 
   useEffect(() => {
     const un = listen<{

@@ -3,6 +3,8 @@ pub mod doc_ops;
 pub mod exec;
 pub mod fs_ops;
 pub mod async_tool;
+pub mod office_toolkit;
+pub mod plugin_tools;
 pub mod registry;
 pub mod scope;
 pub mod search;
@@ -321,6 +323,17 @@ pub async fn execute(
     args: Value,
 ) -> Result<ToolOutput, ToolFail> {
     let label = tool_label(&name, &args);
+    // 插件原生工具：在阻塞线程池执行，走同一套校验/审批/裁剪链路
+    if let Some(entry) = plugin_tools::find_entry(&name) {
+        let args_for_run = args.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            plugin_tools::run_entry(&entry, &scope, &args_for_run)
+        })
+        .await
+        .map_err(|e| format!("插件工具执行失败：{e}"))
+        .and_then(|r| r);
+        return result.map_err(|error| ToolFail { label, error });
+    }
     // 分发走 AsyncTool trait（v0.8.1 C50）：内置工具内部包 spawn_blocking，
     // MCP 工具（rc.3）直接 await 网络调用，调用方无差别。
     let result = match registry::find(&name) {

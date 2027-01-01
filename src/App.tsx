@@ -98,7 +98,7 @@ import {
   clearPluginAppearance,
   syncActivePluginAppearance,
 } from "./lib/pluginAppearance";
-import { navEntries, pluginPath } from "./lib/plugin";
+import { navEntries, pluginPath, pluginRuntimesForMode } from "./lib/plugin";
 import { pluginIcon } from "./lib/pluginIcons";
 import { fetchOnboardingCompleted } from "./lib/onboarding";
 import { fetchSpotlightCompleted } from "./lib/spotlight";
@@ -318,6 +318,8 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [searchOpen, setSearchOpen] = useState(false);
   /** 全局命令面板（Ctrl+K）。 */
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /** 命令面板打开某插件设置分区时的定位请求 */
+  const [settingsSectionRequest, setSettingsSectionRequest] = useState<string | null>(null);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [paletteSkills, setPaletteSkills] = useState<SkillView[]>([]);
   const [paletteFiles, setPaletteFiles] = useState<FileCandidate[]>([]);
@@ -1000,16 +1002,17 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   const pluginPaletteItems = useMemo<CommandItem[]>(
     () =>
-      pluginRuntimes.flatMap((r) =>
-        r.commands.map((c) => ({
-          id: `plugin:${r.id}:${c.id}`,
-          label: c.label,
-          detail: `插件 · ${r.name}`,
-          icon: pluginIcon(r.sidebar?.icon),
-          group: "action" as const,
-        })),
-      ),
-    [pluginRuntimes],
+      // 插件声明仅在部分应用模式适用时，其它模式不显示其命令入口
+      pluginRuntimesForMode(pluginRuntimes, appMode).flatMap((r) =>
+          r.commands.map((c) => ({
+            id: `plugin:${r.id}:${c.id}`,
+            label: c.label,
+            detail: `插件 · ${r.name}`,
+            icon: pluginIcon(r.sidebar?.icon ?? r.settings?.[0]?.icon),
+            group: "action" as const,
+          })),
+        ),
+    [pluginRuntimes, appMode],
   );
 
   const paletteItems = useMemo<CommandItem[]>(() => {
@@ -1055,8 +1058,18 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
       const runtime = pluginRuntimes.find((r) => r.id === pluginId);
       const commandId = value.slice(pluginId.length + 1);
       const command = runtime?.commands.find((c) => c.id === commandId);
-      if (runtime && command && command.action === "open-view") {
-        setView(pluginPath(runtime.entry));
+      if (runtime && command) {
+        if (command.action === "open-view") {
+          setView(pluginPath(runtime.entry));
+        } else if (command.action === "open-settings") {
+          const target =
+            runtime.settings.find((s) => s.panel === "settings") ??
+            runtime.settings[0];
+          setSettingsSectionRequest(
+            target ? `plugin:${runtime.id}:${target.id}` : null,
+          );
+          setView("settings");
+        }
       }
       return;
     }
@@ -1226,12 +1239,15 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const pluginEntry = view.startsWith("plugin:") ? view.slice("plugin:".length) : null;
   const PluginRenderer = pluginEntry ? PLUGIN_RENDERERS[pluginEntry] : undefined;
   const pluginAvailable =
-    pluginEntry !== null && pluginRuntimes.some((r) => r.entry === pluginEntry);
+    pluginEntry !== null &&
+    pluginRuntimesForMode(pluginRuntimes, appMode).some(
+      (r) => r.entry === pluginEntry,
+    );
   useEffect(() => {
     if (!pluginEntry) return;
     if (!pluginsLoaded) return;
     if (!PluginRenderer || !pluginAvailable) setView("chat");
-  }, [pluginEntry, PluginRenderer, pluginAvailable, pluginsLoaded, setView]);
+  }, [pluginEntry, PluginRenderer, pluginAvailable, pluginsLoaded, appMode, setView]);
 
   return (
     <div
@@ -1255,7 +1271,10 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
                 null)
               : null
           }
-          onOpenSettings={() => setView("settings")}
+          onOpenSettings={() => {
+            setSettingsSectionRequest(null);
+            setView("settings");
+          }}
           onNavigate={() => setView("chat")}
           width={cols.sidebar}
           collapsed={sidebarIsCollapsed}
@@ -1279,6 +1298,8 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
               <SettingsPage
                 onClose={() => setView("chat")}
                 theme={theme}
+                appMode={appMode}
+                initialSection={settingsSectionRequest}
                 onOpenPlugin={(entry) => setView(pluginPath(entry))}
                 onRerunOnboarding={() => {
                   setWizardRun((n) => n + 1);

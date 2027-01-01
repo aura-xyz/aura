@@ -59,9 +59,9 @@ use spotlight::{get_spotlight_completed, set_spotlight_completed};
 use pagemeta::fetch_page_meta;
 use plugins::{
     add_plugin_source, check_plugin_updates, get_plugin_dev_dir, get_plugin_runtime,
-    inspect_plugin, install_plugin, list_plugin_market, list_plugin_sources, list_plugins,
-    reload_plugins, remove_plugin_source, set_plugin_dev_dir, set_plugin_enabled,
-    uninstall_plugin,
+    get_plugin_settings, inspect_plugin, install_plugin, list_plugin_market, list_plugin_sources,
+    list_plugins, reload_plugins, remove_plugin_source, set_plugin_dev_dir, set_plugin_enabled,
+    set_plugin_settings, uninstall_plugin,
 };
 use terminal::{
     get_terminal_shell, list_shells, set_terminal_shell, terminal_close, terminal_create,
@@ -629,6 +629,8 @@ pub fn run() {
             remove_plugin_source,
             get_plugin_dev_dir,
             set_plugin_dev_dir,
+            get_plugin_settings,
+            set_plugin_settings,
             get_onboarding_completed,
             set_onboarding_completed,
             get_spotlight_completed,
