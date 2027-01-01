@@ -4,7 +4,7 @@
  * 顶部主信息卡 → 官网 / GitHub 双列链接卡 → 项目与支持列表 → 应用退出区。
  * 更新检查主职责已迁到独立的「更新」分区，这里只保留快捷入口。
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import {
@@ -28,6 +28,11 @@ import Button from "../components/ui/Button";
 import ThirdPartyNoticesDialog from "../components/ThirdPartyNoticesDialog";
 import UserAvatar from "../components/UserAvatar";
 import { useProfile } from "../lib/profile";
+import {
+  DEVELOPER_UNLOCK_CLICKS,
+  toggleDeveloperMode,
+  useDeveloperMode,
+} from "../lib/developerMode";
 
 const REPO_URL = "https://github.com/aura-xyz/aura";
 const SITE_URL = "https://aura-xyz.github.io/";
@@ -122,12 +127,42 @@ export default function AboutSection({
   const [version, setVersion] = useState("");
   const [noticesOpen, setNoticesOpen] = useState(false);
   const profile = useProfile();
+  const developerMode = useDeveloperMode();
+  const versionClicks = useRef(0);
+  const clickResetTimer = useRef<number | null>(null);
 
   useEffect(() => {
     getVersion()
       .then(setVersion)
       .catch(() => setVersion("未知"));
   }, []);
+
+  useEffect(
+    () => () => {
+      if (clickResetTimer.current !== null) {
+        window.clearTimeout(clickResetTimer.current);
+      }
+    },
+    [],
+  );
+
+  /** 版本号连续点击 7 次切换开发者模式（中间停顿超时则重新计数）。 */
+  function onVersionClick() {
+    versionClicks.current += 1;
+    if (clickResetTimer.current !== null) {
+      window.clearTimeout(clickResetTimer.current);
+    }
+    if (versionClicks.current >= DEVELOPER_UNLOCK_CLICKS) {
+      versionClicks.current = 0;
+      const on = toggleDeveloperMode();
+      notify("ok", on ? "开发者模式已开启" : "开发者模式已关闭");
+      return;
+    }
+    clickResetTimer.current = window.setTimeout(() => {
+      versionClicks.current = 0;
+      clickResetTimer.current = null;
+    }, 1500);
+  }
 
   const channel = /-rc\./i.test(version) ? "预发布" : "稳定版";
 
@@ -147,9 +182,24 @@ export default function AboutSection({
               <h2 className="text-xl font-bold leading-6 tracking-[-0.02em] text-primary">
                 Aura
               </h2>
-              <span className="inline-flex items-center rounded-full bg-subtle px-2 py-0.5 font-mono text-xs font-normal leading-none text-secondary">
+              <button
+                type="button"
+                onClick={onVersionClick}
+                data-developer-mode={developerMode ? "on" : "off"}
+                title="连续点击 7 次可切换开发者模式"
+                aria-label={`版本 v${version || "—"} · ${channel}（连续点击 ${DEVELOPER_UNLOCK_CLICKS} 次切换开发者模式）`}
+                className="inline-flex items-center rounded-full border border-transparent bg-subtle px-2 py-0.5 font-mono text-xs font-normal leading-none text-secondary transition-colors hover:border-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
+              >
                 v{version || "—"} · {channel}
-              </span>
+              </button>
+              {developerMode && (
+                <span
+                  className="inline-flex items-center rounded-full border border-warning-border bg-warning-bg px-2 py-0.5 text-xs leading-none text-warning"
+                  data-testid="developer-mode-badge"
+                >
+                  开发者模式
+                </span>
+              )}
             </div>
             <p className="mt-1.5 text-sm leading-[1.5] text-secondary">
               本地优先的桌面 AI Agent，会话与密钥仅存本机。

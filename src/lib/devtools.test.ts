@@ -28,4 +28,14 @@ describe("正式版开发者工具快捷键", () => {
     expect(shouldBlockDevtools(false, f12)).toBe(false);
     expect(shouldBlockDevtools(false, key({ key: "i", ctrlKey: true, shiftKey: true }))).toBe(false);
   });
+
+  it("开发者模式开启后正式版也放行调试快捷键", () => {
+    const f12 = key({ key: "F12" });
+    expect(shouldBlockDevtools(true, f12, true)).toBe(false);
+    expect(
+      shouldBlockDevtools(true, key({ key: "i", ctrlKey: true, shiftKey: true }), true),
+    ).toBe(false);
+    // 非快捷键不受开发者模式影响
+    expect(shouldBlockDevtools(true, key({ key: "a" }), true)).toBe(false);
+  });
 });

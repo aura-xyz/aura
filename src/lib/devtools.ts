@@ -26,6 +26,11 @@ export function isDevtoolsShortcut(e: KeyLike): boolean {
  * 是否应该吞掉这次按键。`prod` 由调用方传 `import.meta.env.PROD`，
  * 开发模式传 false 时一律放行。
  */
-export function shouldBlockDevtools(prod: boolean, e: KeyLike): boolean {
-  return prod && isDevtoolsShortcut(e);
+export function shouldBlockDevtools(
+  prod: boolean,
+  e: KeyLike,
+  developerMode = false,
+): boolean {
+  // 正式版默认拦截；开发者模式开启后放行调试快捷键
+  return prod && !developerMode && isDevtoolsShortcut(e);
 }

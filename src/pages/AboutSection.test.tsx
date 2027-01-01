@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -201,5 +201,43 @@ describe("AboutSection 更新", () => {
     const closeButtons = within(dialog).getAllByRole("button", { name: "关闭" });
     await userEvent.click(closeButtons[closeButtons.length - 1]!);
     expect(screen.queryByRole("dialog", { name: "第三方组件声明" })).toBeNull();
+  });
+});
+
+describe("AboutSection 开发者模式", () => {
+  it("默认关闭；版本号连续点击 7 次切换开启/关闭", async () => {
+    localStorage.removeItem("aura.developer.mode");
+    const { unmount } = render(<AboutSection />);
+    const versionBtn = await screen.findByRole("button", {
+      name: /版本 v0\.6\.1 · 稳定版/,
+    });
+    expect(versionBtn).toHaveAttribute("data-developer-mode", "off");
+    expect(screen.queryByTestId("developer-mode-badge")).toBeNull();
+
+    // 不到 7 次不开启
+    for (let i = 0; i < 6; i += 1) fireEvent.click(versionBtn);
+    expect(localStorage.getItem("aura.developer.mode")).toBeNull();
+
+    fireEvent.click(versionBtn);
+    expect(localStorage.getItem("aura.developer.mode")).toBe("1");
+    expect(screen.getByTestId("developer-mode-badge")).toBeTruthy();
+    expect(versionBtn).toHaveAttribute("data-developer-mode", "on");
+
+    // 再连点 7 次关闭并清理本地配置
+    for (let i = 0; i < 7; i += 1) fireEvent.click(versionBtn);
+    expect(localStorage.getItem("aura.developer.mode")).toBeNull();
+    expect(screen.queryByTestId("developer-mode-badge")).toBeNull();
+    unmount();
+  });
+
+  it("旧配置中显式开启的状态保留", async () => {
+    localStorage.setItem("aura.developer.mode", "true");
+    const { unmount } = render(<AboutSection />);
+    expect(await screen.findByTestId("developer-mode-badge")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /版本 v0\.6\.1 · 稳定版/ }),
+    ).toHaveAttribute("data-developer-mode", "on");
+    unmount();
+    localStorage.removeItem("aura.developer.mode");
   });
 });

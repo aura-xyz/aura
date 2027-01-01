@@ -63,6 +63,7 @@ import ScrollToBottom, { NEAR_BOTTOM_PX } from "./components/ScrollToBottom";
 import TurnNavigator from "./components/TurnNavigator";
 import { activeTurnAt, buildTurnItems } from "./lib/turnRail";
 import { shouldBlockDevtools } from "./lib/devtools";
+import { isDeveloperModeEnabled } from "./lib/developerMode";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { resolveAction } from "./lib/shortcuts";
 import { closeTopOverlay } from "./lib/overlayStack";
@@ -784,7 +785,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   useEffect(() => {
     if (!import.meta.env.PROD) return;
     const block = (e: KeyboardEvent) => {
-      if (!shouldBlockDevtools(true, e)) return;
+      if (!shouldBlockDevtools(true, e, isDeveloperModeEnabled())) return;
       e.preventDefault();
       e.stopPropagation();
     };
