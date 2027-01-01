@@ -9,14 +9,24 @@ import SettingsCard from "../components/ui/SettingsCard";
 import { Puzzle } from "lucide-react";
 import type { PluginRuntime } from "../lib/plugins";
 import { permissionLines, sourceLabel } from "../lib/plugin";
+import type { ThemeLike } from "../lib/pluginAppearance";
+import PluginAppearancePanel from "../components/PluginAppearancePanel";
 
 interface Props {
   runtime: PluginRuntime;
   settingId: string;
+  /** 解析后的主题状态：通用外观面板选预设时需要读取 resolved / 切换主题 */
+  theme: ThemeLike;
 }
 
-export default function PluginSettingPanel({ runtime, settingId }: Props) {
+export default function PluginSettingPanel({ runtime, settingId, theme }: Props) {
   const setting = runtime.settings.find((s) => s.id === settingId);
+  // 声明 appearance 面板的插件分区由宿主通用外观面板渲染（插件内容全在资源里）
+  if (setting?.panel === "appearance" && runtime.appearanceConfig) {
+    return (
+      <PluginAppearancePanel runtime={runtime} settingId={settingId} theme={theme} />
+    );
+  }
   return (
     <SettingsCard
       title={

@@ -19,6 +19,7 @@ export const PERMISSION_LABEL: Record<string, string> = {
   "plugin:uninstall": "卸载插件",
   "plugin:manage": "启用、禁用与重载插件",
   "source:manage": "管理插件来源",
+  "appearance:override": "覆盖界面外观样式与主题令牌",
 };
 
 export function permissionLabel(p: string): string {

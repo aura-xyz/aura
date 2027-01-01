@@ -846,6 +846,8 @@ mod tests {
             settings: vec![],
             entry: id.into(),
             sidebar: None,
+            styles: vec![],
+            appearance: None,
         };
         MarketEntry {
             id: id.into(),

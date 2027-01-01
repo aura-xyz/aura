@@ -208,6 +208,7 @@ export default function SettingsPage({
               <PluginSettingPanel
                 runtime={activeDef.plugin.runtime}
                 settingId={activeDef.plugin.settingId}
+                theme={theme}
               />
             )}
           </div>

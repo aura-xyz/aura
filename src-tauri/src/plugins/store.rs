@@ -137,6 +137,12 @@ pub struct PluginRuntime {
     #[serde(flatten)]
     pub manifest: PluginManifest,
     pub source: String,
+    /// 清单 styles 声明的 CSS 内容（已做安全检查），前端注入 <style>。
+    #[serde(default)]
+    pub style_sheets: Vec<manifest::PluginStyleSheet>,
+    /// 清单 appearance 声明的配置 JSON（外观面板 schema）。
+    #[serde(default)]
+    pub appearance_config: Option<serde_json::Value>,
 }
 
 /// 已安装插件列表（磁盘重新读清单，读不出的行跳过）。
@@ -166,10 +172,15 @@ pub fn runtime_plugins(conn: &Connection) -> Vec<PluginRuntime> {
     rows.into_iter()
         .filter(|row| row.enabled)
         .filter_map(|row| {
-            let manifest = manifest::read_manifest(Path::new(&row.path)).ok()?;
+            let dir = Path::new(&row.path);
+            let manifest = manifest::read_manifest(dir).ok()?;
+            // 资源缺失/不安全/配置损坏：插件视为不可用，避免残留半套样式
+            let assets = manifest::load_plugin_assets(dir, &manifest).ok()?;
             Some(PluginRuntime {
                 manifest,
                 source: row.source,
+                style_sheets: assets.style_sheets,
+                appearance_config: assets.appearance_config,
             })
         })
         .collect()
@@ -233,5 +244,68 @@ mod tests {
                 dir.display()
             );
         }
+    }
+
+    /// 运行时带上插件声明的样式与外观配置；禁用/卸载后立即消失（前端据此清理注入）。
+    #[test]
+    fn runtime_exposes_plugin_assets_and_drops_them_when_disabled() {
+        let base = std::env::temp_dir().join(format!(
+            "aura-plugin-runtime-assets-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let dir = base.join("appearance-plus");
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest_json = r#"{
+            "id":"appearance-plus","name":"外观增强","version":"1.0.0",
+            "description":"d","minAppVersion":"0.9.0","modes":["code","work"],
+            "permissions":["appearance:override"],
+            "commands":[],
+            "settings":[{"id":"appearance","label":"外观增强","icon":"Palette","order":12,"panel":"appearance"}],
+            "entry":"appearance-plus",
+            "styles":["theme.css"],"appearance":"appearance.json"
+        }"#;
+        std::fs::write(dir.join("plugin.json"), manifest_json).unwrap();
+        std::fs::write(dir.join("theme.css"), ":root { --ap-radius: 12px; }").unwrap();
+        std::fs::write(
+            dir.join("appearance.json"),
+            r#"{"title":"外观增强","presets":[]}"#,
+        )
+        .unwrap();
+
+        let db = crate::db::open(&base.join("t.db")).unwrap();
+        crate::db::upsert_plugin_row(
+            &db,
+            "appearance-plus",
+            "外观增强",
+            "1.0.0",
+            &dir.to_string_lossy(),
+            "dev",
+            true,
+        )
+        .unwrap();
+        let runtime = runtime_plugins(&db);
+        assert_eq!(runtime.len(), 1);
+        assert_eq!(runtime[0].style_sheets.len(), 1);
+        assert!(runtime[0].style_sheets[0].css.contains("--ap-radius"));
+        assert_eq!(
+            runtime[0].appearance_config.as_ref().unwrap()["title"],
+            "外观增强"
+        );
+        assert_eq!(runtime[0].manifest.settings[0].panel.as_deref(), Some("appearance"));
+
+        // 禁用后运行时不再返回（样式/外观覆盖随之清理）
+        crate::db::set_plugin_enabled_row(&db, "appearance-plus", false).unwrap();
+        assert!(runtime_plugins(&db).is_empty());
+
+        // 资源被篡改为不安全 CSS：插件不再进入运行时
+        crate::db::set_plugin_enabled_row(&db, "appearance-plus", true).unwrap();
+        std::fs::write(dir.join("theme.css"), "body { background: url(x.png); }").unwrap();
+        assert!(runtime_plugins(&db).is_empty());
+
+        std::fs::remove_dir_all(&base).ok();
     }
 }

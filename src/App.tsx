@@ -93,6 +93,11 @@ import TimelinePage from "./pages/TimelinePage";
 import OpenInMenu from "./components/OpenInMenu";
 import RightSidebar from "./components/RightSidebar";
 import { refreshPlugins, usePluginRuntimeState } from "./lib/pluginRegistry";
+import { clearPluginStyles, syncPluginStyles } from "./lib/pluginStyles";
+import {
+  clearPluginAppearance,
+  syncActivePluginAppearance,
+} from "./lib/pluginAppearance";
 import { navEntries, pluginPath } from "./lib/plugin";
 import { pluginIcon } from "./lib/pluginIcons";
 import { fetchOnboardingCompleted } from "./lib/onboarding";
@@ -201,6 +206,24 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [view, setView] = useState<View>("chat");
   // 已启用插件（动态注册侧栏/命令/设置入口）：未安装或禁用时为空，入口不存在。
   const { runtimes: pluginRuntimes, loaded: pluginsLoaded } = usePluginRuntimeState();
+
+  // 插件样式与外观覆盖：只在插件启用时生效；禁用/卸载/重载后运行时列表变化，
+  // 这里立即移除 <style>、根属性与外观变量，不残留覆盖。
+  useEffect(() => {
+    syncPluginStyles(pluginRuntimes);
+  }, [pluginRuntimes]);
+
+  useEffect(() => {
+    syncActivePluginAppearance(pluginRuntimes, theme.resolved);
+  }, [pluginRuntimes, theme.resolved]);
+
+  useEffect(
+    () => () => {
+      clearPluginStyles();
+      clearPluginAppearance();
+    },
+    [],
+  );
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardRun, setWizardRun] = useState(0);
   const [spotlightOpen, setSpotlightOpen] = useState(false);

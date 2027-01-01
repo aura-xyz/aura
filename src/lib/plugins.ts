@@ -7,6 +7,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import type { SkillAudit } from "./api";
+import { clearPluginLocalState } from "./pluginAppearance";
 
 /** 官方「插件市场」插件的固定 id（向导/设置补装入口用）。 */
 export const MARKET_PLUGIN_ID = "plugin-market";
@@ -28,6 +29,14 @@ export interface PluginSetting {
   label: string;
   icon?: string | null;
   order?: number | null;
+  /** 面板类型：`appearance` 由宿主通用外观面板渲染 */
+  panel?: string | null;
+}
+
+/** 插件声明并已通过安全校验的样式资源（启用时下发给前端注入）。 */
+export interface PluginStyleSheet {
+  path: string;
+  css: string;
 }
 
 /** `plugin.json` 的完整清单（与 backend `PluginManifest` 对齐）。 */
@@ -43,11 +52,19 @@ export interface PluginManifest {
   settings: PluginSetting[];
   entry: string;
   sidebar?: PluginSidebar | null;
+  /** 样式覆盖入口：插件目录内 CSS 相对路径 */
+  styles?: string[];
+  /** 外观配置资源：插件目录内 JSON 相对路径 */
+  appearance?: string | null;
 }
 
 /** 已启用插件暴露的运行时描述：前端据此注册侧栏 / 命令 / 设置入口。 */
 export interface PluginRuntime extends PluginManifest {
   source: string;
+  /** 清单 styles 声明的 CSS 内容（后端已校验，禁用/卸载后不再下发） */
+  styleSheets?: PluginStyleSheet[];
+  /** 清单 appearance 声明的配置 JSON（由宿主通用外观面板消费） */
+  appearanceConfig?: unknown;
 }
 
 /** 已安装插件的界面投影（设置页用）。 */
@@ -216,8 +233,10 @@ export function installPlugin(
   return invoke("install_plugin", { id, acceptRisky, update });
 }
 
-export function uninstallPlugin(id: string): Promise<void> {
-  return invoke("uninstall_plugin", { id });
+export async function uninstallPlugin(id: string): Promise<void> {
+  await invoke("uninstall_plugin", { id });
+  // 卸载：清掉插件留在本机的设置与背景图片（禁用则保留，重新启用可恢复）
+  clearPluginLocalState(id);
 }
 
 export function setPluginEnabled(id: string, enabled: boolean): Promise<void> {
