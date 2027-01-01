@@ -109,7 +109,7 @@ pub fn candidate_roots() -> Vec<PathBuf> {
         // 实测本机五个 IDE 全靠它们才能被识别。
         roots.push(PathBuf::from(&local).join("JetBrains").join("Toolbox").join("scripts"));
     }
-    for key in ["ProgramFiles", "ProgramW6432"] {
+    for key in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
         let value = std::env::var(key).unwrap_or_default();
         if value.is_empty() {
             continue;
@@ -127,12 +127,45 @@ pub fn candidate_roots() -> Vec<PathBuf> {
     }
     if let Some(path) = std::env::var_os("PATH") {
         for part in std::env::split_paths(&path) {
-            if part.to_string_lossy().to_lowercase().contains("vs code") {
-                roots.push(part.parent().map(|p| p.to_path_buf()).unwrap_or(part));
+            let lower = part.to_string_lossy().to_lowercase();
+            if lower.contains("vs code") {
+                roots.push(part.parent().map(|p| p.to_path_buf()).unwrap_or(part.clone()));
+            }
+            // PATH 目录本身也作为候选：cursor / trae / sublime / wps 等命令可能直接在这里
+            if part.is_dir() {
+                roots.push(part);
             }
         }
     }
     roots
+}
+
+/// 在候选根下按相对路径查文件（策略同 find_vscode）。
+#[cfg(windows)]
+fn find_rel_in_roots(roots: &[PathBuf], rels: &[&str]) -> Option<PathBuf> {
+    for root in roots {
+        for rel in rels {
+            let candidate = root.join(rel);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// 在候选根的直接层查找可执行文件名（PATH 目录里的 .cmd/.exe）。
+#[cfg(windows)]
+fn find_named_in_roots(roots: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
+    for root in roots {
+        for name in names {
+            let candidate = root.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 /// Toolbox 启动脚本（.cmd/.bat/.exe）；Windows 下 .cmd 需要交给 cmd /C。
@@ -179,6 +212,47 @@ fn detect_in(roots: &[PathBuf]) -> Vec<OpenApp> {
     if let Some(exe) = find_vscode(roots) {
         apps.push(OpenApp { id: "vscode".into(), name: "VS Code".into(), exe });
     }
+    // 其他常见编辑器：Cursor / Trae / Sublime Text（按本机安装情况出现）
+    for (id, name, rels, path_names) in [
+        (
+            "cursor",
+            "Cursor",
+            &[
+                "Cursor/Cursor.exe",
+                "Cursor.exe",
+                "Programs/Cursor/Cursor.exe",
+            ][..],
+            &["cursor.cmd", "cursor.exe", "Cursor.exe"][..],
+        ),
+        (
+            "trae",
+            "Trae",
+            &[
+                "Trae/Trae.exe",
+                "Trae CN/Trae CN.exe",
+                "Trae CN/Trae.exe",
+                "Trae.exe",
+            ][..],
+            &["trae.cmd", "trae.exe", "Trae.exe"][..],
+        ),
+        (
+            "sublime",
+            "Sublime Text",
+            &[
+                "Sublime Text/sublime_text.exe",
+                "Sublime Text 3/sublime_text.exe",
+                "Sublime Text 4/sublime_text.exe",
+                "sublime_text.exe",
+            ][..],
+            &["subl.exe", "sublime_text.exe"][..],
+        ),
+    ] {
+        if let Some(exe) =
+            find_rel_in_roots(roots, rels).or_else(|| find_named_in_roots(roots, path_names))
+        {
+            apps.push(OpenApp { id: id.into(), name: name.into(), exe });
+        }
+    }
     for (id, name, exe_names, keywords, scripts) in JETBRAINS {
         let mut bins = Vec::new();
         for root in roots {
@@ -188,6 +262,44 @@ fn detect_in(roots: &[PathBuf]) -> Vec<OpenApp> {
         if let Some(exe) = find_exe(&bins, exe_names).or_else(|| find_toolbox_script(roots, scripts)) {
             apps.push(OpenApp { id: (*id).into(), name: (*name).into(), exe });
         }
+    }
+    apps
+}
+
+/// Windows 办公应用探测：Word / Excel / WPS（仅 Work 模式展示）。
+#[cfg(windows)]
+fn detect_work_in(roots: &[PathBuf]) -> Vec<OpenApp> {
+    let mut apps = Vec::new();
+    let word_rels = [
+        "Microsoft Office/root/Office16/WINWORD.EXE",
+        "Microsoft Office/root/Office15/WINWORD.EXE",
+        "Microsoft Office/Office16/WINWORD.EXE",
+        "Microsoft Office/Office15/WINWORD.EXE",
+        "Microsoft Office/Office14/WINWORD.EXE",
+    ];
+    if let Some(exe) = find_rel_in_roots(roots, &word_rels) {
+        apps.push(OpenApp { id: "word".into(), name: "Word".into(), exe });
+    }
+    let excel_rels = [
+        "Microsoft Office/root/Office16/EXCEL.EXE",
+        "Microsoft Office/root/Office15/EXCEL.EXE",
+        "Microsoft Office/Office16/EXCEL.EXE",
+        "Microsoft Office/Office15/EXCEL.EXE",
+        "Microsoft Office/Office14/EXCEL.EXE",
+    ];
+    if let Some(exe) = find_rel_in_roots(roots, &excel_rels) {
+        apps.push(OpenApp { id: "excel".into(), name: "Excel".into(), exe });
+    }
+    let wps_rels = [
+        "Kingsoft/WPS Office/office6/wps.exe",
+        "Kingsoft/WPS Office/wps.exe",
+        "WPS Office/office6/wps.exe",
+        "WPS Office/wps.exe",
+    ];
+    if let Some(exe) =
+        find_rel_in_roots(roots, &wps_rels).or_else(|| find_named_in_roots(roots, &["wps.exe"]))
+    {
+        apps.push(OpenApp { id: "wps".into(), name: "WPS Office".into(), exe });
     }
     apps
 }
@@ -261,31 +373,71 @@ fn detect_in(roots: &[PathBuf]) -> Vec<OpenApp> {
     apps
 }
 
-/// Windows 前端拿到的列表：资源管理器永远在，且是默认项。
+/// Linux 办公应用探测：检测 LibreOffice（仅 Work 模式展示）。
+#[cfg(target_os = "linux")]
+fn detect_work_in(roots: &[PathBuf]) -> Vec<OpenApp> {
+    let mut apps = Vec::new();
+    for (exe, id, name) in [
+        ("libreoffice", "libreoffice", "LibreOffice"),
+        ("soffice", "libreoffice", "LibreOffice"),
+    ] {
+        if let Some(path) = find_exe_in_roots(roots, exe) {
+            apps.push(OpenApp { id: id.to_string(), name: name.to_string(), exe: path });
+            break;
+        }
+    }
+    apps
+}
+
+/// 前端按应用模式拿到的打开方式列表：
+/// - Code：资源管理器 / 系统默认（Windows）或文件管理器（Linux）+ 已安装 IDE / 编辑器；
+/// - Work：文件资源管理器 / 系统默认 + 本机已安装办公应用（Word / Excel / WPS 等），
+///   不混入 Code 的 IDE 列表。
 #[cfg(windows)]
-pub fn installed_apps() -> Vec<OpenAppView> {
-    let mut out = vec![OpenAppView {
-        id: "explorer".into(),
-        name: "文件资源管理器".into(),
-    }];
-    for app in detect_in(&candidate_roots()) {
+pub fn installed_apps_for(mode: &str) -> Vec<OpenAppView> {
+    let roots = candidate_roots();
+    let mut out = vec![
+        OpenAppView { id: "explorer".into(), name: "文件资源管理器".into() },
+        OpenAppView { id: "system".into(), name: "系统默认应用".into() },
+    ];
+    let apps = if mode == "work" {
+        detect_work_in(&roots)
+    } else {
+        detect_in(&roots)
+    };
+    for app in apps {
         out.push(OpenAppView { id: app.id, name: app.name });
     }
     out
 }
 
-/// Linux 前端拿到的列表：文件管理器（xdg-open）永远在，且是默认项；
-/// 其余按常见编辑器可执行文件探测。
-#[cfg(target_os = "linux")]
+#[cfg(windows)]
 pub fn installed_apps() -> Vec<OpenAppView> {
+    installed_apps_for("code")
+}
+
+/// Linux 前端按应用模式拿到的打开方式列表。
+#[cfg(target_os = "linux")]
+pub fn installed_apps_for(mode: &str) -> Vec<OpenAppView> {
+    let roots = candidate_roots();
     let mut out = vec![OpenAppView {
         id: "xdg-open".into(),
         name: "文件管理器".into(),
     }];
-    for app in detect_in(&candidate_roots()) {
+    let apps = if mode == "work" {
+        detect_work_in(&roots)
+    } else {
+        detect_in(&roots)
+    };
+    for app in apps {
         out.push(OpenAppView { id: app.id, name: app.name });
     }
     out
+}
+
+#[cfg(target_os = "linux")]
+pub fn installed_apps() -> Vec<OpenAppView> {
+    installed_apps_for("code")
 }
 
 /// Windows 打开工作区。只接受 `installed_apps()` 里出现过的 id，杜绝任意程序启动。
@@ -294,15 +446,31 @@ pub fn open_in(app_id: &str, target: &Path) -> Result<(), String> {
     if !target.is_dir() {
         return Err("工作区目录不存在".into());
     }
-    let program: PathBuf = if app_id == "explorer" {
-        PathBuf::from("explorer")
-    } else {
-        detect_in(&candidate_roots())
-            .into_iter()
-            .find(|a| a.id == app_id)
-            .map(|a| a.exe)
-            .ok_or_else(|| "未安装该应用".to_string())?
-    };
+    if app_id == "explorer" {
+        return std::process::Command::new("explorer")
+            .arg(target)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("启动失败：{e}"));
+    }
+    if app_id == "system" {
+        // 交给系统 shell 以默认方式打开目标目录（隐藏控制台窗口）
+        use std::os::windows::process::CommandExt;
+        return std::process::Command::new("cmd")
+            .creation_flags(0x0800_0000)
+            .args(["/C", "start", ""])
+            .arg(target)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("启动失败：{e}"));
+    }
+    let roots = candidate_roots();
+    let program: PathBuf = detect_in(&roots)
+        .into_iter()
+        .chain(detect_work_in(&roots))
+        .find(|a| a.id == app_id)
+        .map(|a| a.exe)
+        .ok_or_else(|| "未安装该应用".to_string())?;
     // 不再手工拼 `cmd /C start "" …`：Rust 的 Command 在 Windows 上对
     // .cmd/.bat 会自动改走 cmd.exe 并正确转义参数，而自己拼的空标题
     // `""` 会被 Rust 转义成 `\"\"`，反而让 start 把它当成要启动的程序。
@@ -322,8 +490,10 @@ pub fn open_in(app_id: &str, target: &Path) -> Result<(), String> {
     let program = if app_id == "xdg-open" {
         PathBuf::from("xdg-open")
     } else {
-        detect_in(&candidate_roots())
+        let roots = candidate_roots();
+        detect_in(&roots)
             .into_iter()
+            .chain(detect_work_in(&roots))
             .find(|a| a.id == app_id)
             .map(|a| a.exe)
             .ok_or_else(|| "未安装该应用".to_string())?
@@ -500,6 +670,52 @@ mod tests {
         let root = temp_root("unknown");
         let err = open_in("not-a-real-app", &root).expect_err("未知 id 必须拒绝");
         assert!(err.contains("未安装"), "err={err}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn detects_cursor_trae_and_sublime_from_injected_roots() {
+        let root = temp_root("extra");
+        fs::create_dir_all(root.join("Cursor")).unwrap();
+        fs::write(root.join("Cursor").join("Cursor.exe"), b"").unwrap();
+        fs::create_dir_all(root.join("Trae")).unwrap();
+        fs::write(root.join("Trae").join("Trae.exe"), b"").unwrap();
+        fs::create_dir_all(root.join("Sublime Text")).unwrap();
+        fs::write(root.join("Sublime Text").join("sublime_text.exe"), b"").unwrap();
+
+        let ids: Vec<String> = detect_in(&[root.clone()]).into_iter().map(|a| a.id).collect();
+        for id in ["cursor", "trae", "sublime"] {
+            assert!(ids.iter().any(|x| x == id), "应识别 {id}：{ids:?}");
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn work_detection_lists_office_apps_and_never_ides() {
+        let root = temp_root("work");
+        let office = root.join("Microsoft Office").join("root").join("Office16");
+        fs::create_dir_all(&office).unwrap();
+        fs::write(office.join("WINWORD.EXE"), b"").unwrap();
+        fs::write(office.join("EXCEL.EXE"), b"").unwrap();
+        let wps = root.join("Kingsoft").join("WPS Office").join("office6");
+        fs::create_dir_all(&wps).unwrap();
+        fs::write(wps.join("wps.exe"), b"").unwrap();
+
+        let work = detect_work_in(&[root.clone()]);
+        let ids: Vec<&str> = work.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, vec!["word", "excel", "wps"]);
+
+        // 按模式拿列表：Work 只包含办公/系统打开方式，不混入 IDE
+        let work_list = installed_apps_for("work");
+        assert_eq!(work_list[0].id, "explorer");
+        assert_eq!(work_list[1].id, "system");
+        assert!(work_list.iter().all(|a| matches!(
+            a.id.as_str(),
+            "explorer" | "system" | "word" | "excel" | "wps"
+        )), "{work_list:?}");
+        assert!(!work_list.iter().any(|a| a.id == "vscode" || a.id == "idea"));
         let _ = fs::remove_dir_all(&root);
     }
 }

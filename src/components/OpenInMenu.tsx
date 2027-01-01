@@ -1,18 +1,15 @@
 /**
- * 「在…中打开」拆分按钮（v0.8.0）。
+ * 「在…中打开」拆分按钮（v0.8.0，v0.10.0 扩展）。
  *
- * 左半边直接用记住的应用打开，右半边 chevron 才展开菜单 —— 与 dsh
- * ui-open-in-app 的 split button 一致：默认动作一步到位，换应用才需要菜单。
- * 菜单走 portal + fixed 定位并钳在视口内：按钮贴着窗口右上角，普通
- * absolute 下拉会纵向伸出窗口、横向被裁掉（实测反馈）。
- *
- * 图标来源：资源管理器由 ico-extract 从 imageres.dll.mun 提取，
- * VS Code 由 public/icons 提供，JetBrains 全部来自 @jetbrains/logos。
- * 打开目录由后端按会话取，组件只传 sessionId。
+ * 左半边直接用记住的应用打开，右半边 chevron 才展开菜单。
+ * - Code 模式：文件资源管理器 / 系统默认 + 本机探测到的 IDE / 编辑器；
+ * - Work 模式：独立的办公/系统打开方式列表（文件资源管理器 / 系统默认 / Word / Excel / WPS 等）；
+ * - 默认方式按 Code / Work 分别记忆，互不串用；
+ * - 菜单底部可刷新探测（不关闭菜单），列表为空或打开失败均给出提示。
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, ChevronDown } from "lucide-react";
+import { AppWindow, ChevronDown, RefreshCw } from "lucide-react";
 import ideaUrl from "@jetbrains/logos/intellij-idea/intellij-idea.svg?url";
 import pycharmUrl from "@jetbrains/logos/pycharm/pycharm.svg?url";
 import webstormUrl from "@jetbrains/logos/webstorm/webstorm.svg?url";
@@ -23,10 +20,14 @@ import phpstormUrl from "@jetbrains/logos/phpstorm/phpstorm.svg?url";
 import datagripUrl from "@jetbrains/logos/datagrip/datagrip.svg?url";
 import androidStudioUrl from "@jetbrains/logos/android-studio/android-studio.svg?url";
 import { listOpenApps, openInApp, type OpenApp } from "../lib/api";
-import { normalizeOpenApps } from "../lib/openApps";
+import {
+  loadOpenAppChoice,
+  normalizeOpenAppMode,
+  normalizeOpenApps,
+  saveOpenAppChoice,
+  type OpenAppMode,
+} from "../lib/openApps";
 import { useAnchoredPanel } from "../hooks/useAnchoredPanel";
-
-const CHOICE_KEY = "aura-open-in-app-choice";
 
 export const APP_ICONS: Record<string, string> = {
   explorer: "/icons/explorer.ico",
@@ -56,51 +57,55 @@ function AppGlyph({ id }: { id: string }) {
   return <AppWindow size={16} className="shrink-0 text-secondary" aria-hidden />;
 }
 
-function loadChoice(): string {
-  try {
-    return localStorage.getItem(CHOICE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function saveChoice(id: string): void {
-  try {
-    localStorage.setItem(CHOICE_KEY, id);
-  } catch {
-    /* localStorage 不可用只影响下次启动的默认项 */
-  }
-}
-
 interface Props {
   sessionId: string;
   /** 当前会话工作区；未选定时按钮禁用 */
   workspace: string;
+  /** 应用模式：决定打开方式列表与默认方式记忆的命名空间 */
+  appMode?: OpenAppMode;
 }
 
-export default function OpenInMenu({ sessionId, workspace }: Props) {
+export default function OpenInMenu({ sessionId, workspace, appMode }: Props) {
+  const mode = normalizeOpenAppMode(appMode);
   const [apps, setApps] = useState<OpenApp[]>([]);
-  const [choice, setChoice] = useState(loadChoice);
+  const [choice, setChoice] = useState(() => loadOpenAppChoice(mode));
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const pos = useAnchoredPanel(anchorRef, panelRef, open, "bottom");
 
+  // 切换 Code/Work：换用对应模式的默认方式并关闭旧菜单，列表随模式重载
+  useEffect(() => {
+    setChoice(loadOpenAppChoice(mode));
+    setOpen(false);
+    setError(null);
+  }, [mode]);
+
   useEffect(() => {
     let cancelled = false;
-    // 包一层 Promise.resolve：测试环境的 Tauri mock 可能返回非 Promise 值
-    Promise.resolve(listOpenApps())
+    setLoading(true);
+    setListError(null);
+    Promise.resolve(listOpenApps(mode))
       .then((list) => {
-        if (!cancelled) setApps(normalizeOpenApps(list ?? []));
+        if (cancelled) return;
+        setApps(normalizeOpenApps(list ?? []));
       })
-      .catch(() => {
-        if (!cancelled) setApps(normalizeOpenApps([]));
+      .catch((e) => {
+        if (cancelled) return;
+        setApps(normalizeOpenApps([]));
+        setListError(typeof e === "string" ? e : "读取应用列表失败");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [mode, refreshTick]);
 
   useEffect(() => {
     if (!open) return;
@@ -124,9 +129,13 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
     };
   }, [open]);
 
-  /** 记住的选择失效（应用被卸载）时回退到列表第一个。 */
-  const preferred = apps.find((a) => a.id === choice) ?? apps[0];
-  const disabled = !workspace || apps.length === 0;
+  /** 记住的选择失效（应用被卸载/当前模式列表不含它）时回退到列表第一个。 */
+  const preferred = useMemo(
+    () => apps.find((a) => a.id === choice) ?? apps[0],
+    [apps, choice],
+  );
+  const mainDisabled = !workspace || !preferred;
+  const chevronDisabled = !workspace;
 
   async function openWith(id: string) {
     setOpen(false);
@@ -139,17 +148,21 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
   }
 
   function choose(app: OpenApp) {
-    saveChoice(app.id);
+    saveOpenAppChoice(mode, app.id);
     setChoice(app.id);
     void openWith(app.id);
   }
+
+  const refresh = useCallback(() => {
+    setRefreshTick((n) => n + 1);
+  }, []);
 
   return (
     <div ref={anchorRef} className="relative shrink-0">
       <div className="inline-flex h-7 items-center text-secondary">
         <button
           type="button"
-          disabled={disabled}
+          disabled={mainDisabled}
           onClick={() => preferred && void openWith(preferred.id)}
           aria-label={preferred ? `用 ${preferred.name} 打开` : "在…中打开"}
           title={
@@ -166,7 +179,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
         <span className="h-4 w-px bg-line" aria-hidden />
         <button
           type="button"
-          disabled={disabled}
+          disabled={chevronDisabled}
           onClick={() => setOpen((v) => !v)}
           aria-label="选择打开方式"
           title="选择打开方式"
@@ -185,7 +198,7 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
             role="menu"
             aria-label="选择打开方式"
             style={pos}
-            className="max-h-[min(360px,calc(100vh-24px))] w-56 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-lg"
+            className="max-h-[min(360px,calc(100vh-24px))] w-60 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-lg"
           >
             {apps.map((app) => (
               <button
@@ -204,6 +217,36 @@ export default function OpenInMenu({ sessionId, workspace }: Props) {
                 </span>
               </button>
             ))}
+
+            {!loading && apps.length === 0 && (
+              <p className="px-2 py-2 text-xs text-secondary">
+                {listError
+                  ? `探测失败：${listError}`
+                  : mode === "work"
+                    ? "未探测到可用的办公应用"
+                    : "未探测到可用的应用"}
+              </p>
+            )}
+            {loading && apps.length === 0 && (
+              <p className="px-2 py-2 text-xs text-secondary">正在探测本机应用…</p>
+            )}
+
+            <div className="mt-1 border-t border-line pt-1">
+              <button
+                type="button"
+                onClick={refresh}
+                disabled={loading}
+                aria-label="刷新应用列表"
+                className="flex w-full items-center gap-2 rounded-tag px-2 py-1.5 text-left text-xs text-secondary transition-colors hover:bg-bubble hover:text-primary disabled:opacity-50"
+              >
+                <RefreshCw
+                  size={12}
+                  aria-hidden
+                  className={loading ? "animate-spin" : ""}
+                />
+                刷新应用列表
+              </button>
+            </div>
           </div>,
           document.body,
         )}

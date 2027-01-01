@@ -1423,12 +1423,12 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
             className="absolute top-2 z-30"
             style={{ right: rightbarWidthPx + 8 }}
           >
-            <OpenInMenu sessionId={activeId} workspace={workspace} />
+            <OpenInMenu sessionId={activeId} workspace={workspace} appMode={appMode} />
           </div>
         )}
         {!rightbarShown && (
           <div className="absolute right-2 top-2 z-10 flex items-center gap-1">
-            <OpenInMenu sessionId={activeId} workspace={workspace} />
+            <OpenInMenu sessionId={activeId} workspace={workspace} appMode={appMode} />
             <button
               type="button"
               onClick={() => openRightbar()}

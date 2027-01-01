@@ -16,11 +16,21 @@ import OpenInMenu from "./OpenInMenu";
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  mocks.listOpenApps.mockResolvedValue([
-    { id: "explorer", name: "文件资源管理器" },
-    { id: "vscode", name: "VS Code" },
-    { id: "rider", name: "Rider" },
-  ]);
+  mocks.listOpenApps.mockImplementation(async (mode?: string) =>
+    mode === "work"
+      ? [
+          { id: "explorer", name: "文件资源管理器" },
+          { id: "system", name: "系统默认应用" },
+          { id: "word", name: "Word" },
+          { id: "wps", name: "WPS Office" },
+        ]
+      : [
+          { id: "explorer", name: "文件资源管理器" },
+          { id: "system", name: "系统默认应用" },
+          { id: "vscode", name: "VS Code" },
+          { id: "rider", name: "Rider" },
+        ],
+  );
   mocks.openInApp.mockResolvedValue(undefined);
 });
 
@@ -101,5 +111,93 @@ describe("在…中打开（拆分按钮）", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toContain("工作区目录不存在"),
     );
+  });
+
+  it("Code 模式传入 code 拉取列表，支持菜单内刷新探测且不关闭菜单", async () => {
+    await mount();
+    expect(mocks.listOpenApps).toHaveBeenCalledWith("code");
+    fireEvent.click(screen.getByRole("button", { name: "选择打开方式" }));
+    expect(screen.getByRole("menuitem", { name: /系统默认应用/ })).toBeTruthy();
+
+    mocks.listOpenApps.mockImplementationOnce(async () => [
+      { id: "explorer", name: "文件资源管理器" },
+      { id: "cursor", name: "Cursor" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "刷新应用列表" }));
+    expect(await screen.findByRole("menuitem", { name: /Cursor/ })).toBeTruthy();
+    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(mocks.listOpenApps).toHaveBeenLastCalledWith("code");
+  });
+
+  it("Work 模式展示独立办公列表，不混入 Code 的 IDE，且默认与最近选择分开记忆", async () => {
+    // 先在 Code 选 Rider 作为默认
+    await mount("E:/work/aura");
+    fireEvent.click(screen.getByRole("button", { name: "选择打开方式" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Rider/ }));
+    await waitFor(() =>
+      expect(mocks.openInApp).toHaveBeenCalledWith("rider", "s1"),
+    );
+    cleanup();
+
+    // Work：列表独立、默认仍为文件资源管理器，不串用 Code 的 Rider
+    render(<OpenInMenu sessionId="s1" workspace="E:/work/aura" appMode="work" />);
+    const workMain = screen.getByRole("button", { name: /用 .* 打开|在…中打开/ });
+    await waitFor(() => expect(workMain).not.toBeDisabled());
+    expect(mocks.listOpenApps).toHaveBeenCalledWith("work");
+    expect(workMain).toHaveAccessibleName("用 文件资源管理器 打开");
+    fireEvent.click(screen.getByRole("button", { name: "选择打开方式" }));
+    const workItems = screen.getAllByRole("menuitem");
+    expect(workItems.some((el) => /VS Code|Rider/.test(el.textContent ?? ""))).toBe(false);
+    expect(workItems.some((el) => /Word/.test(el.textContent ?? ""))).toBe(true);
+    expect(workItems.some((el) => /WPS Office/.test(el.textContent ?? ""))).toBe(true);
+
+    // 在 Work 记住 Word
+    fireEvent.click(screen.getByRole("menuitem", { name: /Word/ }));
+    await waitFor(() =>
+      expect(mocks.openInApp).toHaveBeenCalledWith("word", "s1"),
+    );
+    cleanup();
+
+    // 回到 Code：记住的仍是 Rider，而不是 Work 的 Word
+    mocks.openInApp.mockClear();
+    const codeMain = await mount();
+    expect(codeMain).toHaveAccessibleName("用 Rider 打开");
+    expect(localStorage.getItem("aura-open-in-app-choice:code")).toBe("rider");
+    expect(localStorage.getItem("aura-open-in-app-choice:work")).toBe("word");
+    fireEvent.click(codeMain);
+    await waitFor(() =>
+      expect(mocks.openInApp).toHaveBeenCalledWith("rider", "s1"),
+    );
+  });
+
+  it("失效的已记忆选择回退列表首项；Code 兼容迁移旧版单一存储键", async () => {
+    localStorage.setItem("aura-open-in-app-choice", "rider");
+    const main = await mount();
+    expect(main).toHaveAccessibleName("用 Rider 打开");
+    cleanup();
+
+    localStorage.setItem("aura-open-in-app-choice:code", "ghost-app");
+    const fallback = await mount();
+    expect(fallback).toHaveAccessibleName("用 文件资源管理器 打开");
+    cleanup();
+
+    // 旧键只在 Code 生效，不会串到 Work
+    localStorage.clear();
+    localStorage.setItem("aura-open-in-app-choice", "rider");
+    render(<OpenInMenu sessionId="s1" workspace="E:/work/aura" appMode="work" />);
+    const workMain = screen.getByRole("button", { name: /用 .* 打开|在…中打开/ });
+    await waitFor(() => expect(workMain).not.toBeDisabled());
+    expect(workMain).toHaveAccessibleName("用 文件资源管理器 打开");
+  });
+
+  it("Work 未探测到办公应用时给出提示并可刷新", async () => {
+    mocks.listOpenApps.mockResolvedValueOnce([]);
+    render(<OpenInMenu sessionId="s1" workspace="E:/work/aura" appMode="work" />);
+    await waitFor(() => expect(mocks.listOpenApps).toHaveBeenCalledWith("work"));
+    fireEvent.click(screen.getByRole("button", { name: "选择打开方式" }));
+    expect(await screen.findByText("未探测到可用的办公应用")).toBeTruthy();
+    mocks.listOpenApps.mockResolvedValueOnce([{ id: "explorer", name: "文件资源管理器" }]);
+    fireEvent.click(screen.getByRole("button", { name: "刷新应用列表" }));
+    expect(await screen.findByRole("menuitem", { name: /文件资源管理器/ })).toBeTruthy();
   });
 });

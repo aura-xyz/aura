@@ -424,9 +424,13 @@ export interface OpenApp {
   name: string;
 }
 
-/** 探测已安装的应用（文件资源管理器 / VS Code / JetBrains IDE）。 */
-export function listOpenApps(): Promise<OpenApp[]> {
-  return invoke("list_open_apps");
+/**
+ * 探测已安装的打开方式（按应用模式返回独立列表）：
+ * - code：文件资源管理器 / 系统默认 + 已安装 IDE / 编辑器；
+ * - work：文件资源管理器 / 系统默认 + 本机办公应用（Word / Excel / WPS 等）。
+ */
+export function listOpenApps(mode: "code" | "work" = "code"): Promise<OpenApp[]> {
+  return invoke("list_open_apps", { mode });
 }
 
 /** 在指定应用里打开当前会话的工作区；目录由后端从会话取，不由前端传。 */
