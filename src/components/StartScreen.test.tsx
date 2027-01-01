@@ -102,15 +102,17 @@ describe("StartScreen", () => {
     expect(onOpen).toHaveBeenCalled();
   });
 
-  it("首页不再展示模型徽章（模型信息只在输入区）", () => {
+  it("首页标题保持简洁：无标语/说明 tooltip，也无模型徽章", () => {
     render(
       <StartScreen onPick={() => {}}>
         <textarea aria-label="输入" />
       </StartScreen>,
     );
-    expect(
-      screen.getByText("Minimal surface. Maximum logic."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Aura")).toBeInTheDocument();
+    expect(screen.queryByText("Minimal surface. Maximum logic.")).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(screen.queryByRole("img", { name: "查看说明" })).toBeNull();
+    expect(screen.getByText("Hi，Aura 用户")).toBeInTheDocument();
   });
 
   /// v0.9.0：示例卡最多 6 张，3 列等宽网格；线性图标替代单字母方块，
@@ -146,7 +148,7 @@ describe("StartScreen", () => {
     expect(screen.queryByText("skill-6")).toBeNull();
   });
 
-  it("Work 模式使用办公副标题与六张办公技能卡，不加载内置技能", async () => {
+  it("Work 模式使用简洁标题与六张办公技能卡，不加载内置技能", async () => {
     const onPick = vi.fn();
     render(
       <StartScreen appMode="work" onPick={onPick}>
@@ -154,8 +156,9 @@ describe("StartScreen", () => {
       </StartScreen>,
     );
     expect(
-      screen.getByText("本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"),
-    ).toBeInTheDocument();
+      screen.queryByText("本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"),
+    ).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
     for (const title of [
       "文档总结",
       "表格提取",
@@ -175,13 +178,15 @@ describe("StartScreen", () => {
     expect(bodyText).not.toMatch(/代码|终端|Git|编译|调试|仓库/);
   });
 
-  it("Code 模式空状态保持原有标题副标题与示例卡路径", async () => {
+  it("Code 模式空状态保持原有标题与示例卡路径，无标题旁 tooltip", async () => {
     render(
       <StartScreen appMode="code" onPick={() => {}}>
         <textarea aria-label="输入" />
       </StartScreen>,
     );
-    expect(screen.getByText("Minimal surface. Maximum logic.")).toBeInTheDocument();
+    expect(screen.getByText("Aura")).toBeInTheDocument();
+    expect(screen.queryByText("Minimal surface. Maximum logic.")).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
     expect(
       screen.queryByText("本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"),
     ).toBeNull();

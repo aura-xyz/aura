@@ -9,14 +9,14 @@ import {
 import { listSkills } from "../lib/api";
 import { CONTENT_WIDTH } from "../lib/layout";
 import SkillCard from "./ui/SkillCard";
-import HelpTip from "./ui/HelpTip";
 import { useProfile } from "../lib/profile";
 
 /**
  * 空状态首页（v0.9.0 改造，见《Aura Code 空状态主页改造设计文档》）。
  *
  * 内容列 760px 居中，纵向节奏固定：
- *   Logo →12→ 标题 →6→ 副标题 →28→ 复合输入体 →10→ 状态行 →16→ 继续上次 →20→ 技能网格
+ *   Logo →12→ 标题（Aura） →6→ 昵称问候 →28→ 复合输入体 →10→ 状态行 →16→ 继续上次 →20→ 技能网格
+ * 标题保持简洁，不再挂标语或说明 tooltip。
  *
  * 示例卡来自内置技能（`buildExampleCards`），3 列等宽网格，点一下把引导语交给上层。
  */
@@ -72,18 +72,9 @@ export default function StartScreen({
           draggable={false}
           className={`h-10 w-10 select-none ${playLogoIntro() ? "aura-logo-in" : ""}`}
         />
-        <div className="mt-3 flex items-center gap-1">
-          <h2 className="text-xl font-bold tracking-[-0.02em] text-primary">
-            Aura
-          </h2>
-          <HelpTip
-            label={
-              isWork
-                ? "本地优先的桌面 AI 助理，帮你处理文档、表格与日常任务。"
-                : "Minimal surface. Maximum logic."
-            }
-          />
-        </div>
+        <h2 className="mt-3 text-xl font-bold tracking-[-0.02em] text-primary">
+          Aura
+        </h2>
         <p className="mt-1.5 text-sm text-secondary">
           Hi，{profile.nickname}
         </p>
