@@ -689,3 +689,87 @@ describe("InputArea（Aura Work 办公模式）", () => {
     expect(sent).not.toContain("不应注入的办公文档正文");
   });
 });
+
+describe("示例卡片提示词填入", () => {
+  const prompt = "请总结我附上的文档，提炼核心要点与待办事项";
+
+  it("重复点击同一示例不重复追加，不同示例用空行分隔且可撤销", async () => {
+    const { props, rerender } = mount({
+      appMode: "code",
+      inputInsert: { text: prompt, id: 1, kind: "example" },
+    } as Partial<Record<string, unknown>>);
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await waitFor(() => expect(input.value).toBe(prompt));
+    expect(screen.getByTestId("example-prompt-hint")).toBeTruthy();
+
+    // 再次点击同一张卡：忽略，不叠成一长串
+    rerender(
+      <InputArea
+        {...props}
+        inputInsert={{ text: prompt, id: 2, kind: "example" }}
+      /> as never,
+    );
+    expect(input.value).toBe(prompt);
+
+    // 点另一张卡：空行分隔追加
+    rerender(
+      <InputArea
+        {...props}
+        inputInsert={{ text: "帮我润色下面这封邮件", id: 3, kind: "example" }}
+      /> as never,
+    );
+    expect(input.value).toBe(`${prompt}\n\n帮我润色下面这封邮件`);
+
+    // 撤销恢复填入前内容（此时为第一次填入的提示词）
+    await userEvent.click(screen.getByRole("button", { name: "撤销" }));
+    expect(input.value).toBe(prompt);
+    expect(screen.queryByTestId("example-prompt-hint")).toBeNull();
+  });
+
+  it("清空按钮一键清空输入框", async () => {
+    mount({
+      inputInsert: { text: prompt, id: 1, kind: "example" },
+    } as Partial<Record<string, unknown>>);
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await waitFor(() => expect(input.value).toBe(prompt));
+    await userEvent.click(screen.getByRole("button", { name: "清空" }));
+    expect(input.value).toBe("");
+    expect(screen.queryByTestId("example-prompt-hint")).toBeNull();
+  });
+
+  it("已有草稿时合理分隔追加；切换 Code/Work 模式清除对方示例提示词", async () => {
+    const { props, rerender } = mount({ appMode: "code" });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await userEvent.type(input, "我自己的草稿");
+    rerender(
+      <InputArea
+        {...props}
+        appMode="code"
+        inputInsert={{ text: prompt, id: 1, kind: "example" }}
+      /> as never,
+    );
+    expect(input.value).toBe(`我自己的草稿\n\n${prompt}`);
+
+    // 再点另一张示例卡，同样用空行分隔
+    rerender(
+      <InputArea
+        {...props}
+        appMode="code"
+        inputInsert={{ text: "帮我润色下面这封邮件", id: 2, kind: "example" }}
+      /> as never,
+    );
+    expect(input.value).toBe(
+      `我自己的草稿\n\n${prompt}\n\n帮我润色下面这封邮件`,
+    );
+
+    // 切到 Work：两段 Code 示例提示词全部清理，用户草稿保留
+    rerender(
+      <InputArea
+        {...props}
+        appMode="work"
+        inputInsert={{ text: "帮我润色下面这封邮件", id: 2, kind: "example" }}
+      /> as never,
+    );
+    expect(input.value).toBe("我自己的草稿");
+  });
+});

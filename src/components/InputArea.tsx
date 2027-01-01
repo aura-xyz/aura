@@ -52,6 +52,7 @@ import { downloadSessionZip } from "../lib/exportSession";
 import { CONTENT_WIDTH } from "../lib/layout";
 import { loadFrecency, rankByFrecency, recordUse } from "../lib/frecency";
 import { notify } from "../lib/notices";
+import { appendExamplePrompt, removeExamplePrompt } from "../lib/examplePrompt";
 import { formatFileAttachment } from "../lib/workbenchComposer";
 import { useMarkdownLive } from "../hooks/useMarkdownLive";
 import { useShortcuts } from "../hooks/useShortcuts";
@@ -115,7 +116,7 @@ interface Props {
    * 待插入的文本（拖放文件路径时由外部塞进来）。
    * 用 id 区分先后——连续插入同一段文本也要能被区分开。
    */
-  inputInsert?: { text: string; id: number } | null;
+  inputInsert?: { text: string; id: number; kind?: "example" } | null;
   /** 正在编辑：输入框展示提示条，发送走「回滚 + 重发」 */
   editing?: boolean;
   /** 取消编辑 */
@@ -245,6 +246,15 @@ export default function InputArea({
   const lastSnapshotRef = useRef<EditorSnapshot>(EMPTY_SNAPSHOT);
   /** Esc 关掉的那一版触发文本：文本没变就不要因光标变动重新弹出来。 */
   const dismissedRef = useRef<string | null>(null);
+  /** 示例卡片填入后的撤销/清空提示条状态 */
+  const [exampleHint, setExampleHint] = useState<{
+    prompt: string;
+    previous: string;
+  } | null>(null);
+  /** 当前模式下由示例卡片填入的提示词列表（切换 Code/Work 时全部清理，不残留） */
+  const examplePromptsRef = useRef<{ mode: AppMode; prompts: string[] } | null>(
+    null,
+  );
 
   // ── 图片附件（C55）：粘贴 / 拖放产生的图片，发送前以 chip 展示 ──────
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -315,9 +325,27 @@ export default function InputArea({
   }, [editPrefill, setValue]);
 
   // 拖放插入的路径：单张图片转成附件 chip（走 asset 通道），其余当作文本追加。
+  // 示例卡片（kind=example）单独走去重/分隔合并，并记录撤销快照。
   useEffect(() => {
     if (!inputInsert) return;
     const text = inputInsert.text.trim();
+    if (inputInsert.kind === "example") {
+      const prev = valueRef.current;
+      const next = appendExamplePrompt(prev, inputInsert.text);
+      const prompt = inputInsert.text.trim();
+      const rec = examplePromptsRef.current;
+      if (!rec || rec.mode !== appMode) {
+        examplePromptsRef.current = { mode: appMode, prompts: [prompt] };
+      } else if (!rec.prompts.includes(prompt)) {
+        rec.prompts.push(prompt);
+      }
+      if (next !== prev) {
+        setValue(next);
+        if (editorRef.current) setEditorMarkdown(editorRef.current, next);
+        setExampleHint({ prompt, previous: prev });
+      }
+      return;
+    }
     if (isSingleImagePath(text)) {
       const name = text.split(/[\\/]/).pop() ?? text;
       setAttachments((prev) => [
@@ -332,6 +360,23 @@ export default function InputArea({
     setValue(next);
     if (editorRef.current) setEditorMarkdown(editorRef.current, next);
   }, [inputInsert?.id, setValue]);
+
+  // 切换 Code/Work 模式时清理对方模式示例卡填入的全部提示词，不残留到新模式
+  useEffect(() => {
+    const rec = examplePromptsRef.current;
+    if (!rec || rec.mode === appMode) return;
+    const cur = valueRef.current;
+    let next = cur;
+    for (const p of rec.prompts) {
+      next = removeExamplePrompt(next, p);
+    }
+    if (next !== cur) {
+      setValue(next);
+      if (editorRef.current) setEditorMarkdown(editorRef.current, next);
+    }
+    examplePromptsRef.current = null;
+    setExampleHint(null);
+  }, [appMode, setValue]);
 
   // 每次输入即存。不节流：localStorage 同步写，输入频率下量级可接受。
   useEffect(() => {
@@ -967,6 +1012,50 @@ export default function InputArea({
         >
           <span className="text-primary">正在编辑之前的消息，发送后将替换它</span>
         </AlertBar>
+      )}
+      {exampleHint && (
+        <div
+          data-testid="example-prompt-hint"
+          className={`mx-auto mb-2 flex items-center justify-between gap-2 ${CONTENT_WIDTH} rounded-md border border-subtle bg-elevated px-3 py-1.5 text-xs text-secondary`}
+        >
+          <span className="min-w-0 truncate">
+            已填入示例：{exampleHint.prompt}
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setValue(exampleHint.previous);
+                if (editorRef.current) {
+                  setEditorMarkdown(editorRef.current, exampleHint.previous);
+                }
+                setExampleHint(null);
+                const rec = examplePromptsRef.current;
+                if (rec) {
+                  rec.prompts = rec.prompts.filter(
+                    (p) => p !== exampleHint.prompt,
+                  );
+                  if (rec.prompts.length === 0) examplePromptsRef.current = null;
+                }
+              }}
+              className="rounded-md border border-line px-2 py-0.5 text-secondary transition-colors hover:border-brand hover:text-brand"
+            >
+              撤销
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setValue("");
+                if (editorRef.current) setEditorMarkdown(editorRef.current, "");
+                setExampleHint(null);
+                examplePromptsRef.current = null;
+              }}
+              className="rounded-md border border-line px-2 py-0.5 text-secondary transition-colors hover:border-danger hover:text-danger"
+            >
+              清空
+            </button>
+          </span>
+        </div>
       )}
       <GoalBar
         goal={goal}

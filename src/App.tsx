@@ -1338,7 +1338,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
               {dropBanner}
               <StartScreen
                 appMode={appMode}
-                onPick={(prompt) => insertIntoInput(prompt)}
+                onPick={(prompt) => insertIntoInput(prompt, "example")}
                 recentSession={
                   recentSession
                     ? {

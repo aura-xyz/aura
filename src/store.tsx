@@ -244,10 +244,10 @@ interface StoreValue extends State {
   editingUserIndex: number | null;
   /** 进入编辑状态时把原文放回输入框；null 表示不在编辑 */
   editPrefill: string | null;
-  /** 待插入输入框的文本（null 表示没有） */
-  inputInsert: { text: string; id: number } | null;
-  /** 往输入框插入一段文本（拖放文件路径时用） */
-  insertIntoInput: (text: string) => void;
+  /** 待插入输入框的文本（null 表示没有）；kind=example 走示例卡片去重合并 */
+  inputInsert: { text: string; id: number; kind?: "example" } | null;
+  /** 往输入框插入一段文本（拖放文件路径时用；示例卡片传 kind=example） */
+  insertIntoInput: (text: string, kind?: "example") => void;
   /** 进入编辑状态（把原文放回输入框） */
   beginEdit: (userIndex: number, text: string) => void;
   /** 退出编辑状态 */
@@ -453,9 +453,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // 待插入输入框的文本（v0.7.0 拖放用）。
   // 用自增 id 而不是纯字符串：连续插入同一段文本时要能被区分开，
   // 否则 InputArea 的 effect 不会再次触发。
-  const [inputInsert, setInputInsert] = useState<{ text: string; id: number } | null>(
-    null,
-  );
+  const [inputInsert, setInputInsert] = useState<{
+    text: string;
+    id: number;
+    kind?: "example";
+  } | null>(null);
   const insertSeq = useRef(0);
 
   // Work 文档附件草稿（v0.9.0）：InputArea 展示附件条，发送时拼进消息上下文。
@@ -1484,9 +1486,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /** 往输入框插入一段文本（拖放文件路径时用） */
-  const insertIntoInput = useCallback((text: string) => {
+  const insertIntoInput = useCallback((text: string, kind?: "example") => {
     insertSeq.current += 1;
-    setInputInsert({ text, id: insertSeq.current });
+    setInputInsert({ text, id: insertSeq.current, ...(kind ? { kind } : {}) });
   }, []);
 
 /**
